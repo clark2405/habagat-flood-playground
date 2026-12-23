@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Icons } from "./Icons";
 import {
   BUILDING_CATALOG,
@@ -12,39 +12,260 @@ import {
   BUILDING_ADDONS,
 } from "../barangayData";
 
-function SwatchRow({ label, swatches, value, onChange, prefixId }) {
+// ── Color Conversion Helpers for the Paralives Color Wheel ───
+function hexToHsl(hex) {
+  const clean = String(hex || "#F3E8D6").replace("#", "");
+  if (clean.length !== 6) return { h: 35, s: 0.45, l: 0.85 };
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  const l = (max + min) / 2;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+    else if (max === g) h = ((b - r) / d + 2) * 60;
+    else h = ((r - g) / d + 4) * 60;
+  }
+  return { h, s, l };
+}
+
+function hslToHex(h, s, l) {
+  const hue = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0, g = 0, b = 0;
+  if (hue < 60) [r, g, b] = [c, x, 0];
+  else if (hue < 120) [r, g, b] = [x, c, 0];
+  else if (hue < 180) [r, g, b] = [0, c, x];
+  else if (hue < 240) [r, g, b] = [0, x, c];
+  else if (hue < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  const toByte = (v) =>
+    Math.max(0, Math.min(255, Math.round((v + m) * 255)))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${toByte(r)}${toByte(g)}${toByte(b)}`.toUpperCase();
+}
+
+function normalizeHex(raw) {
+  const s = String(raw || "").trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{6}$/.test(s)) return `#${s.toUpperCase()}`;
+  return null;
+}
+
+function ColorWheelEditor({
+  color,
+  swatches,
+  swatchPrefix,
+  label,
+  recentColors,
+  onPickColor,
+}) {
+  const canvasRef = useRef(null);
+  const draggingRef = useRef(false);
+  const hsl = hexToHsl(color);
+  const [hexDraft, setHexDraft] = useState(String(color || "#F3E8D6").toUpperCase());
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setHexDraft(String(color || "#F3E8D6").toUpperCase());
+  }, [color]);
+
+  // Paint HSL disc onto 132x132 canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const size = 132;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
+    const r = size / 2;
+    const light = Math.max(0.18, Math.min(0.88, hsl.l));
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = x - r;
+        const dy = y - r;
+        const dist = Math.hypot(dx, dy);
+        const idx = (y * size + x) * 4;
+        if (dist > r - 1) {
+          data[idx + 3] = 0;
+          continue;
+        }
+        const angle = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+        const sat = Math.min(1, dist / (r - 1));
+        const hex = hslToHex(angle, sat, light);
+        data[idx] = parseInt(hex.slice(1, 3), 16);
+        data[idx + 1] = parseInt(hex.slice(3, 5), 16);
+        data[idx + 2] = parseInt(hex.slice(5, 7), 16);
+        data[idx + 3] = dist > r - 2.2 ? Math.round((r - 1 - dist) * 210) : 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }, [Math.round(hsl.l * 20)]);
+
+  const pickAtEvent = useCallback(
+    (e) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const dx = e.clientX - rect.left - cx;
+      const dy = e.clientY - rect.top - cy;
+      const dist = Math.min(cx - 2, Math.hypot(dx, dy));
+      const angle = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+      const sat = dist / (cx - 2);
+      const nextHex = hslToHex(angle, sat, Math.max(0.18, Math.min(0.88, hsl.l)));
+      onPickColor(nextHex);
+    },
+    [hsl.l, onPickColor]
+  );
+
+  const markerRad = (hsl.h * Math.PI) / 180;
+  const markerDist = Math.min(1, hsl.s) * 63;
+  const markerX = 66 + Math.cos(markerRad) * markerDist;
+  const markerY = 66 + Math.sin(markerRad) * markerDist;
+  const pureHueHex = hslToHex(hsl.h, Math.max(0.45, hsl.s), 0.55);
+
+  const commitHex = (raw) => {
+    setHexDraft(raw);
+    const valid = normalizeHex(raw);
+    if (valid) onPickColor(valid);
+  };
+
+  const copyHex = () => {
+    navigator.clipboard?.writeText(String(color).toUpperCase());
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1200);
+  };
+
   return (
-    <div className="pm-field">
-      <div className="pm-label-row">
-        <span className="pm-label">{label}</span>
-        <span className="pm-hint">
-          {swatches.find((s) => s.hex.toLowerCase() === String(value).toLowerCase())?.name || value}
-        </span>
-      </div>
-      <div className="pm-swatches">
-        {swatches.map((s) => {
-          const active = String(value).toLowerCase() === s.hex.toLowerCase();
-          return (
-            <button
-              key={s.hex}
-              id={`${prefixId}-${s.hex.replace("#", "")}`}
-              type="button"
-              className={`pm-swatch ${active ? "active" : ""}`}
-              style={{ backgroundColor: s.hex }}
-              title={s.name}
-              aria-label={`${label}: ${s.name}`}
-              onClick={() => onChange(s.hex)}
+    <div className="cw-wrap">
+      <div className="cw-disc-row">
+        <div
+          className="cw-disc-box"
+          onPointerDown={(e) => {
+            draggingRef.current = true;
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            pickAtEvent(e);
+          }}
+          onPointerMove={(e) => {
+            if (draggingRef.current) pickAtEvent(e);
+          }}
+          onPointerUp={() => {
+            draggingRef.current = false;
+          }}
+          onPointerCancel={() => {
+            draggingRef.current = false;
+          }}
+        >
+          <canvas ref={canvasRef} width={132} height={132} className="cw-canvas" />
+          <span
+            className="cw-marker"
+            style={{
+              left: `${markerX}px`,
+              top: `${markerY}px`,
+              backgroundColor: color,
+            }}
+          />
+        </div>
+
+        <div className="cw-side">
+          <div className="pm-label">{label}</div>
+          <div className="cw-hex-row">
+            <span className="cw-live-chip" style={{ backgroundColor: color }} />
+            <input
+              id="pm-hex-input"
+              type="text"
+              className="pm-input cw-hex-input"
+              value={hexDraft}
+              maxLength={7}
+              onChange={(e) => commitHex(e.target.value)}
+              aria-label="Hex color code"
             />
-          );
-        })}
+            <button
+              id="pm-hex-copy"
+              type="button"
+              className="pm-icon-btn sm"
+              onClick={copyHex}
+              title="Copy color code"
+            >
+              {copied ? <Icons.Check style={{ width: 12, height: 12 }} /> : <Icons.Copy style={{ width: 12, height: 12 }} />}
+            </button>
+          </div>
+
+          <div className="pm-label-row" style={{ marginTop: 4 }}>
+            <span className="pm-hint">Shade / Lightness</span>
+            <span className="pm-hint">{Math.round(hsl.l * 100)}%</span>
+          </div>
+          <input
+            id="pm-lightness-slider"
+            type="range"
+            min="0.18"
+            max="0.88"
+            step="0.02"
+            value={Math.max(0.18, Math.min(0.88, hsl.l))}
+            onChange={(e) => onPickColor(hslToHex(hsl.h, hsl.s, +e.target.value))}
+            className="cw-light-slider"
+            style={{
+              background: `linear-gradient(90deg, #2D231E 0%, ${pureHueHex} 52%, #FAF5EC 100%)`,
+            }}
+          />
+        </div>
       </div>
+
+      <div className="pm-field">
+        <span className="pm-hint">Barangay Palette</span>
+        <div className="pm-swatches">
+          {swatches.map((s) => {
+            const active = String(color).toLowerCase() === s.hex.toLowerCase();
+            return (
+              <button
+                key={s.hex}
+                id={`${swatchPrefix}-${s.hex.replace("#", "")}`}
+                type="button"
+                className={`pm-swatch ${active ? "active" : ""}`}
+                style={{ backgroundColor: s.hex }}
+                title={s.name}
+                aria-label={`${label}: ${s.name}`}
+                onClick={() => onPickColor(s.hex)}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {recentColors.length > 0 && (
+        <div className="pm-field">
+          <span className="pm-hint">Recent Shades</span>
+          <div className="pm-swatches">
+            {recentColors.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                className={`pm-swatch sm ${String(color).toUpperCase() === hex ? "active" : ""}`}
+                style={{ backgroundColor: hex }}
+                title={hex}
+                onClick={() => onPickColor(hex)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 export default function ParamakerPanel({
   mode, // "selected" | "template"
-  item, // house or element data object
+  item,
   kind, // "house" | "element"
   waterDepth = 0,
   sandboxMode = true,
@@ -55,6 +276,15 @@ export default function ParamakerPanel({
   onDemolish,
   onClose,
 }) {
+  const [pmTab, setPmTab] = useState("shape"); // shape | colors | details
+  const [colorChannel, setColorChannel] = useState("wall"); // wall | roof | accent
+  const [recentColors, setRecentColors] = useState([]);
+
+  const recordRecent = useCallback((hex) => {
+    const up = String(hex).toUpperCase();
+    setRecentColors((prev) => [up, ...prev.filter((c) => c !== up)].slice(0, 6));
+  }, []);
+
   if (!item) return null;
 
   if (kind === "house") {
@@ -65,11 +295,11 @@ export default function ParamakerPanel({
     const isFlooded = mode === "selected" && waterDepth > safeMax;
     const isProtected = mode === "selected" && !isFlooded && waterDepth > 0.08;
     const statusText = isFlooded
-      ? `Flooded (${waterDepth.toFixed(2)}m)`
+      ? `Flooded · ${waterDepth.toFixed(2)}m`
       : isProtected
-      ? `Stilts Protecting (${waterDepth.toFixed(2)}m)`
+      ? `Stilts Holding · ${waterDepth.toFixed(2)}m`
       : "Dry & Safe";
-    const statusColor = isFlooded ? "#D9442B" : isProtected ? "#D98A16" : "#5B8C3A";
+    const statusColor = isFlooded ? "#D9533D" : isProtected ? "#C98718" : "#558B58";
 
     const toggleAddon = (addonId, addonCost) => {
       const has = (item.addons || []).includes(addonId);
@@ -80,15 +310,34 @@ export default function ParamakerPanel({
       onUpdate({ addons: nextAddons }, has ? 0 : mode === "selected" ? addonCost : 0);
     };
 
+    const chanConfig =
+      colorChannel === "roof"
+        ? { key: "roofColor", label: "Roof Finish", val: item.roofColor, swatches: ROOF_SWATCHES, prefix: "pm-roofcol" }
+        : colorChannel === "accent"
+        ? { key: "accentColor", label: "Shutters & Trim", val: item.accentColor, swatches: ACCENT_SWATCHES, prefix: "pm-accent" }
+        : { key: "wallColor", label: "Wall Plaster", val: item.wallColor, swatches: WALL_SWATCHES, prefix: "pm-wall" };
+
     return (
-      <aside id="paramaker-panel" className="hud-card hud-interactive paramaker-panel">
+      <aside id="paramaker-panel" className="para-card hud-interactive paramaker-panel">
         <div className="pm-header">
-          <div>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <div className="pm-kicker">
-              <Icons.Sliders style={{ width: 12, height: 12 }} />
-              {mode === "selected" ? "PARAMAKER · INSPECTOR" : "PRE-BUILD DESIGNER"}
+              <Icons.Palette style={{ width: 11, height: 11 }} />
+              {mode === "selected" ? "PARAMAKER" : "PRE-BUILD STYLE"}
             </div>
-            <h2 className="pm-title">{mode === "selected" ? item.name : spec.label}</h2>
+            {mode === "selected" ? (
+              <input
+                id="pm-house-name"
+                type="text"
+                className="pm-title-input"
+                value={item.name || ""}
+                maxLength={32}
+                aria-label="Building Name"
+                onChange={(e) => onUpdate({ name: e.target.value })}
+              />
+            ) : (
+              <h2 className="pm-title">{spec.label}</h2>
+            )}
           </div>
           <button
             id="paramaker-close-btn"
@@ -102,177 +351,222 @@ export default function ParamakerPanel({
         </div>
 
         {mode === "selected" && (
-          <>
-            <div className="pm-status-strip" style={{ borderColor: `${statusColor}40`, background: `${statusColor}14` }}>
+          <div className="pm-meta-row">
+            <span className="pm-status-pill" style={{ color: statusColor, background: `${statusColor}18`, borderColor: `${statusColor}44` }}>
               <span className="pm-status-dot" style={{ background: statusColor }} />
-              <span style={{ color: statusColor, fontWeight: 700, fontSize: 12 }}>{statusText}</span>
-              <span className="pm-clearance-tag">Safe ≤ {safeMax.toFixed(2)}m</span>
-            </div>
-
-            <div className="pm-field">
-              <label className="pm-label" htmlFor="pm-house-name">Building Name</label>
-              <input
-                id="pm-house-name"
-                type="text"
-                className="pm-input"
-                value={item.name || ""}
-                maxLength={32}
-                onChange={(e) => onUpdate({ name: e.target.value })}
-              />
-            </div>
-
-            <div className="pm-action-bar">
-              <button id="pm-rotate-ccw" type="button" className="pm-chip-btn" onClick={() => onRotate(-45)} title="Rotate -45°">
-                <Icons.RotateCcw style={{ width: 13, height: 13 }} /> -45°
-              </button>
-              <button id="pm-rotate-cw" type="button" className="pm-chip-btn" onClick={() => onRotate(45)} title="Rotate +45° (R)">
-                <Icons.RotateCw style={{ width: 13, height: 13 }} /> +45°
-              </button>
-              <button id="pm-clone-btn" type="button" className="pm-chip-btn" onClick={onClone} title="Place another copy with this style">
-                <Icons.Copy style={{ width: 13, height: 13 }} /> Clone
-              </button>
-              <button id="pm-demolish-btn" type="button" className="pm-chip-btn danger" onClick={onDemolish} title="Demolish (Delete)">
-                <Icons.Trash style={{ width: 13, height: 13 }} />
-              </button>
-            </div>
-          </>
+              {statusText}
+            </span>
+            <span className="pm-clearance-tag">Safe ≤ {safeMax.toFixed(2)}m</span>
+          </div>
         )}
 
+        {mode === "selected" && (
+          <div className="pm-action-bar">
+            <button id="pm-rotate-ccw" type="button" className="pm-chip-btn" onClick={() => onRotate(-45)} title="Rotate -45°">
+              <Icons.RotateCcw style={{ width: 13, height: 13 }} /> -45°
+            </button>
+            <button id="pm-rotate-cw" type="button" className="pm-chip-btn" onClick={() => onRotate(45)} title="Rotate +45° (R)">
+              <Icons.RotateCw style={{ width: 13, height: 13 }} /> +45°
+            </button>
+            <button id="pm-clone-btn" type="button" className="pm-chip-btn" onClick={onClone} title="Eyedropper / Clone Style (I)">
+              <Icons.Pipette style={{ width: 13, height: 13 }} /> Clone
+            </button>
+            <button id="pm-demolish-btn" type="button" className="pm-chip-btn danger" onClick={onDemolish} title="Demolish (Delete)">
+              <Icons.Trash style={{ width: 13, height: 13 }} />
+            </button>
+          </div>
+        )}
+
+        {/* 3 Clean Paralives Inspector Tabs */}
+        <div className="pm-tab-row" role="tablist">
+          <button
+            id="pm-tab-shape"
+            type="button"
+            className={`pm-tab-btn ${pmTab === "shape" ? "active" : ""}`}
+            onClick={() => setPmTab("shape")}
+          >
+            Shape
+          </button>
+          <button
+            id="pm-tab-colors"
+            type="button"
+            className={`pm-tab-btn ${pmTab === "colors" ? "active" : ""}`}
+            onClick={() => setPmTab("colors")}
+          >
+            Colors
+          </button>
+          <button
+            id="pm-tab-details"
+            type="button"
+            className={`pm-tab-btn ${pmTab === "details" ? "active" : ""}`}
+            onClick={() => setPmTab("details")}
+          >
+            Details
+          </button>
+        </div>
+
         <div className="pm-scroll">
-          <div className="pm-field">
-            <div className="pm-label-row">
-              <span className="pm-label">Orientation</span>
-              <span className="pm-hint">{Math.round(((item.rotation || 0) % 360 + 360) % 360)}° · Key R</span>
-            </div>
-            <input
-              id="pm-rotation-slider"
-              type="range"
-              min="0"
-              max="355"
-              step="5"
-              value={((item.rotation || 0) % 360 + 360) % 360}
-              onChange={(e) => onUpdate({ rotation: +e.target.value })}
-              className="cozy-slider pm-slider"
-            />
-          </div>
+          {pmTab === "shape" && (
+            <>
+              <div className="pm-field">
+                <span className="pm-label">Archetype</span>
+                <div className="pm-grid-4">
+                  {Object.values(BUILDING_CATALOG).map((b) => (
+                    <button
+                      key={b.id}
+                      id={`pm-style-${b.id}`}
+                      type="button"
+                      className={`pm-seg-btn ${item.style === b.id ? "active" : ""}`}
+                      onClick={() => onUpdate({ style: b.id })}
+                    >
+                      {b.short}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          <div className="pm-field">
-            <span className="pm-label">Building Style</span>
-            <div className="pm-grid-4">
-              {Object.values(BUILDING_CATALOG).map((b) => (
+              <div className="pm-field">
+                <div className="pm-label-row">
+                  <span className="pm-label">Flood Stilts</span>
+                  <span className="pm-hint">Water passes under</span>
+                </div>
+                <div className="pm-grid-4">
+                  {STILT_OPTIONS.map((st) => (
+                    <button
+                      key={st.value}
+                      id={`pm-stilt-${st.value}`}
+                      type="button"
+                      className={`pm-seg-btn stacked ${item.stilts === st.value ? "active" : ""}`}
+                      onClick={() => onUpdate({ stilts: st.value })}
+                    >
+                      <strong>{st.label}</strong>
+                      <small>{st.sub}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pm-field">
+                <div className="pm-label-row">
+                  <span className="pm-label">Stories</span>
+                  <span className="pm-hint">{item.floors}F</span>
+                </div>
+                <div className="pm-grid-4">
+                  {[1, 2, 3, 4].map((f) => (
+                    <button
+                      key={f}
+                      id={`pm-floor-${f}`}
+                      type="button"
+                      className={`pm-seg-btn ${item.floors === f ? "active" : ""}`}
+                      onClick={() => onUpdate({ floors: f })}
+                    >
+                      {f}F
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pm-field">
+                <span className="pm-label">Roof Silhouette</span>
+                <div className="pm-grid-4">
+                  {ROOF_STYLES.map((rs) => (
+                    <button
+                      key={rs.id}
+                      id={`pm-roof-${rs.id}`}
+                      type="button"
+                      className={`pm-seg-btn ${item.roofStyle === rs.id ? "active" : ""}`}
+                      onClick={() => onUpdate({ roofStyle: rs.id })}
+                    >
+                      {rs.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pm-field">
+                <div className="pm-label-row">
+                  <span className="pm-label">Footprint Width</span>
+                  <span className="pm-hint">{Number(item.widthScale || 1).toFixed(2)}×</span>
+                </div>
+                <input
+                  id="pm-width-slider"
+                  type="range"
+                  min="0.8"
+                  max="1.35"
+                  step="0.05"
+                  value={item.widthScale || 1}
+                  onChange={(e) => onUpdate({ widthScale: +e.target.value })}
+                  className="para-slider pm-slider"
+                />
+              </div>
+
+              <div className="pm-field">
+                <div className="pm-label-row">
+                  <span className="pm-label">Orientation</span>
+                  <span className="pm-hint">{Math.round(((item.rotation || 0) % 360 + 360) % 360)}° · Key R</span>
+                </div>
+                <input
+                  id="pm-rotation-slider"
+                  type="range"
+                  min="0"
+                  max="355"
+                  step="5"
+                  value={((item.rotation || 0) % 360 + 360) % 360}
+                  onChange={(e) => onUpdate({ rotation: +e.target.value })}
+                  className="para-slider pm-slider"
+                />
+              </div>
+            </>
+          )}
+
+          {pmTab === "colors" && (
+            <>
+              <div className="pm-grid-3">
                 <button
-                  key={b.id}
-                  id={`pm-style-${b.id}`}
+                  id="pm-chan-wall"
                   type="button"
-                  className={`pm-seg-btn ${item.style === b.id ? "active" : ""}`}
-                  onClick={() => onUpdate({ style: b.id })}
+                  className={`pm-chan-btn ${colorChannel === "wall" ? "active" : ""}`}
+                  onClick={() => setColorChannel("wall")}
                 >
-                  {b.short}
+                  <span className="pm-chan-dot" style={{ backgroundColor: item.wallColor }} />
+                  Walls
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="pm-field">
-            <div className="pm-label-row">
-              <span className="pm-label">Flood Stilts / Elevation</span>
-              <span className="pm-hint">Water passes under</span>
-            </div>
-            <div className="pm-grid-4">
-              {STILT_OPTIONS.map((st) => (
                 <button
-                  key={st.value}
-                  id={`pm-stilt-${st.value}`}
+                  id="pm-chan-roof"
                   type="button"
-                  className={`pm-seg-btn stacked ${item.stilts === st.value ? "active" : ""}`}
-                  onClick={() => onUpdate({ stilts: st.value })}
+                  className={`pm-chan-btn ${colorChannel === "roof" ? "active" : ""}`}
+                  onClick={() => setColorChannel("roof")}
                 >
-                  <strong>{st.label}</strong>
-                  <small>{st.sub}</small>
+                  <span className="pm-chan-dot" style={{ backgroundColor: item.roofColor }} />
+                  Roof
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="pm-field">
-            <div className="pm-label-row">
-              <span className="pm-label">Stories / Floors</span>
-              <span className="pm-hint">{item.floors}F</span>
-            </div>
-            <div className="pm-grid-4">
-              {[1, 2, 3, 4].map((f) => (
                 <button
-                  key={f}
-                  id={`pm-floor-${f}`}
+                  id="pm-chan-accent"
                   type="button"
-                  className={`pm-seg-btn ${item.floors === f ? "active" : ""}`}
-                  onClick={() => onUpdate({ floors: f })}
+                  className={`pm-chan-btn ${colorChannel === "accent" ? "active" : ""}`}
+                  onClick={() => setColorChannel("accent")}
                 >
-                  {f}F
+                  <span className="pm-chan-dot" style={{ backgroundColor: item.accentColor }} />
+                  Trim
                 </button>
-              ))}
-            </div>
-          </div>
+              </div>
 
-          <div className="pm-field">
-            <div className="pm-label-row">
-              <span className="pm-label">Footprint Width</span>
-              <span className="pm-hint">{Number(item.widthScale || 1).toFixed(2)}×</span>
-            </div>
-            <input
-              id="pm-width-slider"
-              type="range"
-              min="0.8"
-              max="1.35"
-              step="0.05"
-              value={item.widthScale || 1}
-              onChange={(e) => onUpdate({ widthScale: +e.target.value })}
-              className="cozy-slider pm-slider"
-            />
-          </div>
+              <ColorWheelEditor
+                color={chanConfig.val}
+                swatches={chanConfig.swatches}
+                swatchPrefix={chanConfig.prefix}
+                label={chanConfig.label}
+                recentColors={recentColors}
+                onPickColor={(hex) => {
+                  recordRecent(hex);
+                  onUpdate({ [chanConfig.key]: hex });
+                }}
+              />
+            </>
+          )}
 
-          <div className="pm-field">
-            <span className="pm-label">Roof Silhouette</span>
-            <div className="pm-grid-4">
-              {ROOF_STYLES.map((rs) => (
-                <button
-                  key={rs.id}
-                  id={`pm-roof-${rs.id}`}
-                  type="button"
-                  className={`pm-seg-btn ${item.roofStyle === rs.id ? "active" : ""}`}
-                  onClick={() => onUpdate({ roofStyle: rs.id })}
-                >
-                  {rs.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <SwatchRow
-            label="Walls"
-            swatches={WALL_SWATCHES}
-            value={item.wallColor}
-            onChange={(hex) => onUpdate({ wallColor: hex })}
-            prefixId="pm-wall"
-          />
-          <SwatchRow
-            label="Roof"
-            swatches={ROOF_SWATCHES}
-            value={item.roofColor}
-            onChange={(hex) => onUpdate({ roofColor: hex })}
-            prefixId="pm-roofcol"
-          />
-          <SwatchRow
-            label="Trim & Awning"
-            swatches={ACCENT_SWATCHES}
-            value={item.accentColor}
-            onChange={(hex) => onUpdate({ accentColor: hex })}
-            prefixId="pm-accent"
-          />
-
-          <div className="pm-field">
-            <span className="pm-label">Functional Add-ons</span>
-            <div className="pm-addons">
+          {pmTab === "details" && (
+            <div className="pm-addon-list">
               {BUILDING_ADDONS.map((ad) => {
                 const active = (item.addons || []).includes(ad.id);
                 const cantAfford = !active && mode === "selected" && !sandboxMode && budget < ad.cost;
@@ -281,22 +575,25 @@ export default function ParamakerPanel({
                     key={ad.id}
                     id={`pm-addon-${ad.id}`}
                     type="button"
-                    className={`pm-addon-chip ${active ? "active" : ""}`}
+                    className={`pm-addon-row ${active ? "active" : ""}`}
                     disabled={cantAfford}
-                    title={ad.desc}
                     onClick={() => toggleAddon(ad.id, ad.cost)}
                   >
-                    <span>{ad.label}</span>
-                    {!sandboxMode && !active && <small>₱{ad.cost}</small>}
-                    {active && <small>ON</small>}
+                    <div style={{ textAlign: "left" }}>
+                      <div className="pm-addon-name">{ad.label}</div>
+                      <div className="pm-addon-desc">{ad.desc}</div>
+                    </div>
+                    <span className="pm-addon-pill">
+                      {active ? "ON" : !sandboxMode ? `₱${ad.cost}` : "ADD"}
+                    </span>
                   </button>
                 );
               })}
             </div>
-          </div>
+          )}
 
           {mode === "template" && (
-            <p className="pm-footer-tip">Click dry ground on the map to place. Press R to rotate before placing.</p>
+            <p className="pm-footer-tip">Click dry ground to place · Press <strong>R</strong> to rotate.</p>
           )}
         </div>
       </aside>
@@ -308,12 +605,12 @@ export default function ParamakerPanel({
   const swatchPool = item.kind === "court" ? COURT_SWATCHES : ACCENT_SWATCHES;
 
   return (
-    <aside id="paramaker-panel" className="hud-card hud-interactive paramaker-panel">
+    <aside id="paramaker-panel" className="para-card hud-interactive paramaker-panel">
       <div className="pm-header">
         <div>
           <div className="pm-kicker">
-            <Icons.Shield style={{ width: 12, height: 12 }} />
-            {mode === "selected" ? "DEFENSE & PROP INSPECTOR" : "PRE-BUILD ELEMENT"}
+            <Icons.Shield style={{ width: 11, height: 11 }} />
+            {mode === "selected" ? "DEFENSE INSPECTOR" : "PRE-BUILD PROP"}
           </div>
           <h2 className="pm-title">{spec.label}</h2>
         </div>
@@ -328,9 +625,10 @@ export default function ParamakerPanel({
         </button>
       </div>
 
-      <div className="pm-status-strip" style={{ borderColor: "#3BA99C44", background: "#3BA99C14" }}>
-        <Icons.Shield style={{ width: 13, height: 13, color: "#3BA99C" }} />
-        <span style={{ color: "#276E65", fontWeight: 700, fontSize: 12 }}>{spec.readout(item)}</span>
+      <div className="pm-meta-row">
+        <span className="pm-status-pill" style={{ color: "#2D7A73", background: "#5AA8A41C", borderColor: "#5AA8A44D" }}>
+          {spec.readout(item)}
+        </span>
       </div>
 
       {mode === "selected" && (
@@ -342,7 +640,7 @@ export default function ParamakerPanel({
             <Icons.RotateCw style={{ width: 13, height: 13 }} /> +45°
           </button>
           <button id="pm-clone-btn" type="button" className="pm-chip-btn" onClick={onClone}>
-            <Icons.Copy style={{ width: 13, height: 13 }} /> Clone
+            <Icons.Pipette style={{ width: 13, height: 13 }} /> Clone
           </button>
           <button id="pm-demolish-btn" type="button" className="pm-chip-btn danger" onClick={onDemolish}>
             <Icons.Trash style={{ width: 13, height: 13 }} />
@@ -351,23 +649,6 @@ export default function ParamakerPanel({
       )}
 
       <div className="pm-scroll">
-        <div className="pm-field">
-          <div className="pm-label-row">
-            <span className="pm-label">Orientation</span>
-            <span className="pm-hint">{Math.round(((item.rotation || 0) % 360 + 360) % 360)}° · Key R</span>
-          </div>
-          <input
-            id="pm-rotation-slider"
-            type="range"
-            min="0"
-            max="355"
-            step="5"
-            value={((item.rotation || 0) % 360 + 360) % 360}
-            onChange={(e) => onUpdate({ rotation: +e.target.value })}
-            className="cozy-slider pm-slider"
-          />
-        </div>
-
         <div className="pm-field">
           <span className="pm-label">Reinforcement Tier</span>
           <div className="pm-grid-3">
@@ -423,19 +704,34 @@ export default function ParamakerPanel({
           </div>
         )}
 
-        <SwatchRow
-          label={item.kind === "court" ? "Court Surface" : "Accent Color"}
-          swatches={swatchPool}
-          value={item.color}
-          onChange={(hex) => onUpdate({ color: hex })}
-          prefixId="pm-elemcol"
-        />
+        <div className="pm-field">
+          <div className="pm-label-row">
+            <span className="pm-label">Orientation</span>
+            <span className="pm-hint">{Math.round(((item.rotation || 0) % 360 + 360) % 360)}° · Key R</span>
+          </div>
+          <input
+            id="pm-rotation-slider"
+            type="range"
+            min="0"
+            max="355"
+            step="5"
+            value={((item.rotation || 0) % 360 + 360) % 360}
+            onChange={(e) => onUpdate({ rotation: +e.target.value })}
+            className="para-slider pm-slider"
+          />
+        </div>
 
-        {mode === "template" && (
-          <p className="pm-footer-tip">
-            {spec.allowWater ? "Can be placed on shore or shallow water." : "Place on dry ground."} Press R to rotate.
-          </p>
-        )}
+        <ColorWheelEditor
+          color={item.color || "#5AA8A4"}
+          swatches={swatchPool}
+          swatchPrefix="pm-elemcol"
+          label={item.kind === "court" ? "Court Surface" : "Accent Color"}
+          recentColors={recentColors}
+          onPickColor={(hex) => {
+            recordRecent(hex);
+            onUpdate({ color: hex });
+          }}
+        />
       </div>
     </aside>
   );

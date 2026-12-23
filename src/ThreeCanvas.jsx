@@ -6,6 +6,9 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { BUILDING_CATALOG, ELEMENT_CATALOG, houseSignature, elementSignature } from "./barangayData";
 import {
   createSwatchMaterialGetter,
@@ -14,6 +17,96 @@ import {
   buildPlaceableElement,
   buildResidentMesh,
 } from "./buildingFactory";
+
+// ── Paralives Colored-Pencil Outline & Warm Storybook Shader ─────────────────
+// Uses the second derivative of linear view-depth so flat & sloped terrain/water
+// get zero false bands, paired with normal-crease lines for crisp architecture,
+// tinted in color-adaptive warm sepia ink rather than harsh digital black.
+const ParalivesStylizeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    tDepth: { value: null },
+    tNormal: { value: null },
+    resolution: { value: new THREE.Vector2(1280, 720) },
+    cameraNear: { value: 0.5 },
+    cameraFar: { value: 1000.0 },
+    uInkStrength: { value: 0.62 },
+    uWarmth: { value: 0.18 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform sampler2D tDepth;
+    uniform sampler2D tNormal;
+    uniform vec2 resolution;
+    uniform float cameraNear;
+    uniform float cameraFar;
+    uniform float uInkStrength;
+    uniform float uWarmth;
+    varying vec2 vUv;
+
+    float linearizeDepth(float d) {
+      float zNdc = d * 2.0 - 1.0;
+      return (2.0 * cameraNear * cameraFar) / (cameraFar + cameraNear - zNdc * (cameraFar - cameraNear));
+    }
+
+    float viewZAt(vec2 uv) {
+      return linearizeDepth(texture2D(tDepth, clamp(uv, 0.001, 0.999)).x);
+    }
+
+    void main() {
+      vec4 baseCol = texture2D(tDiffuse, vUv);
+      float dC = texture2D(tDepth, vUv).x;
+
+      // Sky dome untouched
+      if (dC >= 0.9994) {
+        gl_FragColor = baseCol;
+        return;
+      }
+
+      vec2 texel = 1.0 / max(resolution, vec2(1.0));
+      float zC = linearizeDepth(dC);
+      float zL = viewZAt(vUv - vec2(texel.x, 0.0));
+      float zR = viewZAt(vUv + vec2(texel.x, 0.0));
+      float zU = viewZAt(vUv + vec2(0.0, texel.y));
+      float zD = viewZAt(vUv - vec2(0.0, texel.y));
+
+      // Second-derivative silhouette edge (zero false stripes on sloped hills/waves)
+      float lapZ = abs(zL + zR - 2.0 * zC) + abs(zU + zD - 2.0 * zC);
+      float depthEdge = smoothstep(0.022, 0.075, lapZ / max(zC, 1.0));
+
+      // Architectural crease edges from view-space normals
+      vec3 nC = texture2D(tNormal, vUv).xyz * 2.0 - 1.0;
+      vec3 nR = texture2D(tNormal, clamp(vUv + vec2(texel.x, 0.0), 0.001, 0.999)).xyz * 2.0 - 1.0;
+      vec3 nU = texture2D(tNormal, clamp(vUv + vec2(0.0, texel.y), 0.001, 0.999)).xyz * 2.0 - 1.0;
+      float normDiff = max(length(nC - nR), length(nC - nU));
+      float normEdge = smoothstep(0.32, 0.72, normDiff);
+
+      // Fade ink softly before horizon fog so distant world stays airy and painterly
+      float distFade = 1.0 - smoothstep(42.0, 130.0, zC);
+      float edge = max(depthEdge, normEdge * 0.72) * distFade * uInkStrength;
+
+      // Color-adaptive warm sepia / cocoa pencil ink
+      vec3 inkCol = baseCol.rgb * vec3(0.40, 0.31, 0.27) + vec3(0.026, 0.018, 0.014);
+      vec3 col = mix(baseCol.rgb, inkCol, clamp(edge, 0.0, 0.80));
+
+      // Soft warm storybook lift & subtle pastel cream shadows
+      float luma = dot(col, vec3(0.299, 0.587, 0.114));
+      vec3 warmTint = vec3(1.03, 1.00, 0.955);
+      col = mix(col, col * warmTint + vec3(0.014, 0.010, 0.006) * (1.0 - smoothstep(0.0, 0.55, luma)), uWarmth);
+      // Slight gentle pastel desaturation only in deep harsh hues
+      col = mix(vec3(luma), col, 1.04 - uWarmth * 0.14);
+
+      gl_FragColor = vec4(max(col, vec3(0.0)), baseCol.a);
+    }
+  `,
+};
 
 const W = 96;
 const H = 64;
@@ -148,73 +241,73 @@ function colorFor(e, c) {
 }
 
 const ENV = {
-  // Tropical beach village → land continues into an irregular coast + open sea
+  // Tropical beach village → sunlit pastel coast + sea-glass water
   coastal: {
-    sky: { zenith: 0x2f86c9, mid: 0x8bcde9 },
-    fog: 0xdfeef4,
-    fogNear: 100,
+    sky: { zenith: 0x5ca6d8, mid: 0xaad9ee },
+    fog: 0xefe9dd,
+    fogNear: 105,
     fogFar: 430,
-    ambient: { color: 0xdfe8fa, intensity: 0.85 },
-    dir: { color: 0xfff0ad, intensity: 1.55 },
+    ambient: { color: 0xf4eee4, intensity: 0.44 },
+    dir: { color: 0xfff0c4, intensity: 1.62 },
     sun: true,
     colors: {
-      sea: [0.86, 0.75, 0.56], deep: [0.07, 0.25, 0.33], beach: 0.85,
-      low: [0.48, 0.62, 0.34], mid: [0.38, 0.55, 0.28], high: [0.56, 0.54, 0.38],
+      sea: [0.90, 0.80, 0.62], deep: [0.10, 0.30, 0.38], beach: 0.85,
+      low: [0.56, 0.69, 0.42], mid: [0.46, 0.63, 0.36], high: [0.64, 0.60, 0.46],
     },
-    water: { shallow: [0.42, 0.80, 0.76], deep: [0.05, 0.24, 0.33] },
+    water: { shallow: [0.48, 0.84, 0.79], deep: [0.10, 0.32, 0.42] },
     outer: { sea: true, reach: 430, rings: 64, step0: 1.0, amp: 2.4, rise: 3.4, seabed: -6.0, freq: 0.019 },
-    backdrop: { kind: "mountains", color: 0x5b7b7a, count: 34, behindOnly: true, radius: 300, height: [20, 50], spread: 95 },
+    backdrop: { kind: "mountains", color: 0x6b8988, count: 34, behindOnly: true, radius: 300, height: [20, 50], spread: 95 },
   },
-  // Lush highland basin → the valley opens out into endless rolling green hills
+  // Lush highland basin → soft sage valley opening into rolling hills
   river: {
-    sky: { zenith: 0x5aa3c4, mid: 0xa8cfd6 },
-    fog: 0xdce8dd,
-    fogNear: 100,
+    sky: { zenith: 0x6eb0cc, mid: 0xb9dcdd },
+    fog: 0xeaece0,
+    fogNear: 105,
     fogFar: 425,
-    ambient: { color: 0xe4eee0, intensity: 0.82 },
-    dir: { color: 0xfff1c2, intensity: 1.5 },
+    ambient: { color: 0xf1f0e4, intensity: 0.44 },
+    dir: { color: 0xfff2cc, intensity: 1.56 },
     sun: true,
     colors: {
-      sea: [0.33, 0.31, 0.22], deep: [0.13, 0.17, 0.14], beach: 1.50,
-      low: [0.34, 0.52, 0.24], mid: [0.28, 0.45, 0.20], high: [0.45, 0.44, 0.36],
+      sea: [0.44, 0.40, 0.30], deep: [0.16, 0.21, 0.18], beach: 1.50,
+      low: [0.44, 0.62, 0.33], mid: [0.36, 0.54, 0.28], high: [0.54, 0.52, 0.42],
     },
-    water: { shallow: [0.36, 0.64, 0.62], deep: [0.09, 0.26, 0.30] },
+    water: { shallow: [0.44, 0.74, 0.72], deep: [0.12, 0.32, 0.38] },
     outer: { sea: false, reach: 430, rings: 64, step0: 1.0, amp: 3.2, rise: 3.0, freq: 0.016 },
-    backdrop: { kind: "mountains", color: 0x40624a, count: 42, behindOnly: false, radius: 292, height: [26, 66], spread: 96 },
+    backdrop: { kind: "mountains", color: 0x567760, count: 42, behindOnly: false, radius: 292, height: [26, 66], spread: 96 },
   },
-  // Metro Manila barangay → paved ground continues into a hazy city skyline
+  // Metro Manila barangay → cozy warm urban concrete into a misty skyline
   urban: {
-    sky: { zenith: 0x8fa6b8, mid: 0xb6c4cf },
-    fog: 0xd2dae0,
-    fogNear: 72,
+    sky: { zenith: 0x99b0c2, mid: 0xc8d2d9 },
+    fog: 0xe2e3de,
+    fogNear: 78,
     fogFar: 360,
-    ambient: { color: 0xdbe3ea, intensity: 0.72 },
-    dir: { color: 0xf2efe0, intensity: 1.15 },
+    ambient: { color: 0xebe8e1, intensity: 0.46 },
+    dir: { color: 0xfaf0d7, intensity: 1.32 },
     sun: false,
     colors: {
-      sea: [0.26, 0.30, 0.32], deep: [0.09, 0.13, 0.15], beach: 0.60,
-      low: [0.44, 0.45, 0.45], mid: [0.50, 0.51, 0.49], high: [0.46, 0.51, 0.40],
+      sea: [0.32, 0.36, 0.38], deep: [0.12, 0.17, 0.20], beach: 0.60,
+      low: [0.54, 0.53, 0.50], mid: [0.60, 0.58, 0.54], high: [0.54, 0.59, 0.46],
     },
-    water: { shallow: [0.40, 0.58, 0.60], deep: [0.11, 0.22, 0.26] },
+    water: { shallow: [0.44, 0.68, 0.68], deep: [0.13, 0.26, 0.32] },
     outer: { sea: false, reach: 430, rings: 64, step0: 1.0, amp: 0.6, rise: 0.8, freq: 0.02 },
-    backdrop: { kind: "city", color: 0x3f4852, count: 190, radius: 200, spread: 150 },
+    backdrop: { kind: "city", color: 0x565e66, count: 190, radius: 200, spread: 150 },
   },
-  // Storm-lashed island → land breaks up into an irregular coast on every side
+  // Storm-lashed island → pastel reef island & turquoise coves
   island: {
-    sky: { zenith: 0x2a8fd0, mid: 0x83cbe9 },
-    fog: 0xdcf0f6,
-    fogNear: 100,
+    sky: { zenith: 0x50a2d6, mid: 0xa2d7ee },
+    fog: 0xeaf0ed,
+    fogNear: 105,
     fogFar: 430,
-    ambient: { color: 0xe1ecfd, intensity: 0.85 },
-    dir: { color: 0xffeeb8, intensity: 1.55 },
+    ambient: { color: 0xf0eee7, intensity: 0.44 },
+    dir: { color: 0xffefc2, intensity: 1.62 },
     sun: true,
     colors: {
-      sea: [0.86, 0.76, 0.56], deep: [0.06, 0.26, 0.34], beach: 0.90,
-      low: [0.34, 0.56, 0.28], mid: [0.26, 0.48, 0.22], high: [0.52, 0.52, 0.40],
+      sea: [0.90, 0.81, 0.62], deep: [0.09, 0.30, 0.38], beach: 0.90,
+      low: [0.46, 0.65, 0.37], mid: [0.37, 0.57, 0.31], high: [0.60, 0.58, 0.46],
     },
-    water: { shallow: [0.42, 0.80, 0.78], deep: [0.05, 0.25, 0.34] },
+    water: { shallow: [0.48, 0.84, 0.82], deep: [0.09, 0.32, 0.42] },
     outer: { sea: true, reach: 430, rings: 64, step0: 1.0, amp: 2.0, rise: 1.2, seabed: -6.0, freq: 0.024 },
-    backdrop: { kind: "mountains", color: 0x4f7a86, count: 22, behindOnly: false, radius: 300, height: [12, 30], spread: 95 },
+    backdrop: { kind: "mountains", color: 0x5f8892, count: 22, behindOnly: false, radius: 300, height: [12, 30], spread: 95 },
   },
 };
 ENV.basin = ENV.urban;
@@ -225,6 +318,7 @@ export default function ThreeCanvas({
   storm,
   rain = 0,
   timeOfDay = "day",
+  visualStyle = "ink",
   brushRadius = 3,
   cameraPreset,
   onPaint,
@@ -247,6 +341,7 @@ export default function ThreeCanvas({
   const stormRef = useRef(storm);
   const rainRef = useRef(rain);
   const timeOfDayRef = useRef(timeOfDay);
+  const visualStyleRef = useRef(visualStyle);
   const brushRadiusRef = useRef(brushRadius);
   const toolRef = useRef(tool);
   const cameraPresetRef = useRef(cameraPreset);
@@ -272,6 +367,7 @@ export default function ThreeCanvas({
   stormRef.current = storm;
   rainRef.current = rain;
   timeOfDayRef.current = timeOfDay;
+  visualStyleRef.current = visualStyle;
   brushRadiusRef.current = brushRadius;
   toolRef.current = tool;
   cameraPresetRef.current = cameraPreset;
@@ -317,58 +413,67 @@ export default function ThreeCanvas({
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.5, 1000);
     camera.position.set(0, 48, 55);
 
-    // 2. WebGL Renderer
+    // 2. WebGL Renderer (adaptive quality when running on software WebGL like SwiftShader)
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    let isSoftwareGL = false;
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      if (dbg) {
+        const renStr = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "");
+        isSoftwareGL = /swiftshader|llvmpipe|software|angle.*swift/i.test(renStr);
+      }
+    } catch {
+      isSoftwareGL = false;
+    }
+    const pixelRatio = isSoftwareGL ? 1 : Math.min(window.devicePixelRatio, 2);
+    const bufW = Math.max(1, Math.floor(width * pixelRatio));
+    const bufH = Math.max(1, Math.floor(height * pixelRatio));
+
+    renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 1.03;
 
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
-    // 2b. Post-processing — ambient occlusion
-    //     One directional light and a flat ambient term leave every prop sitting
-    //     on the ground with no contact shadow, which is what made the scene read
-    //     as objects floating on a painted surface rather than resting on it.
-    //     Ground-truth AO darkens the creases the light model cannot: under the
-    //     eaves, inside the stilts, where a bush meets the slope, along kerbs.
-    //     It is the single biggest remaining step toward the soft hand-painted
-    //     look, and unlike the shadow map it costs nothing per light.
+    // 2b. Post-processing — GTAO → Paralives Colored-Pencil Outline & Grading → Soft Bloom → SMAA → Output
     const composer = new EffectComposer(renderer);
+    composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
-    composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     composer.addPass(new RenderPass(scene, camera));
 
-    const gtao = new GTAOPass(scene, camera, width, height);
+    const gtao = new GTAOPass(scene, camera, bufW, bufH);
     gtao.updateGtaoMaterial({
-      // Radius and thickness are both in WORLD units — a terrain cell is 1u and a
-      // house is ~2.5u — and `thickness` is the parameter that actually matters
-      // here. It tells the pass how solid an occluder is assumed to be, and left
-      // at its default of 1.0 against props that are 2-4 units deep the horizon
-      // search passes clean through every hut and tree: the AO buffer comes back
-      // essentially blank no matter how large the radius or how high the blend.
-      // Matching thickness to the depth of the geometry is what makes the effect
-      // exist at all.
       radius: 5.0,
       thickness: 5.0,
-      // Below 1.0 the samples bunch toward the shaded point, which favours tight
-      // contact shading over a broad grey wash across open ground.
       distanceExponent: 0.7,
       scale: 1.3,
-      samples: 16,
+      samples: isSoftwareGL ? 8 : 16,
       screenSpaceRadius: false,
     });
-    // Restrained on purpose. Pushed harder this reads as dirt rather than shade,
-    // and the reference art keeps its shadows soft and low-contrast.
-    gtao.blendIntensity = 0.9;
+    gtao.blendIntensity = 0.78;
     composer.addPass(gtao);
 
-    // OutputPass applies tone mapping and the sRGB conversion at the very end of
-    // the chain — with a composer in play the renderer no longer does it itself,
-    // and without this the whole image comes out flat and washed.
+    const stylizePass = new ShaderPass(ParalivesStylizeShader);
+    stylizePass.uniforms.tDepth.value = gtao.depthTexture;
+    stylizePass.uniforms.tNormal.value = gtao.normalTexture;
+    stylizePass.uniforms.resolution.value.set(bufW, bufH);
+    stylizePass.uniforms.cameraNear.value = camera.near;
+    stylizePass.uniforms.cameraFar.value = camera.far;
+    composer.addPass(stylizePass);
+
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(bufW, bufH), 0.14, 0.42, 0.86);
+    composer.addPass(bloomPass);
+
+    // Three.js 0.185.1 SMAAPass operates in linear-srgb, so it runs BEFORE OutputPass.
+    const smaaPass = new SMAAPass();
+    if (!isSoftwareGL) composer.addPass(smaaPass);
+
+    // OutputPass applies ACESFilmic tone mapping + sRGB conversion at the very end.
     composer.addPass(new OutputPass());
 
     // 3. OrbitControls (Strict Camera Limits so user never dips below horizon)
@@ -450,28 +555,41 @@ export default function ThreeCanvas({
     sunMesh.visible = env.sun && !isInitialStorm;
     scene.add(sunMesh);
 
-    // 5. Lighting Setup (tinted per preset for a matching mood)
+    // 5. Paralives-style Lighting: Sky-to-Warm-Ground Hemisphere bounce + Key Sun + Gentle Cool Fill
+    const hemiLight = new THREE.HemisphereLight(
+      isInitialStorm ? 0x6c8094 : 0xe3f2ff,
+      isInitialStorm ? 0x3b3d42 : 0xdcb08a,
+      isInitialStorm ? 0.55 : 0.68
+    );
+    scene.add(hemiLight);
+
     const ambientLight = new THREE.AmbientLight(
       isInitialStorm ? 0x3d4b5c : env.ambient.color,
-      isInitialStorm ? 0.95 : env.ambient.intensity
+      isInitialStorm ? 0.6 : env.ambient.intensity
     );
     scene.add(ambientLight);
 
     const dirLight = new THREE.DirectionalLight(
       isInitialStorm ? 0x889bb0 : env.dir.color,
-      isInitialStorm ? 1.05 : env.dir.intensity
+      isInitialStorm ? 1.0 : env.dir.intensity
     );
-    dirLight.position.set(40, 65, 40);
+    dirLight.position.set(42, 62, 38);
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.width = 2048;
-    dirLight.shadow.mapSize.height = 2048;
-    dirLight.shadow.bias = -0.0005;
-    dirLight.shadow.normalBias = 0.02;
+    const shadowSize = isSoftwareGL ? 1024 : 2048;
+    dirLight.shadow.mapSize.width = shadowSize;
+    dirLight.shadow.mapSize.height = shadowSize;
+    dirLight.shadow.bias = -0.0004;
+    dirLight.shadow.normalBias = 0.025;
     dirLight.shadow.camera.left = -72;
     dirLight.shadow.camera.right = 72;
     dirLight.shadow.camera.top = 56;
     dirLight.shadow.camera.bottom = -56;
     scene.add(dirLight);
+
+    // Subtle shadowless opposite fill light lifts harsh shadow troughs into soft pastel tints
+    const fillLight = new THREE.DirectionalLight(0xcfe4ff, 0.34);
+    fillLight.position.set(-48, 30, -40);
+    scene.add(fillLight);
 
     // 6. (The water surface outside the sandbox is built further down, on the
     //    same ring mesh as the surrounding land — see 9c — so that its depth
@@ -999,6 +1117,17 @@ export default function ThreeCanvas({
     const ghostGroup = new THREE.Group();
     ghostGroup.visible = false;
     scene.add(ghostGroup);
+
+    // Hide translucent gizmos during GTAO depth/normal rendering so they never
+    // cast fake solid AO shadows or colored-pencil outline rings onto houses.
+    const hideForGBuffer = [brushRing, selectionGroup, ghostGroup];
+    const origGtaoRender = gtao.render.bind(gtao);
+    gtao.render = (r, wb, rb, dt, ma) => {
+      const vis = hideForGBuffer.map((o) => o.visible);
+      for (let i = 0; i < hideForGBuffer.length; i++) hideForGBuffer[i].visible = false;
+      origGtaoRender(r, wb, rb, dt, ma);
+      for (let i = 0; i < hideForGBuffer.length; i++) hideForGBuffer[i].visible = vis[i];
+    };
 
     // 14. Low-Poly Props Groups
     const mangGroup = new THREE.Group();
@@ -2318,17 +2447,45 @@ export default function ThreeCanvas({
       scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, isStorm ? STORM_ENV.fogFar : env.fogFar, 0.05);
       paintSky(skyHorizon, skyMid, skyZenith);
 
-      // Ambient & Directional light mood blending
+      // Ambient, Hemisphere bounce, Directional & Fill light mood blending
       const tgtAmbCol = isStorm ? (mood === "night" ? 0x263244 : 0x3d4b5c) : (tEnv ? tEnv.ambientColor : env.ambient.color);
-      const tgtAmbInt = isStorm ? (mood === "night" ? 0.65 : 0.95) : (tEnv ? tEnv.ambientIntensity : env.ambient.intensity);
+      const tgtAmbInt = isStorm ? (mood === "night" ? 0.42 : 0.6) : (tEnv ? tEnv.ambientIntensity * 0.62 : env.ambient.intensity);
       _tgtAmb.setHex(tgtAmbCol);
       ambientLight.color.lerp(_tgtAmb, 0.05);
       ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, tgtAmbInt, 0.05);
+
+      const tgtHemiSky = isStorm ? 0x627890 : mood === "night" ? 0x38507d : mood === "sunset" ? 0xffb380 : 0xe3f2ff;
+      const tgtHemiGnd = isStorm ? 0x32373e : mood === "night" ? 0x2d2a33 : mood === "sunset" ? 0xc87b5e : 0xdcb08a;
+      const tgtHemiInt = isStorm ? 0.52 : mood === "night" ? 0.48 : mood === "sunset" ? 0.64 : 0.68;
+      _tgtFog.setHex(tgtHemiSky);
+      hemiLight.color.lerp(_tgtFog, 0.05);
+      _tgtMid.setHex(tgtHemiGnd);
+      hemiLight.groundColor.lerp(_tgtMid, 0.05);
+      hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, tgtHemiInt, 0.05);
+
+      fillLight.intensity = THREE.MathUtils.lerp(
+        fillLight.intensity,
+        isStorm ? 0.24 : mood === "night" ? 0.28 : 0.34,
+        0.05
+      );
 
       const tgtDirCol = isStorm ? 0x889bb0 : (tEnv ? tEnv.dirColor : env.dir.color);
       const tgtDirInt = isStorm ? (mood === "night" ? 0.72 : 1.05) : (tEnv ? tEnv.dirIntensity : env.dir.intensity);
       _tgtDir.setHex(tgtDirCol);
       dirLight.color.lerp(_tgtDir, 0.05);
+
+      // Update Paralives stylize pass (Ink / Pastel / Clean) & gentle bloom
+      const vStyle = visualStyleRef.current || "ink";
+      const tgtInk = vStyle === "ink" ? 0.62 : vStyle === "pastel" ? 0.24 : 0.0;
+      const tgtWarm = vStyle === "pastel" ? 0.26 : vStyle === "ink" ? 0.18 : 0.05;
+      stylizePass.uniforms.uInkStrength.value = THREE.MathUtils.lerp(stylizePass.uniforms.uInkStrength.value, tgtInk, 0.12);
+      stylizePass.uniforms.uWarmth.value = THREE.MathUtils.lerp(
+        stylizePass.uniforms.uWarmth.value,
+        mood === "night" ? tgtWarm * 0.45 : isStorm ? tgtWarm * 0.35 : tgtWarm,
+        0.08
+      );
+      const tgtBloom = (mood === "night" ? 0.26 : mood === "sunset" ? 0.22 : isStorm ? 0.14 : 0.13) + (vStyle === "pastel" ? 0.05 : 0);
+      bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, tgtBloom, 0.08);
 
       // Cozy window & lamp emissive glow during sunset, night, and storm
       const tgtWinGlow = mood === "night" ? TIME_ENV.night.winEmissive : mood === "sunset" ? TIME_ENV.sunset.winEmissive : isStorm ? 1.45 : 0.25;
@@ -2565,10 +2722,13 @@ export default function ThreeCanvas({
             // split serrates into terraces — it reads as a staircase in the flood
             // even though the surface is dead level.
             const k = Math.min(1, Math.max(0, _smooth(0.02, 1.7, depth) + terrainTint[i] * 1.1));
-            wCol[idx4] = wcS[0] + (wcD[0] - wcS[0]) * k;
-            wCol[idx4 + 1] = wcS[1] + (wcD[1] - wcS[1]) * k;
-            wCol[idx4 + 2] = wcS[2] + (wcD[2] - wcS[2]) * k;
-            wCol[idx4 + 3] = 0.25 + 0.7 * k;
+            const foamBand = (1 - _smooth(0.02, 0.2, depth)) * _smooth(0.005, 0.025, depth);
+            const foamWave = 0.55 + 0.45 * Math.sin(time * 2.1 + wx * 0.55 + wz * 0.48);
+            const foam = foamBand * foamWave * 0.58;
+            wCol[idx4] = (wcS[0] + (wcD[0] - wcS[0]) * k) * (1 - foam) + 0.96 * foam;
+            wCol[idx4 + 1] = (wcS[1] + (wcD[1] - wcS[1]) * k) * (1 - foam) + 0.95 * foam;
+            wCol[idx4 + 2] = (wcS[2] + (wcD[2] - wcS[2]) * k) * (1 - foam) + 0.92 * foam;
+            wCol[idx4 + 3] = Math.min(0.96, 0.25 + 0.7 * k + foam * 0.45);
           }
         }
       }
@@ -3193,6 +3353,9 @@ export default function ThreeCanvas({
         entry.group.position.set(wx, ey, wz);
         entry.group.rotation.y = -((el.rotation || 0) * Math.PI) / 180;
 
+        if (entry.glowMesh) {
+          entry.glowMesh.visible = lampGroundGlowMat.opacity > 0.02;
+        }
         if (entry.beaconMesh) {
           if (isStorm) {
             const pulse = Math.sin(time * 8 + el.id) > 0;
@@ -3472,7 +3635,12 @@ export default function ThreeCanvas({
       // otherwise the AO buffer keeps the old dimensions and the effect drifts
       // out of alignment with the image.
       composer.setSize(w, h);
-      gtao.setSize(w, h);
+      const rw = Math.max(1, Math.floor(w * pixelRatio));
+      const rh = Math.max(1, Math.floor(h * pixelRatio));
+      gtao.setSize(rw, rh);
+      stylizePass.uniforms.resolution.value.set(rw, rh);
+      bloomPass.setSize(rw, rh);
+      if (!isSoftwareGL) smaaPass.setSize(rw, rh);
     };
     window.addEventListener("resize", handleResize);
 
