@@ -3,6 +3,7 @@ import ThreeCanvas from "./ThreeCanvas";
 import { sound } from "./audio";
 import { Icons } from "./components/Icons";
 import ParamakerPanel from "./components/ParamakerPanel";
+import { CatalogIllustration } from "./components/CatalogIllustrations";
 import {
   W,
   H,
@@ -28,6 +29,12 @@ import {
 } from "./barangayData";
 
 const STORAGE_KEY = "habagat_cluster_v2";
+
+const VISUAL_STYLES = [
+  { id: "ink", label: "Paralives Ink" },
+  { id: "pastel", label: "Soft Pastel" },
+  { id: "clean", label: "Clean 3D" },
+];
 
 function loadClusterStore() {
   try {
@@ -104,38 +111,16 @@ function snapshotBarangay(sim, houses, elements, budget, completedSignals) {
 }
 
 const TERRAIN_TOOLS = [
-  { id: "raise", label: "Raise", Icon: Icons.Mountain, desc: "Build dikes & high ground" },
-  { id: "lower", label: "Dig Canal", Icon: Icons.Shovel, desc: "Carve rivers & esteros" },
-  { id: "flatten", label: "Flatten", Icon: Icons.Layers, desc: "Level ground to starting click height" },
-  { id: "smooth", label: "Smooth", Icon: Icons.Sparkles, desc: "Soften steep slopes & terraces" },
-  { id: "road", label: "Street", Icon: Icons.Road, desc: "Paint barangay asphalt lane" },
-  { id: "bioswale", label: "Bioswale", Icon: Icons.Tree, desc: "Permeable green drain strip" },
-  { id: "plaza", label: "Plaza", Icon: Icons.Layers, desc: "Warm cobblestone courtyard" },
-  { id: "water", label: "Water", Icon: Icons.Droplet, desc: "Pour test floodwater" },
-  { id: "clear", label: "Clear", Icon: Icons.Trash, desc: "Clear water, trees, drains & paving" },
+  { id: "raise", label: "Raise", desc: "Build dikes & high ground" },
+  { id: "lower", label: "Dig Canal", desc: "Carve rivers & esteros" },
+  { id: "flatten", label: "Flatten", desc: "Level ground to starting click height" },
+  { id: "smooth", label: "Smooth", desc: "Soften steep slopes & terraces" },
+  { id: "road", label: "Street", desc: "Paint barangay asphalt lane" },
+  { id: "bioswale", label: "Bioswale", desc: "Permeable green drain strip" },
+  { id: "plaza", label: "Plaza", desc: "Warm cobblestone courtyard" },
+  { id: "water", label: "Water", desc: "Pour test floodwater" },
+  { id: "clear", label: "Clear", desc: "Clear water, trees, drains & paving" },
 ];
-
-const BUILDING_ICONS = {
-  nipa: Icons.Home,
-  house: Icons.Home,
-  apartment: Icons.Building,
-  store: Icons.Coins,
-  hall: Icons.Shield,
-  school: Icons.School,
-  clinic: Icons.HeartPulse,
-  chapel: Icons.Sparkles,
-};
-
-const ELEMENT_ICONS = {
-  seawall: Icons.Shield,
-  sandbags: Icons.Layers,
-  pumpstation: Icons.Zap,
-  siren: Icons.Bell,
-  footbridge: Icons.Bridge,
-  shed: Icons.Home,
-  court: Icons.Trophy,
-  rain_garden: Icons.Tree,
-};
 
 export default function FloodPlayground() {
   const sim = useRef(null);
@@ -145,7 +130,6 @@ export default function FloodPlayground() {
   const signalRef = useRef({ id: "calm", remaining: 0, startHouses: 0 });
   const statsRef = useRef({ water: 0, flooded: 0, floodedHouses: 0, stiltProtectedHouses: 0, mangroveCount: 0, drainCount: 0, tick: 0 });
 
-  // Bootstrap once from URL share hash or saved localStorage cluster
   const initData = useMemo(() => {
     try {
       if (window.location.hash.startsWith("#map=")) {
@@ -188,12 +172,16 @@ export default function FloodPlayground() {
   const [completedSignals, setCompletedSignals] = useState(initData.completedSignals);
   const [sandboxMode, setSandboxMode] = useState(true);
 
+  const [uiMode, setUiMode] = useState("build"); // "live" | "build"
+  const [visualStyle, setVisualStyle] = useState("ink"); // "ink" | "pastel" | "clean"
+  const [simSpeed, setSimSpeed] = useState(1); // 1 | 2
+
   const [activeTab, setActiveTab] = useState("select"); // select | terrain | build | defense
   const [tool, setTool] = useState("select");
   const [brushRadius, setBrushRadius] = useState(3);
   const [brushStrength, setBrushStrength] = useState(1);
 
-  const [selectedItem, setSelectedItem] = useState(null); // { kind: "house" | "element", id }
+  const [selectedItem, setSelectedItem] = useState(null);
   const [templateHouse, setTemplateHouse] = useState(() => createDefaultHouse("school", 0, 0, 0));
   const [templateElement, setTemplateElement] = useState(() => createDefaultElement("seawall", 0, 0, 0));
 
@@ -232,6 +220,7 @@ export default function FloodPlayground() {
   const brushRadiusRef = useRef(brushRadius);
   const brushStrengthRef = useRef(brushStrength);
   const activeKeyRef = useRef(activePresetKey);
+  const simSpeedRef = useRef(simSpeed);
 
   stormRef.current = storm;
   rainRef.current = rain;
@@ -243,10 +232,9 @@ export default function FloodPlayground() {
   brushRadiusRef.current = brushRadius;
   brushStrengthRef.current = brushStrength;
   activeKeyRef.current = activePresetKey;
+  simSpeedRef.current = simSpeed;
 
-  const showToast = useCallback((msg) => {
-    setToast(msg);
-  }, []);
+  const showToast = useCallback((msg) => setToast(msg), []);
 
   useEffect(() => {
     if (!toast) return;
@@ -254,7 +242,6 @@ export default function FloodPlayground() {
     return () => clearTimeout(id);
   }, [toast]);
 
-  // Keep hydraulic sim buffers synced whenever houses (gardens/solar) or elements move/upgrade
   useEffect(() => {
     syncElementsToSim(sim.current, elements, houses);
   }, [elements, houses]);
@@ -275,13 +262,11 @@ export default function FloodPlayground() {
     saveClusterStore(store);
   }, []);
 
-  // Debounced persistence when houses, elements, or budget change
   useEffect(() => {
     const id = setTimeout(() => persistCurrentBarangay(), 450);
     return () => clearTimeout(id);
   }, [houses, elements, budget, completedSignals, persistCurrentBarangay]);
 
-  // Switch between the 4 barangays in the district without losing customizations
   const switchBarangay = useCallback(
     (nextKey) => {
       if (!PRESETS[nextKey] || nextKey === activeKeyRef.current) return;
@@ -338,17 +323,18 @@ export default function FloodPlayground() {
     let frame = 0;
     const loop = () => {
       if (running && sim.current) {
-        const s1 = simStep(sim.current, rainRef.current, stormRef.current, housesRef.current);
-        const s2 = simStep(sim.current, rainRef.current, stormRef.current, housesRef.current);
-        const latest = s2 || s1;
+        const substeps = simSpeedRef.current === 2 ? 4 : 2;
+        let latest = null;
+        for (let s = 0; s < substeps; s++) {
+          latest = simStep(sim.current, rainRef.current, stormRef.current, housesRef.current) || latest;
+        }
         if (latest) {
           statsRef.current = latest;
           if (frame % 3 === 0) setStats(latest);
 
-          // Advance active Typhoon Signal countdown & grant check
           const sig = signalRef.current;
           if (sig.remaining > 0) {
-            sig.remaining -= 2;
+            sig.remaining -= substeps;
             if (frame % 6 === 0) setSignalRemaining(Math.max(0, sig.remaining));
             if (sig.remaining <= 0) {
               const sigSpec = TYPHOON_SIGNALS.find((t) => t.id === sig.id);
@@ -393,7 +379,6 @@ export default function FloodPlayground() {
     }
   }, []);
 
-  // Terrain / Street / Mangrove / Drain painting
   const handlePaint = useCallback(
     (x, y, extra) => {
       const S = sim.current;
@@ -426,7 +411,6 @@ export default function FloodPlayground() {
     [throttledSound]
   );
 
-  // Place new parametric building or flood-defense element
   const handlePlaceItem = useCallback(
     (gx, gy) => {
       const S = sim.current;
@@ -447,7 +431,7 @@ export default function FloodPlayground() {
           return;
         }
         if (!sandboxMode && budgetRef.current < spec.cost) {
-          showToast(`Need ₱${spec.cost.toLocaleString()} — switch to Sandbox or pass a Signal test!`);
+          showToast(`Need ₱${spec.cost.toLocaleString()} — switch to Creative or pass a Signal test!`);
           return;
         }
         const id = ++nextIdRef.current;
@@ -469,7 +453,7 @@ export default function FloodPlayground() {
           return;
         }
         if (!sandboxMode && budgetRef.current < spec.cost) {
-          showToast(`Need ₱${spec.cost.toLocaleString()} — switch to Sandbox or pass a Signal test!`);
+          showToast(`Need ₱${spec.cost.toLocaleString()} — switch to Creative or pass a Signal test!`);
           return;
         }
         const id = ++nextIdRef.current;
@@ -483,7 +467,6 @@ export default function FloodPlayground() {
     [sandboxMode, showToast, templateElement, templateHouse]
   );
 
-  // Drag-move selected 3D building or element smoothly across the barangay
   const handleMoveSelected = useCallback((kind, id, x, y) => {
     if (kind === "house") {
       setHouses((prev) => prev.map((h) => (h.id === id ? { ...h, x, y } : h)));
@@ -492,7 +475,6 @@ export default function FloodPlayground() {
     }
   }, []);
 
-  // Active item shown in Paramaker drawer (selected item wins, otherwise pre-build template)
   const selectedHouseObj =
     selectedItem?.kind === "house" ? houses.find((h) => h.id === selectedItem.id) || null : null;
   const selectedElementObj =
@@ -505,9 +487,9 @@ export default function FloodPlayground() {
     ? { mode: "selected", kind: "house", item: selectedHouseObj }
     : selectedElementObj
     ? { mode: "selected", kind: "element", item: selectedElementObj }
-    : isBuildingTool
+    : uiMode === "build" && isBuildingTool
     ? { mode: "template", kind: "house", item: templateHouse }
-    : isElementTool
+    : uiMode === "build" && isElementTool
     ? { mode: "template", kind: "element", item: templateElement }
     : null;
 
@@ -559,6 +541,7 @@ export default function FloodPlayground() {
 
   const handlePanelClone = useCallback(() => {
     if (!panelState || panelState.mode !== "selected") return;
+    setUiMode("build");
     if (panelState.kind === "house") {
       setTemplateHouse({ ...panelState.item, addons: [...(panelState.item.addons || [])] });
       setSelectedItem(null);
@@ -590,7 +573,26 @@ export default function FloodPlayground() {
     showToast(sandboxMode ? "Removed from barangay" : "Demolished (50% refunded)");
   }, [panelState, sandboxMode, showToast]);
 
-  // Keyboard shortcuts: R rotate, V/Esc select & orbit, Delete demolish, Space pause
+  const enterLiveMode = () => {
+    setUiMode("live");
+    setTool("select");
+    setSelectedItem(null);
+    sound.playPop(420);
+  };
+
+  const enterBuildMode = () => {
+    setUiMode("build");
+    sound.playPop(500);
+  };
+
+  const cycleVisualStyle = () => {
+    const idx = VISUAL_STYLES.findIndex((s) => s.id === visualStyle);
+    const next = VISUAL_STYLES[(idx + 1) % VISUAL_STYLES.length];
+    setVisualStyle(next.id);
+    showToast(`Graphics: ${next.label}`);
+    sound.playPop(520);
+  };
+
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
@@ -605,6 +607,10 @@ export default function FloodPlayground() {
           setTemplateElement((prev) => ({ ...prev, rotation: ((prev.rotation || 0) + 45) % 360 }));
           sound.playPop(460);
         }
+      } else if (k === "b") {
+        setUiMode((m) => (m === "build" ? "live" : "build"));
+      } else if (k === "i" && (selectedHouseObj || selectedElementObj)) {
+        handlePanelClone();
       } else if (k === "v" || k === "escape") {
         setTool("select");
         setActiveTab("select");
@@ -619,7 +625,7 @@ export default function FloodPlayground() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedHouseObj, selectedElementObj, isBuildingTool, isElementTool, handlePanelRotate, handlePanelDemolish]);
+  }, [selectedHouseObj, selectedElementObj, isBuildingTool, isElementTool, handlePanelRotate, handlePanelClone, handlePanelDemolish]);
 
   const triggerSignal = (sig) => {
     setActiveSignalId(sig.id);
@@ -661,14 +667,11 @@ export default function FloodPlayground() {
   };
 
   const ghostSpec = useMemo(() => {
-    if (tool.startsWith("build:")) {
-      return { kind: "house", data: templateHouse };
-    }
-    if (tool.startsWith("elem:")) {
-      return { kind: "element", data: templateElement };
-    }
+    if (uiMode !== "build") return null;
+    if (tool.startsWith("build:")) return { kind: "house", data: templateHouse };
+    if (tool.startsWith("elem:")) return { kind: "element", data: templateElement };
     return null;
-  }, [tool, templateHouse, templateElement]);
+  }, [uiMode, tool, templateHouse, templateElement]);
 
   const metrics = useMemo(
     () => computeBarangayMetrics(houses, elements, stats),
@@ -677,18 +680,19 @@ export default function FloodPlayground() {
 
   const threatLabel =
     stats.floodedHouses > 3 || stats.flooded > 400
-      ? "Critical Flood"
+      ? "Critical"
       : stats.floodedHouses > 0 || stats.flooded > 100
-      ? "Moderate Surge"
-      : "Safe & Dry";
+      ? "Rising"
+      : "Dry";
 
   const threatColor =
     stats.floodedHouses > 3 || stats.flooded > 400
-      ? "#D9442B"
+      ? "#D9533D"
       : stats.floodedHouses > 0 || stats.flooded > 100
-      ? "#D98A16"
-      : "#5B8C3A";
+      ? "#C98718"
+      : "#558B58";
 
+  const currentStyleLabel = VISUAL_STYLES.find((s) => s.id === visualStyle)?.label || "Paralives Ink";
   const viewportClass = `game-viewport ${storm ? "hud-card-storm" : timeOfDay === "night" ? "hud-card-night" : ""}`;
 
   return (
@@ -699,6 +703,7 @@ export default function FloodPlayground() {
         storm={storm}
         rain={rain}
         timeOfDay={timeOfDay}
+        visualStyle={visualStyle}
         brushRadius={brushRadius}
         cameraPreset={cameraPreset}
         onPaint={handlePaint}
@@ -716,48 +721,59 @@ export default function FloodPlayground() {
 
       {toast && (
         <div id="habagat-toast" className="toast-banner">
-          <Icons.Sparkles style={{ width: 14, height: 14, color: "#F4B942" }} />
+          <Icons.Sparkles style={{ width: 13, height: 13, color: "#E9B44C" }} />
           <span>{toast}</span>
         </div>
       )}
 
       <div className="hud-overlay">
-        {/* Top Row: Brand + 4-Barangay District Switcher + View/Mood Controls */}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "stretch" }}>
-          <div className="top-hud-bar hud-interactive">
-            <div className="hud-card header-brand">
-              <div className="brand-mark">
-                <Icons.Waves style={{ width: 20, height: 20 }} />
-              </div>
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <h1 className="heading-title">
-                    HABAGAT <span style={{ color: "#D9442B" }}>3D</span>
-                  </h1>
-                  <span
-                    className="status-chip"
-                    style={{
-                      background: `${threatColor}18`,
-                      color: threatColor,
-                      borderColor: `${threatColor}40`,
-                    }}
-                  >
-                    <Icons.AlertTriangle style={{ width: 11, height: 11 }} />
-                    {threatLabel}
-                  </span>
-                </div>
-                <p className="header-sub">{BARANGAYS[activePresetKey]?.subtitle}</p>
-              </div>
+        {/* ── Top-Left: Barangay Postcard & Vitals ── */}
+        <div className="corner-top-left hud-interactive">
+          <div className="para-card postcard-card">
+            <div className="postcard-head">
+              <span className="brand-badge">
+                <Icons.Home style={{ width: 16, height: 16 }} />
+              </span>
+              <h1 className="heading-title">
+                HABAGAT <span style={{ color: "var(--accent-apricot)" }}>3D</span>
+              </h1>
+              <span
+                className="status-chip"
+                style={{
+                  background: `${threatColor}1A`,
+                  color: threatColor,
+                  borderColor: `${threatColor}44`,
+                }}
+              >
+                <span className="pm-status-dot" style={{ background: threatColor }} />
+                {threatLabel}
+              </span>
+              <button
+                id="mode-toggle-btn"
+                className={`paper-pill ${sandboxMode ? "mode-sandbox" : "mode-captain"}`}
+                style={{ marginLeft: "auto" }}
+                onClick={() => {
+                  setSandboxMode((m) => !m);
+                  sound.playPop(520);
+                }}
+                title="Toggle Creative Sandbox vs Barangay Captain budget mode"
+              >
+                <Icons.Coins style={{ width: 11, height: 11 }} />
+                {sandboxMode ? "∞ Sandbox" : `₱${budget.toLocaleString()}`}
+              </button>
             </div>
 
-            <div className="hud-card district-bar">
+            <div className="barangay-tabs">
               {Object.values(BARANGAYS).map((b) => {
-                const isDone = activePresetKey === b.id ? completedSignals.length > 0 : (clusterStoreRef.current.barangays?.[b.id]?.completedSignals?.length || 0) > 0;
+                const isDone =
+                  activePresetKey === b.id
+                    ? completedSignals.length > 0
+                    : (clusterStoreRef.current.barangays?.[b.id]?.completedSignals?.length || 0) > 0;
                 return (
                   <button
                     key={b.id}
                     id={`barangay-btn-${b.id}`}
-                    className={`preset-btn ${activePresetKey === b.id ? "active" : ""}`}
+                    className={`paper-pill ${activePresetKey === b.id ? "active" : ""}`}
                     onClick={() => switchBarangay(b.id)}
                     title={b.subtitle}
                   >
@@ -766,232 +782,184 @@ export default function FloodPlayground() {
                   </button>
                 );
               })}
-
-              <div className="district-divider" />
-
-              {/* Mood / Time-of-Day */}
-              <div className="btn-group" aria-label="Lighting Mood">
-                <button
-                  id="mood-day"
-                  className={`preset-btn ${timeOfDay === "day" ? "active" : ""}`}
-                  onClick={() => setTimeOfDay("day")}
-                  title="Sunny Day"
-                >
-                  <Icons.Sun style={{ width: 12, height: 12 }} />
-                </button>
-                <button
-                  id="mood-sunset"
-                  className={`preset-btn ${timeOfDay === "sunset" ? "active" : ""}`}
-                  onClick={() => setTimeOfDay("sunset")}
-                  title="Golden Sunset"
-                >
-                  <Icons.Sunset style={{ width: 12, height: 12 }} />
-                </button>
-                <button
-                  id="mood-night"
-                  className={`preset-btn ${timeOfDay === "night" ? "active" : ""}`}
-                  onClick={() => setTimeOfDay("night")}
-                  title="Cozy Night Lights"
-                >
-                  <Icons.Moon style={{ width: 12, height: 12 }} />
-                </button>
-              </div>
-
-              <div className="district-divider" />
-
-              {/* Camera Presets */}
-              <div className="btn-group" aria-label="Camera View">
-                <button
-                  id="cam-iso"
-                  className={`preset-btn ${cameraPreset === "isometric" ? "active" : ""}`}
-                  onClick={() => setCameraPreset("isometric")}
-                >
-                  Iso
-                </button>
-                <button
-                  id="cam-top"
-                  className={`preset-btn ${cameraPreset === "top" ? "active" : ""}`}
-                  onClick={() => setCameraPreset("top")}
-                >
-                  Top
-                </button>
-                <button
-                  id="cam-street"
-                  className={`preset-btn ${cameraPreset === "street" ? "active" : ""}`}
-                  onClick={() => setCameraPreset("street")}
-                >
-                  Street
-                </button>
-              </div>
-
-              <div className="district-divider" />
-
-              <button
-                id="mode-toggle-btn"
-                className={`preset-btn ${sandboxMode ? "mode-sandbox" : "mode-captain"}`}
-                onClick={() => {
-                  setSandboxMode((m) => !m);
-                  sound.playPop(520);
-                }}
-                title="Toggle Creative Sandbox vs Barangay Captain budget mode"
-              >
-                <Icons.Coins style={{ width: 12, height: 12 }} />
-                {sandboxMode ? "∞ Sandbox" : `₱${budget.toLocaleString()}`}
-              </button>
-
-              <button
-                id="btn-mute"
-                className="preset-btn"
-                onClick={() => setMuted(sound.toggleMute())}
-                title="Toggle Sound"
-              >
-                {muted ? <Icons.VolumeX style={{ width: 12, height: 12 }} /> : <Icons.Volume2 style={{ width: 12, height: 12 }} />}
-              </button>
-
-              <button
-                id="btn-share"
-                className="preset-btn"
-                onClick={generateShareLink}
-                title="Share Barangay Link"
-              >
-                <Icons.Share2 style={{ width: 12, height: 12 }} />
-              </button>
-
-              <button
-                id="btn-reset"
-                className="preset-btn danger-subtle"
-                onClick={resetCurrentBarangay}
-                title="Reset this barangay"
-              >
-                <Icons.Refresh style={{ width: 12, height: 12 }} />
-              </button>
             </div>
           </div>
 
-          {/* Compact Vitals Strip */}
-          <div className="hud-card vitals-strip hud-interactive">
-            <div className="stat-item">
-              <Icons.Home style={{ width: 13, height: 13, color: stats.floodedHouses > 0 ? "#D9442B" : "#5B8C3A" }} />
-              <span>
-                Flooded:{" "}
-                <strong style={{ color: stats.floodedHouses > 0 ? "#D9442B" : "#5B8C3A" }}>
-                  {stats.floodedHouses}/{houses.length}
-                </strong>
-              </span>
-            </div>
+          <div className="para-card vitals-row">
+            <span className="vital-chip">
+              <Icons.Home style={{ width: 12, height: 12, color: stats.floodedHouses > 0 ? "#D9533D" : "#558B58" }} />
+              <strong style={{ color: stats.floodedHouses > 0 ? "#D9533D" : "#558B58" }}>
+                {Math.max(0, houses.length - stats.floodedHouses)}/{houses.length}
+              </strong> dry
+            </span>
             {stats.stiltProtectedHouses > 0 && (
-              <div className="stat-item" style={{ background: "rgba(59, 169, 156, 0.14)" }}>
-                <Icons.Shield style={{ width: 13, height: 13, color: "#3BA99C" }} />
-                <span style={{ color: "#1E6B62" }}>Stilts Saved: {stats.stiltProtectedHouses}</span>
-              </div>
-            )}
-            <div className="stat-item">
-              <Icons.Users style={{ width: 13, height: 13, color: "#4A90E2" }} />
-              <span>
-                Pop <strong>{metrics.population}</strong> · Shelter <strong>{metrics.shelterCapacity}</strong>
-                {residentStats.evacuating > 0 && ` · Evac ${residentStats.sheltered}/${residentStats.evacuating}`}
+              <span className="vital-chip" style={{ color: "#2D7A73" }}>
+                <Icons.Shield style={{ width: 12, height: 12, color: "#5AA8A4" }} />
+                <strong>{stats.stiltProtectedHouses}</strong> stilted
               </span>
-            </div>
-            <div className="stat-item">
-              <Icons.Sparkles style={{ width: 13, height: 13, color: "#D98A16" }} />
-              <span>Morale <strong>{metrics.morale}%</strong></span>
-            </div>
-            <div className="stat-item">
-              <Icons.Droplet style={{ width: 13, height: 13, color: "#3BA99C" }} />
-              <span>Water <strong>{stats.water.toFixed(0)}m³</strong></span>
-            </div>
-            <div className="stat-item">
-              <Icons.Tree style={{ width: 13, height: 13, color: "#5B8C3A" }} />
-              <span>{stats.mangroveCount}</span>
-              <Icons.Drain style={{ width: 13, height: 13, color: "#4A90E2", marginLeft: 4 }} />
-              <span>{stats.drainCount + elements.filter((e) => e.kind === "pumpstation").length}</span>
-            </div>
+            )}
+            <span className="vital-chip">
+              <Icons.Users style={{ width: 12, height: 12, color: "#6BA5CE" }} />
+              <strong>{metrics.population}</strong> · {metrics.shelterCapacity} shelter
+              {residentStats.evacuating > 0 && ` · evac ${residentStats.sheltered}/${residentStats.evacuating}`}
+            </span>
+            <span className="vital-chip">
+              <Icons.Smile style={{ width: 12, height: 12, color: "#C98718" }} />
+              <strong>{metrics.morale}%</strong>
+            </span>
+            <span className="vital-chip">
+              <Icons.Droplet style={{ width: 12, height: 12, color: "#5AA8A4" }} />
+              <strong>{stats.water.toFixed(0)}</strong>m³
+            </span>
           </div>
         </div>
 
-        {/* Bottom Categorized Builder Dock */}
-        <div className="bottom-dock-wrap hud-interactive">
-          <div className="hud-card dock-card">
-            <div className="dock-top-row">
-              <div className="cat-tabs">
-                <button
-                  id="tab-select"
-                  className={`cat-tab ${activeTab === "select" ? "active" : ""}`}
-                  onClick={() => {
-                    setActiveTab("select");
-                    setTool("select");
-                    sound.playPop(440);
-                  }}
-                >
-                  <Icons.Cursor style={{ width: 13, height: 13 }} /> Select & Move
-                </button>
-                <button
-                  id="tab-terrain"
-                  className={`cat-tab ${activeTab === "terrain" ? "active" : ""}`}
-                  onClick={() => {
-                    setActiveTab("terrain");
-                    setSelectedItem(null);
-                    if (!TERRAIN_TOOLS.some((t) => t.id === tool)) setTool("raise");
-                    sound.playPop(460);
-                  }}
-                >
-                  <Icons.Mountain style={{ width: 13, height: 13 }} /> Terrain & Streets
-                </button>
-                <button
-                  id="tab-build"
-                  className={`cat-tab ${activeTab === "build" ? "active" : ""}`}
-                  onClick={() => {
-                    setActiveTab("build");
-                    setSelectedItem(null);
-                    const defStyle = "house";
-                    setTemplateHouse((prev) =>
-                      prev.style === defStyle ? prev : createDefaultHouse(defStyle, 0, 0, 0)
-                    );
-                    setTool(`build:${defStyle}`);
-                    sound.playPop(490);
-                  }}
-                >
-                  <Icons.Home style={{ width: 13, height: 13 }} /> Buildings
-                </button>
-                <button
-                  id="tab-defense"
-                  className={`cat-tab ${activeTab === "defense" ? "active" : ""}`}
-                  onClick={() => {
-                    setActiveTab("defense");
-                    setSelectedItem(null);
-                    setTool("elem:seawall");
-                    setTemplateElement((prev) =>
-                      prev.kind === "seawall" ? prev : createDefaultElement("seawall", 0, 0, 0)
-                    );
-                    sound.playPop(510);
-                  }}
-                >
-                  <Icons.Shield style={{ width: 13, height: 13 }} /> Flood Defense & Props
-                </button>
-              </div>
+        {/* ── Top-Right: Studio, Lighting, Camera & Visual Style Bubbles ── */}
+        <div className="corner-top-right hud-interactive">
+          <div className="para-card bubble-cluster">
+            <button
+              id="style-cycle-btn"
+              className="bubble-btn style-pill"
+              onClick={cycleVisualStyle}
+              title="Switch 3D Rendering Style (Ink / Pastel / Clean)"
+            >
+              <Icons.Palette style={{ width: 13, height: 13 }} />
+              {currentStyleLabel}
+            </button>
 
-              {/* Weather & Typhoon Signal Controls */}
-              <div className="weather-strip">
-                {TYPHOON_SIGNALS.map((sig) => (
-                  <button
-                    key={sig.id}
-                    id={`signal-${sig.id}`}
-                    className={`sig-btn ${sig.id === "calm" ? "calm" : ""} ${activeSignalId === sig.id ? "active" : ""}`}
-                    onClick={() => triggerSignal(sig)}
-                    title={sig.desc}
-                  >
-                    {sig.id !== "calm" && completedSignals.includes(sig.id) && (
-                      <span className="trophy-dot" />
-                    )}
-                    {sig.short}
-                    {activeSignalId === sig.id && signalRemaining > 0 && (
-                      <span style={{ opacity: 0.85 }}>({Math.ceil(signalRemaining / 60)}s)</span>
-                    )}
-                  </button>
-                ))}
+            <span className="cluster-sep" />
 
-                <div className="district-divider" />
+            <button
+              id="mood-day"
+              className={`bubble-btn ${timeOfDay === "day" ? "active" : ""}`}
+              onClick={() => setTimeOfDay("day")}
+              title="Sunny Day"
+            >
+              <Icons.Sun style={{ width: 13, height: 13 }} />
+            </button>
+            <button
+              id="mood-sunset"
+              className={`bubble-btn ${timeOfDay === "sunset" ? "active" : ""}`}
+              onClick={() => setTimeOfDay("sunset")}
+              title="Golden Sunset"
+            >
+              <Icons.Sunset style={{ width: 13, height: 13 }} />
+            </button>
+            <button
+              id="mood-night"
+              className={`bubble-btn ${timeOfDay === "night" ? "active" : ""}`}
+              onClick={() => setTimeOfDay("night")}
+              title="Cozy Night Lights"
+            >
+              <Icons.Moon style={{ width: 13, height: 13 }} />
+            </button>
 
+            <span className="cluster-sep" />
+
+            <button
+              id="cam-iso"
+              className={`bubble-btn ${cameraPreset === "isometric" ? "active" : ""}`}
+              onClick={() => setCameraPreset("isometric")}
+            >
+              Iso
+            </button>
+            <button
+              id="cam-top"
+              className={`bubble-btn ${cameraPreset === "top" ? "active" : ""}`}
+              onClick={() => setCameraPreset("top")}
+            >
+              Top
+            </button>
+            <button
+              id="cam-street"
+              className={`bubble-btn ${cameraPreset === "street" ? "active" : ""}`}
+              onClick={() => setCameraPreset("street")}
+            >
+              Street
+            </button>
+
+            <span className="cluster-sep" />
+
+            <button
+              id="btn-mute"
+              className="bubble-btn"
+              onClick={() => setMuted(sound.toggleMute())}
+              title="Toggle Sound"
+            >
+              {muted ? <Icons.VolumeX style={{ width: 13, height: 13 }} /> : <Icons.Volume2 style={{ width: 13, height: 13 }} />}
+            </button>
+            <button
+              id="btn-share"
+              className="bubble-btn"
+              onClick={generateShareLink}
+              title="Share Barangay Link"
+            >
+              <Icons.Share2 style={{ width: 13, height: 13 }} />
+            </button>
+            <button
+              id="btn-reset"
+              className="bubble-btn danger-soft"
+              onClick={resetCurrentBarangay}
+              title="Reset this barangay"
+            >
+              <Icons.Refresh style={{ width: 13, height: 13 }} />
+            </button>
+          </div>
+        </div>
+
+        {/* ── Bottom-Left: Paralives Live/Build Medallion & Weather Pod ── */}
+        <div className="corner-bottom-left hud-interactive">
+          <div className="mode-medallions">
+            <button
+              id="mode-live-btn"
+              className={`medallion-btn ${uiMode === "live" ? "active-live" : ""}`}
+              onClick={enterLiveMode}
+              title="Live Mode — Hide build shelf & watch residents (B)"
+            >
+              <span className="medallion-icon">
+                <Icons.Smile style={{ width: 15, height: 15 }} />
+              </span>
+              Live
+            </button>
+            <button
+              id="mode-build-btn"
+              className={`medallion-btn ${uiMode === "build" ? "active-build" : ""}`}
+              onClick={enterBuildMode}
+              title="Build Mode — Homes, terrain & defenses (B)"
+            >
+              <span className="medallion-icon">
+                <Icons.Hammer style={{ width: 14, height: 14 }} />
+              </span>
+              Build
+            </button>
+          </div>
+
+          <div className="para-card clock-weather-pod">
+            <div className="clock-row">
+              <button
+                id="btn-pause"
+                className="paper-pill"
+                style={{ padding: "4px 9px" }}
+                onClick={() => {
+                  setRunning((r) => !r);
+                  sound.playPop(360);
+                }}
+                title="Pause / Resume (Space)"
+              >
+                {running ? <Icons.Pause style={{ width: 11, height: 11 }} /> : <Icons.Play style={{ width: 11, height: 11 }} />}
+              </button>
+              <button
+                id="btn-speed"
+                className={`paper-pill ${simSpeed === 2 ? "active" : ""}`}
+                style={{ padding: "4px 9px" }}
+                onClick={() => setSimSpeed((s) => (s === 1 ? 2 : 1))}
+                title="Simulation Speed (1× / 2×)"
+              >
+                <Icons.FastForward style={{ width: 11, height: 11 }} />
+                {simSpeed}×
+              </button>
+              <div className="rain-mini">
+                <Icons.CloudRain style={{ width: 12, height: 12 }} />
                 <input
                   id="rain-slider"
                   type="range"
@@ -999,96 +967,171 @@ export default function FloodPlayground() {
                   max="14"
                   value={rain}
                   onChange={(e) => setRain(+e.target.value)}
-                  className="cozy-slider"
-                  style={{ width: 72 }}
+                  className="para-slider"
+                  style={{ width: 62 }}
                   title={`Rain intensity: ${rain}`}
                 />
-                <span style={{ fontSize: 11, fontWeight: 800, color: "var(--text-muted)", minWidth: 32 }}>
-                  <Icons.CloudRain style={{ width: 12, height: 12, verticalAlign: "-2px" }} /> {rain}
-                </span>
-
-                <button
-                  id="btn-pause"
-                  className="preset-btn"
-                  onClick={() => {
-                    setRunning((r) => !r);
-                    sound.playPop(360);
-                  }}
-                  title="Pause / Resume (Space)"
-                >
-                  {running ? <Icons.Pause style={{ width: 12, height: 12 }} /> : <Icons.Play style={{ width: 12, height: 12 }} />}
-                </button>
+                <span style={{ minWidth: 16, textAlign: "right", color: "var(--ink)" }}>{rain}</span>
               </div>
             </div>
 
-            {/* Active Category Tool Row */}
-            <div className="dock-tools-row">
-              {activeTab === "select" && (
-                <div className="dock-hint">
-                  Click any building or flood defense to inspect & customize in <strong>Paramaker</strong> · Drag to move · Drag empty land to orbit · <strong>R</strong> rotate · <strong>Del</strong> remove.
-                </div>
-              )}
+            <div className="sig-row">
+              {TYPHOON_SIGNALS.map((sig) => (
+                <button
+                  key={sig.id}
+                  id={`signal-${sig.id}`}
+                  className={`sig-chip ${sig.id === "calm" ? "calm" : ""} ${activeSignalId === sig.id ? "active" : ""}`}
+                  onClick={() => triggerSignal(sig)}
+                  title={sig.desc}
+                >
+                  {sig.id !== "calm" && completedSignals.includes(sig.id) && (
+                    <span className="trophy-dot" />
+                  )}
+                  {sig.id === "calm" ? "Calm" : `S${sig.id.slice(3)}`}
+                  {activeSignalId === sig.id && signalRemaining > 0 && (
+                    <span style={{ opacity: 0.9 }}> {Math.ceil(signalRemaining / 60)}s</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
 
-              {activeTab === "terrain" && (
-                <>
-                  {TERRAIN_TOOLS.map(({ id, label, Icon, desc }) => (
-                    <button
-                      key={id}
-                      id={`tool-${id}`}
-                      className={`tool-btn ${tool === id ? "active" : ""}`}
-                      onClick={() => {
-                        setTool(id);
-                        sound.playPop(460);
-                      }}
-                      title={desc}
-                    >
-                      <Icon style={{ width: 14, height: 14 }} />
-                      {label}
-                    </button>
-                  ))}
+        {/* ── Bottom-Center: Illustrated Paralives Build Catalog Shelf ── */}
+        <div className={`catalog-shelf-wrap hud-interactive ${uiMode === "live" ? "hidden-live" : ""}`}>
+          <div className="shelf-header-row">
+            <div className="folder-tabs">
+              <button
+                id="tab-select"
+                className={`folder-tab ${activeTab === "select" ? "active" : ""}`}
+                onClick={() => {
+                  setActiveTab("select");
+                  setTool("select");
+                  sound.playPop(440);
+                }}
+              >
+                <Icons.Cursor style={{ width: 12, height: 12 }} /> Select
+              </button>
+              <button
+                id="tab-terrain"
+                className={`folder-tab ${activeTab === "terrain" ? "active" : ""}`}
+                onClick={() => {
+                  setActiveTab("terrain");
+                  setSelectedItem(null);
+                  if (!TERRAIN_TOOLS.some((t) => t.id === tool)) setTool("raise");
+                  sound.playPop(460);
+                }}
+              >
+                <Icons.Mountain style={{ width: 12, height: 12 }} /> Terrain & Paths
+              </button>
+              <button
+                id="tab-build"
+                className={`folder-tab ${activeTab === "build" ? "active" : ""}`}
+                onClick={() => {
+                  setActiveTab("build");
+                  setSelectedItem(null);
+                  setTemplateHouse((prev) =>
+                    prev.style === "house" ? prev : createDefaultHouse("house", 0, 0, 0)
+                  );
+                  setTool("build:house");
+                  sound.playPop(490);
+                }}
+              >
+                <Icons.Home style={{ width: 12, height: 12 }} /> Homes & Civic
+              </button>
+              <button
+                id="tab-defense"
+                className={`folder-tab ${activeTab === "defense" ? "active" : ""}`}
+                onClick={() => {
+                  setActiveTab("defense");
+                  setSelectedItem(null);
+                  setTool("elem:seawall");
+                  setTemplateElement((prev) =>
+                    prev.kind === "seawall" ? prev : createDefaultElement("seawall", 0, 0, 0)
+                  );
+                  sound.playPop(510);
+                }}
+              >
+                <Icons.Shield style={{ width: 12, height: 12 }} /> Defense & Yard
+              </button>
+            </div>
 
-                  <div className="brush-controls">
-                    <span>Size <strong>{brushRadius}</strong></span>
-                    <input
-                      id="brush-size-slider"
-                      type="range"
-                      min="1"
-                      max="7"
-                      step="1"
-                      value={brushRadius}
-                      onChange={(e) => setBrushRadius(+e.target.value)}
-                      className="cozy-slider"
-                      style={{ width: 68 }}
-                    />
-                    <span style={{ marginLeft: 4 }}>Power</span>
-                    {[
-                      { v: 0.55, l: "Soft" },
-                      { v: 1.0, l: "Med" },
-                      { v: 1.75, l: "Firm" },
-                    ].map((st) => (
-                      <button
-                        key={st.l}
-                        id={`strength-${st.l.toLowerCase()}`}
-                        className={`preset-btn ${brushStrength === st.v ? "active" : ""}`}
-                        style={{ padding: "2px 7px", fontSize: 10 }}
-                        onClick={() => setBrushStrength(st.v)}
-                      >
-                        {st.l}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
+            {activeTab === "terrain" && (
+              <div className="brush-inline-pill">
+                <span>Size <strong>{brushRadius}</strong></span>
+                <input
+                  id="brush-size-slider"
+                  type="range"
+                  min="1"
+                  max="7"
+                  step="1"
+                  value={brushRadius}
+                  onChange={(e) => setBrushRadius(+e.target.value)}
+                  className="para-slider"
+                  style={{ width: 64 }}
+                />
+                {[
+                  { v: 0.55, l: "Soft" },
+                  { v: 1.0, l: "Med" },
+                  { v: 1.75, l: "Firm" },
+                ].map((st) => (
+                  <button
+                    key={st.l}
+                    id={`strength-${st.l.toLowerCase()}`}
+                    className={`paper-pill ${brushStrength === st.v ? "active" : ""}`}
+                    style={{ padding: "2px 7px", fontSize: 10 }}
+                    onClick={() => setBrushStrength(st.v)}
+                  >
+                    {st.l}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
-              {activeTab === "build" &&
-                Object.values(BUILDING_CATALOG).map((b) => {
-                  const Icon = BUILDING_ICONS[b.id] || Icons.Home;
+          <div className="para-card catalog-body">
+            {activeTab === "select" && (
+              <div className="select-hint-card">
+                <Icons.Cursor style={{ width: 18, height: 18, color: "var(--accent-apricot)", flexShrink: 0 }} />
+                <span>
+                  Click any house or seawall to open the <strong>Paramaker</strong> &amp; Color Wheel · Drag to move ·
+                  <span className="key-cap">R</span> rotate ·
+                  <span className="key-cap">I</span> clone ·
+                  <span className="key-cap">B</span> Live/Build ·
+                  <span className="key-cap">Del</span> remove
+                </span>
+              </div>
+            )}
+
+            {activeTab === "terrain" && (
+              <div className="catalog-cards-strip">
+                {TERRAIN_TOOLS.map(({ id, label, desc }) => (
+                  <button
+                    key={id}
+                    id={`tool-${id}`}
+                    className={`cat-card ${tool === id ? "active" : ""}`}
+                    onClick={() => {
+                      setTool(id);
+                      sound.playPop(460);
+                    }}
+                    title={desc}
+                  >
+                    <CatalogIllustration id={id} />
+                    <span className="cat-card-label">{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {activeTab === "build" && (
+              <div className="catalog-cards-strip">
+                {Object.values(BUILDING_CATALOG).map((b) => {
                   const cantAfford = !sandboxMode && budget < b.cost;
                   return (
                     <button
                       key={b.id}
                       id={`build-${b.id}`}
-                      className={`tool-btn ${tool === `build:${b.id}` ? "active" : ""}`}
+                      className={`cat-card ${tool === `build:${b.id}` ? "active" : ""}`}
                       disabled={cantAfford}
                       title={`${b.label} · ${b.residents ? `${b.residents} residents` : `Shelter ${b.shelterCapacity}`}`}
                       onClick={() => {
@@ -1098,70 +1141,72 @@ export default function FloodPlayground() {
                         sound.playPop(500);
                       }}
                     >
-                      <Icon style={{ width: 14, height: 14 }} />
-                      {b.short}
-                      {!sandboxMode && <small>₱{b.cost}</small>}
+                      {!sandboxMode && <span className="cat-price-badge">₱{b.cost}</span>}
+                      <CatalogIllustration id={b.id} />
+                      <span className="cat-card-label">{b.short}</span>
                     </button>
                   );
                 })}
+              </div>
+            )}
 
-              {activeTab === "defense" && (
-                <>
-                  {Object.values(ELEMENT_CATALOG).map((el) => {
-                    const Icon = ELEMENT_ICONS[el.id] || Icons.Shield;
-                    const cantAfford = !sandboxMode && budget < el.cost;
-                    return (
-                      <button
-                        key={el.id}
-                        id={`elem-${el.id}`}
-                        className={`tool-btn ${tool === `elem:${el.id}` ? "active" : ""}`}
-                        disabled={cantAfford}
-                        title={el.label}
-                        onClick={() => {
-                          setSelectedItem(null);
-                          setTemplateElement(createDefaultElement(el.id, 0, 0, 0));
-                          setTool(`elem:${el.id}`);
-                          sound.playPop(500);
-                        }}
-                      >
-                        <Icon style={{ width: 14, height: 14 }} />
-                        {el.short}
-                        {!sandboxMode && <small>₱{el.cost}</small>}
-                      </button>
-                    );
-                  })}
-                  <button
-                    id="tool-mangrove"
-                    className={`tool-btn ${tool === "mangrove" ? "active" : ""}`}
-                    onClick={() => {
-                      setSelectedItem(null);
-                      setTool("mangrove");
-                      sound.playPop(500);
-                    }}
-                    title="Paint coastal mangrove buffers"
-                  >
-                    <Icons.Tree style={{ width: 14, height: 14 }} /> Mangroves
-                  </button>
-                  <button
-                    id="tool-drain"
-                    className={`tool-btn ${tool === "drain" ? "active" : ""}`}
-                    onClick={() => {
-                      setSelectedItem(null);
-                      setTool("drain");
-                      sound.playPop(500);
-                    }}
-                    title="Paint kerbside drain grates"
-                  >
-                    <Icons.Drain style={{ width: 14, height: 14 }} /> Drain
-                  </button>
-                </>
-              )}
-            </div>
+            {activeTab === "defense" && (
+              <div className="catalog-cards-strip">
+                {Object.values(ELEMENT_CATALOG).map((el) => {
+                  const cantAfford = !sandboxMode && budget < el.cost;
+                  return (
+                    <button
+                      key={el.id}
+                      id={`elem-${el.id}`}
+                      className={`cat-card ${tool === `elem:${el.id}` ? "active" : ""}`}
+                      disabled={cantAfford}
+                      title={el.label}
+                      onClick={() => {
+                        setSelectedItem(null);
+                        setTemplateElement(createDefaultElement(el.id, 0, 0, 0));
+                        setTool(`elem:${el.id}`);
+                        sound.playPop(500);
+                      }}
+                    >
+                      {!sandboxMode && <span className="cat-price-badge">₱{el.cost}</span>}
+                      <CatalogIllustration id={el.id} />
+                      <span className="cat-card-label">{el.short}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  id="tool-mangrove"
+                  className={`cat-card ${tool === "mangrove" ? "active" : ""}`}
+                  onClick={() => {
+                    setSelectedItem(null);
+                    setTool("mangrove");
+                    sound.playPop(500);
+                  }}
+                  title="Paint coastal mangrove buffers"
+                >
+                  <CatalogIllustration id="mangrove" />
+                  <span className="cat-card-label">Mangroves</span>
+                </button>
+                <button
+                  id="tool-drain"
+                  className={`cat-card ${tool === "drain" ? "active" : ""}`}
+                  onClick={() => {
+                    setSelectedItem(null);
+                    setTool("drain");
+                    sound.playPop(500);
+                  }}
+                  title="Paint kerbside drain grates"
+                >
+                  <CatalogIllustration id="drain" />
+                  <span className="cat-card-label">Drain</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Right-Side Paralives Paramaker Drawer */}
+      {/* Right-Side Tabbed Paramaker & Color Wheel */}
       {panelState && (
         <ParamakerPanel
           mode={panelState.mode}
@@ -1187,17 +1232,17 @@ export default function FloodPlayground() {
       {/* Share Link Modal */}
       {showShareModal && (
         <div className="modal-backdrop" onClick={() => setShowShareModal(false)}>
-          <div className="hud-card hud-interactive" style={{ padding: 24, maxWidth: 440, width: "100%" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+          <div className="para-card hud-interactive" style={{ padding: 24, maxWidth: 440, width: "100%" }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
               <h2 className="heading-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Icons.Share2 style={{ color: "#D9442B" }} /> Share Barangay Link
+                <Icons.Share2 style={{ color: "var(--accent-apricot)" }} /> Share Barangay Link
               </h2>
               <button className="pm-icon-btn" onClick={() => setShowShareModal(false)}>
                 <Icons.X style={{ width: 14, height: 14 }} />
               </button>
             </div>
-            <p style={{ fontSize: 12.5, color: "var(--text-muted)", marginBottom: 14, lineHeight: 1.5 }}>
-              Share this link to load your custom barangay buildings, color palettes, flood-defense layout, and weather mood.
+            <p style={{ fontSize: 12.5, color: "var(--ink-muted)", marginBottom: 14, lineHeight: 1.5 }}>
+              Share this link to load your custom barangay architecture, colors, flood defenses, and weather mood.
             </p>
             <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
               <input
@@ -1207,12 +1252,12 @@ export default function FloodPlayground() {
                 value={shareUrl}
                 className="pm-input"
               />
-              <button id="share-copy-btn" className="tool-btn active" onClick={copyToClipboard}>
+              <button id="share-copy-btn" className="paper-pill active" style={{ padding: "6px 14px" }} onClick={copyToClipboard}>
                 {copied ? "Copied!" : "Copy"}
               </button>
             </div>
             <div style={{ textAlign: "right" }}>
-              <button className="tool-btn" onClick={() => setShowShareModal(false)}>Close</button>
+              <button className="paper-pill" onClick={() => setShowShareModal(false)}>Close</button>
             </div>
           </div>
         </div>

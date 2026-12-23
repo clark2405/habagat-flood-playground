@@ -120,18 +120,26 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
   return roofBaseY + peakH + 0.08;
 }
 
-function addWindowRow(group, y, W, D, countX, winMat, frameMat, frontSkipCenter = false) {
+function addWindowRow(group, y, W, D, countX, winMat, frameMat, frontSkipCenter = false, shutterMat = null) {
   const stepX = (W - 0.6) / Math.max(1, countX);
   const startX = -((countX - 1) * stepX) / 2;
+  const addWindowFrontBack = (wx, zSign) => {
+    const zBase = zSign * (D / 2 + 0.015);
+    addBox(group, 0.46, 0.48, 0.06, frameMat, wx, y, zBase, false, false);
+    addBox(group, 0.36, 0.38, 0.07, winMat, wx, y, zSign * (D / 2 + 0.02), false, false);
+    // Projecting sill catches warm sunlight & sepia ink crease lines
+    addBox(group, 0.56, 0.06, 0.11, frameMat, wx, y - 0.25, zSign * (D / 2 + 0.045), false, false);
+    if (shutterMat) {
+      addBox(group, 0.11, 0.46, 0.05, shutterMat, wx - 0.29, y, zSign * (D / 2 + 0.028), false, false);
+      addBox(group, 0.11, 0.46, 0.05, shutterMat, wx + 0.29, y, zSign * (D / 2 + 0.028), false, false);
+    }
+  };
   for (let i = 0; i < countX; i++) {
     const wx = countX === 1 ? 0 : startX + i * stepX;
     if (!(frontSkipCenter && Math.abs(wx) < 0.42)) {
-      addBox(group, 0.46, 0.48, 0.06, frameMat, wx, y, D / 2 + 0.015, false, false);
-      addBox(group, 0.36, 0.38, 0.07, winMat, wx, y, D / 2 + 0.02, false, false);
+      addWindowFrontBack(wx, 1);
     }
-    // Back windows
-    addBox(group, 0.46, 0.48, 0.06, frameMat, wx, y, -D / 2 - 0.015, false, false);
-    addBox(group, 0.36, 0.38, 0.07, winMat, wx, y, -D / 2 - 0.02, false, false);
+    addWindowFrontBack(wx, -1);
   }
   // Side windows
   const sideCount = Math.max(1, Math.min(2, Math.round(D / 1.4)));
@@ -141,6 +149,7 @@ function addWindowRow(group, y, W, D, countX, winMat, frameMat, frontSkipCenter 
     for (const sgn of [-1, 1]) {
       addBox(group, 0.06, 0.48, 0.44, frameMat, sgn * (W / 2 + 0.015), y, wz, false, false);
       addBox(group, 0.07, 0.38, 0.34, winMat, sgn * (W / 2 + 0.02), y, wz, false, false);
+      addBox(group, 0.11, 0.06, 0.54, frameMat, sgn * (W / 2 + 0.045), y - 0.25, wz, false, false);
     }
   }
 }
@@ -219,6 +228,15 @@ export function buildParametricBuilding(h, mats, flattenProp) {
   const bodyH = floors * floorH;
   addBox(g, W, bodyH, D, wallMat, 0, baseY + bodyH / 2, 0);
 
+  // Corner trim pilasters & soft baseboard skirt separate cozy houses from plain boxes
+  const cornerMat = style === "nipa" ? bamboo : trim;
+  for (const cx of [-W / 2 + 0.03, W / 2 - 0.03]) {
+    for (const cz of [-D / 2 + 0.03, D / 2 - 0.03]) {
+      addBox(g, 0.1, bodyH + 0.02, 0.1, cornerMat, cx, baseY + bodyH / 2, cz, false, true);
+    }
+  }
+  addBox(g, W + 0.08, 0.16, D + 0.08, cornerMat, 0, baseY + 0.08, 0, false, true);
+
   // Subtle floor ledge bands for multi-story buildings & apartments
   for (let f = 1; f < floors; f++) {
     const fy = baseY + f * floorH;
@@ -230,15 +248,24 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     }
   }
 
-  // Front door with frame
-  addBox(g, 0.62, 0.92, 0.06, trim, 0, baseY + 0.46, D / 2 + 0.015, false, false);
+  // Front door with frame + cozy potted doorstep plant
+  addBox(g, 0.62, 0.92, 0.06, cornerMat, 0, baseY + 0.46, D / 2 + 0.015, false, false);
   addBox(g, 0.48, 0.84, 0.08, wood, 0, baseY + 0.43, D / 2 + 0.02, false, false);
+  addBox(g, 0.06, 0.06, 0.06, mats.getSwatch("#F4B942"), 0.14, baseY + 0.42, D / 2 + 0.07, false, false);
+  // Terracotta doorstep pot + small round plant
+  if (W >= 1.9) {
+    addCyl(g, 0.12, 0.09, 0.18, 6, mats.getSwatch("#D87A56", { roughness: 0.85 }), -0.52, baseY + 0.09, D / 2 + 0.18, false);
+    const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15, 0), mats.leafLightMat);
+    shrub.position.set(-0.52, baseY + 0.27, D / 2 + 0.18);
+    g.add(shrub);
+  }
 
-  // Windows per floor
+  // Windows per floor (pastel shutters on residential/cozy civic styles)
+  const useShutters = style === "house" || style === "nipa" || style === "store" || style === "chapel" || style === "school";
   const winCount = W >= 3.0 ? 4 : W >= 2.25 ? 3 : 2;
   for (let f = 0; f < floors; f++) {
     const wy = baseY + f * floorH + floorH * 0.54;
-    addWindowRow(g, wy, W, D, winCount, winMat, style === "nipa" ? bamboo : trim, f === 0);
+    addWindowRow(g, wy, W, D, winCount, winMat, cornerMat, f === 0, useShutters ? accentMat : null);
   }
 
   // Architectural style signatures
@@ -551,37 +578,60 @@ export function buildPlaceableElement(el, mats, flattenProp) {
 
 export function buildResidentMesh(mats, colorHex, umbrellaHex) {
   const g = new THREE.Group();
-  const shirtMat = mats.getSwatch(colorHex, { roughness: 0.8 });
-  const skinMat = mats.getSwatch("#D9A57C", { roughness: 0.78 });
-  const hatMat = mats.getSwatch("#E2C07A", { roughness: 0.85 });
+  const shirtMat = mats.getSwatch(colorHex, { roughness: 0.78 });
+  const pantMat = mats.getSwatch("#4A403A", { roughness: 0.85 });
+  const skinMat = mats.getSwatch("#D9A57C", { roughness: 0.75 });
+  const hairMat = mats.getSwatch("#3A2B24", { roughness: 0.88 });
+  const hatMat = mats.getSwatch("#E7C682", { roughness: 0.84 });
 
-  // Torso (cute low-poly villager scaled to ~0.62u tall next to 2.5u house)
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.34, 6), shirtMat);
-  body.position.y = 0.25;
+  // Legs / shorts base
+  for (const lx of [-0.06, 0.06]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.16, 5), pantMat);
+    leg.position.set(lx, 0.08, 0);
+    g.add(leg);
+  }
+
+  // Soft pastel shirt torso + shoulders
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.135, 0.28, 7), shirtMat);
+  body.position.y = 0.28;
   body.castShadow = true;
   g.add(body);
 
-  const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.12, 0), skinMat);
-  head.position.y = 0.5;
+  // Arms
+  for (const ax of [-0.145, 0.145]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.2, 5), shirtMat);
+    arm.position.set(ax, 0.28, 0);
+    arm.rotation.z = ax > 0 ? -0.18 : 0.18;
+    g.add(arm);
+  }
+
+  // Head + cozy dark hair cap
+  const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.125, 1), skinMat);
+  head.position.y = 0.52;
   head.castShadow = true;
   g.add(head);
 
-  // Tiny woven salakot hat
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.1, 6), hatMat);
-  hat.position.y = 0.6;
+  const hair = new THREE.Mesh(new THREE.DodecahedronGeometry(0.128, 0), hairMat);
+  hair.position.set(0, 0.56, -0.025);
+  hair.scale.set(1, 0.72, 1);
+  g.add(hair);
+
+  // Woven salakot hat
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.095, 7), hatMat);
+  hat.position.y = 0.64;
   g.add(hat);
 
   // Rain umbrella (toggled visible in rain / storm)
   const umb = new THREE.Group();
   umb.name = "umbrella";
   const canopy = new THREE.Mesh(
-    new THREE.ConeGeometry(0.32, 0.16, 7),
+    new THREE.ConeGeometry(0.35, 0.17, 8),
     mats.getSwatch(umbrellaHex, { roughness: 0.55, doubleSide: true })
   );
-  canopy.position.y = 0.82;
+  canopy.position.y = 0.87;
   umb.add(canopy);
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.38, 4), mats.woodMat);
-  handle.position.y = 0.64;
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 4), mats.woodMat);
+  handle.position.y = 0.67;
   umb.add(handle);
   umb.visible = false;
   g.add(umb);

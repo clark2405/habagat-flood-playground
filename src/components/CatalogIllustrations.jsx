@@ -1,0 +1,311 @@
+import React from "react";
+
+/* ─────────────────────────────────────────────────────────────
+   HABAGAT 3D — Paralives-Style Illustrated Catalog Cards
+   Warm pastel isometric miniatures outlined in soft cocoa ink
+   (#4B3B31) so Build Mode reads like a cozy indie life sim.
+   ───────────────────────────────────────────────────────────── */
+
+const INK = "#4B3B31";
+
+export function CatalogIllustration({ id }) {
+  const art = ILLUSTRATIONS[id] || ILLUSTRATIONS.house;
+  return (
+    <svg
+      width="56"
+      height="46"
+      viewBox="0 0 56 46"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      className="cat-art-svg"
+    >
+      {art}
+    </svg>
+  );
+}
+
+const ILLUSTRATIONS = {
+  // ── 8 Buildings ────────────────────────────────────────────
+  nipa: (
+    <>
+      <ellipse cx="28" cy="40" rx="19" ry="4.5" fill="#E8DCC8" />
+      <line x1="18" y1="30" x2="18" y2="39" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+      <line x1="25" y1="32" x2="25" y2="41" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+      <line x1="34" y1="31" x2="34" y2="40" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+      <line x1="40" y1="29" x2="40" y2="38" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+      <rect x="15" y="21" width="26" height="11" rx="1.5" fill="#B68356" stroke={INK} strokeWidth="1.6" />
+      <rect x="24" y="24" width="6" height="8" rx="1" fill="#6F4C33" stroke={INK} strokeWidth="1.2" />
+      <rect x="18" y="23.5" width="4.5" height="4" rx="0.8" fill="#FFF3CC" stroke={INK} strokeWidth="1.1" />
+      <rect x="33" y="23.5" width="4.5" height="4" rx="0.8" fill="#FFF3CC" stroke={INK} strokeWidth="1.1" />
+      <path d="M10 22 28 6 46 22Z" fill="#D5AD65" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M28 6 38 22H46L28 6Z" fill="#BD944C" opacity="0.55" />
+    </>
+  ),
+  house: (
+    <>
+      <ellipse cx="28" cy="40" rx="20" ry="4.5" fill="#E8DCC8" />
+      <rect x="12" y="34" width="32" height="5" rx="1.5" fill="#D9CEBC" stroke={INK} strokeWidth="1.4" />
+      <rect x="14" y="20" width="28" height="16" rx="1.5" fill="#F6EBDC" stroke={INK} strokeWidth="1.6" />
+      <rect x="25" y="27" width="6" height="9" rx="1" fill="#8A5E42" stroke={INK} strokeWidth="1.2" />
+      <rect x="17" y="23.5" width="5.5" height="5.5" rx="0.9" fill="#CDE4EB" stroke={INK} strokeWidth="1.2" />
+      <rect x="33.5" y="23.5" width="5.5" height="5.5" rx="0.9" fill="#CDE4EB" stroke={INK} strokeWidth="1.2" />
+      <rect x="16" y="23.5" width="1.5" height="5.5" fill="#5AA8A4" />
+      <rect x="39" y="23.5" width="1.5" height="5.5" fill="#5AA8A4" />
+      <path d="M9 21 19 11h18l10 10Z" fill="#E06D53" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+      <rect x="19" y="10" width="18" height="2.4" rx="1" fill="#F6EBDC" stroke={INK} strokeWidth="1.1" />
+    </>
+  ),
+  apartment: (
+    <>
+      <ellipse cx="28" cy="41" rx="19" ry="4" fill="#E8DCC8" />
+      <rect x="15" y="8" width="26" height="31" rx="2" fill="#E2D6C5" stroke={INK} strokeWidth="1.6" />
+      <rect x="13" y="6" width="30" height="4" rx="1" fill="#6F767F" stroke={INK} strokeWidth="1.4" />
+      <rect x="30" y="2" width="7" height="5" rx="1.5" fill="#5AA8A4" stroke={INK} strokeWidth="1.2" />
+      {[12, 20, 28].map((y) => (
+        <g key={y}>
+          <rect x="18.5" y={y} width="5" height="4.5" rx="0.7" fill="#FFF0C4" stroke={INK} strokeWidth="1" />
+          <rect x="25.5" y={y} width="5" height="4.5" rx="0.7" fill="#CDE4EB" stroke={INK} strokeWidth="1" />
+          <rect x="32.5" y={y} width="5" height="4.5" rx="0.7" fill="#FFF0C4" stroke={INK} strokeWidth="1" />
+          {y < 28 && <line x1="16" y1={y + 6.5} x2="40" y2={y + 6.5} stroke="#4C6682" strokeWidth="2" />}
+        </g>
+      ))}
+      <rect x="25" y="34" width="6" height="5" fill="#6F4C33" stroke={INK} strokeWidth="1" />
+    </>
+  ),
+  store: (
+    <>
+      <ellipse cx="28" cy="40" rx="20" ry="4.5" fill="#E8DCC8" />
+      <rect x="12" y="19" width="32" height="19" rx="1.5" fill="#F1C97A" stroke={INK} strokeWidth="1.6" />
+      <rect x="16" y="25" width="14" height="7" rx="1" fill="#5B4434" stroke={INK} strokeWidth="1.2" />
+      <line x1="14.5" y1="32" x2="31.5" y2="32" stroke="#FAF5EC" strokeWidth="2.4" strokeLinecap="round" />
+      <rect x="34" y="26" width="6" height="12" rx="1" fill="#8A5E42" stroke={INK} strokeWidth="1.2" />
+      <path d="M9 19 47 13v6H9Z" fill="#A9B3BC" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M12 20h32v5c-2 2-5 2-6.5 0-1.5 2-4.5 2-6.5 0-2 2-5 2-6.5 0-1.5 2-4.5 2-6.5 0-1.5 2-4.5 2-6 0Z" fill="#E06D53" stroke={INK} strokeWidth="1.4" />
+    </>
+  ),
+  hall: (
+    <>
+      <ellipse cx="28" cy="40" rx="22" ry="4.5" fill="#E8DCC8" />
+      <rect x="10" y="19" width="36" height="19" rx="1.5" fill="#F7EEDE" stroke={INK} strokeWidth="1.6" />
+      <rect x="21" y="25" width="14" height="13" fill="#E8DEC9" stroke={INK} strokeWidth="1.2" />
+      <line x1="22.5" y1="25" x2="22.5" y2="38" stroke={INK} strokeWidth="2" />
+      <line x1="33.5" y1="25" x2="33.5" y2="38" stroke={INK} strokeWidth="2" />
+      <rect x="19" y="22.5" width="18" height="3.2" rx="1" fill="#46688A" stroke={INK} strokeWidth="1.2" />
+      <path d="M7 20 18 10h20l11 10Z" fill="#C9644A" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+      <line x1="9" y1="39" x2="9" y2="8" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+      <rect x="9" y="8" width="8" height="5" rx="0.6" fill="#E06D53" stroke={INK} strokeWidth="1" />
+      <rect x="9" y="8" width="8" height="2.5" fill="#4A86C8" />
+    </>
+  ),
+  school: (
+    <>
+      <ellipse cx="28" cy="41" rx="23" ry="4" fill="#E8DCC8" />
+      <line x1="12" y1="30" x2="12" y2="39" stroke={INK} strokeWidth="2.5" />
+      <line x1="28" y1="30" x2="28" y2="39" stroke={INK} strokeWidth="2.5" />
+      <line x1="44" y1="30" x2="44" y2="39" stroke={INK} strokeWidth="2.5" />
+      <rect x="8" y="16" width="40" height="15" rx="1.5" fill="#9EC7DF" stroke={INK} strokeWidth="1.6" />
+      {[12, 20, 31, 39].map((x) => (
+        <rect key={x} x={x} y="20" width="5" height="6" rx="0.8" fill="#FFF3CC" stroke={INK} strokeWidth="1.1" />
+      ))}
+      <rect x="25.5" y="23" width="4.5" height="8" rx="0.8" fill="#8A5E42" stroke={INK} strokeWidth="1.1" />
+      <path d="M5 17 28 6 51 17Z" fill="#74A878" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+      <rect x="19" y="14" width="18" height="3.2" rx="1" fill="#F2C864" stroke={INK} strokeWidth="1.1" />
+    </>
+  ),
+  clinic: (
+    <>
+      <ellipse cx="28" cy="40" rx="20" ry="4.5" fill="#E8DCC8" />
+      <rect x="12" y="18" width="32" height="20" rx="2" fill="#FAF5EC" stroke={INK} strokeWidth="1.6" />
+      <rect x="12" y="18" width="32" height="4.5" fill="#5AA8A4" stroke={INK} strokeWidth="1.3" />
+      <rect x="22" y="7" width="12" height="11" rx="2" fill="#FFFFFF" stroke={INK} strokeWidth="1.5" />
+      <path d="M26.5 9.5h3v6h-3zM25 11h6v3h-6z" fill="#E06D53" />
+      <rect x="25" y="29" width="6" height="9" rx="1" fill="#8A5E42" stroke={INK} strokeWidth="1.2" />
+      <rect x="15.5" y="26" width="6" height="5" rx="0.8" fill="#CDE4EB" stroke={INK} strokeWidth="1.1" />
+      <rect x="34.5" y="26" width="6" height="5" rx="0.8" fill="#CDE4EB" stroke={INK} strokeWidth="1.1" />
+    </>
+  ),
+  chapel: (
+    <>
+      <ellipse cx="28" cy="40" rx="19" ry="4.2" fill="#E8DCC8" />
+      <rect x="14" y="20" width="28" height="18" rx="1.5" fill="#FAF5EC" stroke={INK} strokeWidth="1.6" />
+      <path d="M24 38v-7a4 4 0 0 1 8 0v7Z" fill="#8A5E42" stroke={INK} strokeWidth="1.2" />
+      <path d="M11 21 28 11 45 21Z" fill="#C9644A" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+      <rect x="24" y="7" width="8" height="8" rx="1" fill="#F3E8D6" stroke={INK} strokeWidth="1.3" />
+      <path d="M28 1.5v6M25.5 4h5" stroke="#E9B44C" strokeWidth="2.2" strokeLinecap="round" />
+    </>
+  ),
+
+  // ── 10 Defenses & Yard Props ───────────────────────────────
+  seawall: (
+    <>
+      <path d="M4 34c5 3 10-3 15 0s10-3 15 0 10-3 18 0v6H4Z" fill="#7AC8C4" opacity="0.85" />
+      <path d="M8 29 13 14h30l5 15Z" fill="#CFC7B8" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+      <rect x="11" y="13" width="34" height="4" rx="1.2" fill="#F7F1E5" stroke={INK} strokeWidth="1.4" />
+      <rect x="12" y="19" width="32" height="3.5" fill="#E9B44C" />
+      <path d="M5 35c5-2.5 10 2.5 15 0s10 2.5 15 0 10 2 16 0" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" />
+    </>
+  ),
+  sandbags: (
+    <>
+      <ellipse cx="28" cy="39" rx="22" ry="4" fill="#E8DCC8" />
+      {[
+        [10, 29], [22, 29], [34, 29],
+        [16, 22], [28, 22],
+        [22, 15],
+      ].map(([x, y], i) => (
+        <rect key={i} x={x} y={y} width="12" height="7" rx="3.5" fill={i % 2 ? "#DFCCA8" : "#D3BC94"} stroke={INK} strokeWidth="1.4" />
+      ))}
+    </>
+  ),
+  pumpstation: (
+    <>
+      <ellipse cx="28" cy="40" rx="21" ry="4.2" fill="#E8DCC8" />
+      <rect x="10" y="31" width="36" height="7" rx="1.5" fill="#C9C1B3" stroke={INK} strokeWidth="1.4" />
+      <rect x="12" y="15" width="22" height="19" rx="2" fill="#6AA5CE" stroke={INK} strokeWidth="1.6" />
+      <rect x="10" y="13" width="26" height="3.5" rx="1" fill="#5A636C" stroke={INK} strokeWidth="1.3" />
+      <rect x="34" y="21" width="13" height="4.5" rx="1.5" fill="#8C97A1" stroke={INK} strokeWidth="1.3" />
+      <rect x="34" y="27" width="11" height="4" rx="1.5" fill="#8C97A1" stroke={INK} strokeWidth="1.3" />
+      <circle cx="23" cy="9.5" r="3" fill="#5AA8A4" stroke={INK} strokeWidth="1.3" />
+    </>
+  ),
+  siren: (
+    <>
+      <ellipse cx="28" cy="40" rx="13" ry="3.5" fill="#E8DCC8" />
+      <rect x="26" y="11" width="4" height="29" rx="1" fill="#7B848E" stroke={INK} strokeWidth="1.4" />
+      <path d="M26 17 16 12v10Z" fill="#5AA8A4" stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M30 17 40 12v10Z" fill="#5AA8A4" stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+      <circle cx="38" cy="8" r="5" fill="#FDE79D" opacity="0.7" />
+      <line x1="28" y1="11" x2="36" y2="9" stroke={INK} strokeWidth="1.8" />
+      <circle cx="38" cy="8" r="2.6" fill="#E9B44C" stroke={INK} strokeWidth="1.2" />
+    </>
+  ),
+  footbridge: (
+    <>
+      <path d="M6 34c7 2 14-2 22 0s14-2 22 0v6H6Z" fill="#7AC8C4" opacity="0.85" />
+      <path d="M5 27Q28 14 51 27" stroke={INK} strokeWidth="2.2" fill="none" />
+      <path d="M5 23Q28 10 51 23" stroke="#E06D53" strokeWidth="2.2" fill="none" />
+      <path d="M5 29Q28 16 51 29v5Q28 21 5 34Z" fill="#DDD2C0" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+      {[14, 28, 42].map((x) => (
+        <line key={x} x1={x} y1="18" x2={x} y2="26" stroke={INK} strokeWidth="1.5" />
+      ))}
+    </>
+  ),
+  shed: (
+    <>
+      <ellipse cx="28" cy="40" rx="20" ry="4" fill="#E8DCC8" />
+      <rect x="11" y="34" width="34" height="4.5" rx="1" fill="#D5CBBC" stroke={INK} strokeWidth="1.3" />
+      <line x1="15" y1="17" x2="15" y2="34" stroke={INK} strokeWidth="2" />
+      <line x1="41" y1="17" x2="41" y2="34" stroke={INK} strokeWidth="2" />
+      <rect x="19" y="27" width="18" height="3.5" rx="1" fill="#A8794F" stroke={INK} strokeWidth="1.2" />
+      <path d="M9 17h38l-2.5-5H11.5Z" fill="#5AA8A4" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <rect x="33" y="28" width="9" height="6" rx="1.5" fill="#E06D53" stroke={INK} strokeWidth="1.2" />
+    </>
+  ),
+  court: (
+    <>
+      <path d="M8 31 28 20 48 31 28 42Z" fill="#E06D53" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <ellipse cx="28" cy="31" rx="5" ry="2.8" fill="none" stroke="#FAF5EC" strokeWidth="1.4" />
+      <line x1="18" y1="25.5" x2="38" y2="36.5" stroke="#FAF5EC" strokeWidth="1.3" />
+      <line x1="40" y1="26" x2="40" y2="12" stroke={INK} strokeWidth="2" />
+      <rect x="35" y="10" width="8" height="6" rx="1" fill="#FAF5EC" stroke={INK} strokeWidth="1.3" />
+      <ellipse cx="36" cy="17" rx="2.5" ry="1" fill="none" stroke="#E06D53" strokeWidth="1.5" />
+    </>
+  ),
+  rain_garden: (
+    <>
+      <ellipse cx="28" cy="40" rx="19" ry="4" fill="#E8DCC8" />
+      <rect x="11" y="25" width="34" height="12" rx="3" fill="#CEC5B6" stroke={INK} strokeWidth="1.5" />
+      <rect x="14" y="23" width="28" height="6" rx="2" fill="#81634C" />
+      <circle cx="20" cy="21" r="6" fill="#74A878" stroke={INK} strokeWidth="1.4" />
+      <circle cx="35" cy="21" r="5.5" fill="#88BC74" stroke={INK} strokeWidth="1.4" />
+      <circle cx="28" cy="17" r="6.5" fill="#5AA8A4" stroke={INK} strokeWidth="1.4" />
+      <circle cx="25" cy="16" r="2" fill="#F2C864" />
+      <circle cx="36" cy="19" r="1.8" fill="#E06D53" />
+    </>
+  ),
+  mangrove: (
+    <>
+      <ellipse cx="28" cy="39" rx="18" ry="4" fill="#8DD0CC" />
+      <path d="M26 24c-2 6-6 11-8 14M28 24v15M30 24c2 6 6 11 8 14" stroke="#855E40" strokeWidth="2.1" strokeLinecap="round" />
+      <circle cx="20" cy="19" r="6.5" fill="#639660" stroke={INK} strokeWidth="1.4" />
+      <circle cx="35" cy="20" r="6" fill="#74A878" stroke={INK} strokeWidth="1.4" />
+      <circle cx="28" cy="14" r="7.5" fill="#82B66D" stroke={INK} strokeWidth="1.5" />
+    </>
+  ),
+  drain: (
+    <>
+      <path d="M8 29 28 19 48 29 28 39Z" fill="#CFC7B8" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M16 29 28 23 40 29 28 35Z" fill="#5AA8A4" stroke={INK} strokeWidth="1.4" />
+      <line x1="20" y1="27" x2="32" y2="33" stroke={INK} strokeWidth="1.4" />
+      <line x1="24" y1="25" x2="36" y2="31" stroke={INK} strokeWidth="1.4" />
+      <rect x="33" y="13" width="10" height="9" rx="1.5" fill="#B57552" stroke={INK} strokeWidth="1.4" />
+    </>
+  ),
+
+  // ── 9 Terrain & Street Brushes ─────────────────────────────
+  raise: (
+    <>
+      <path d="M6 36Q28 6 50 36Z" fill="#B7CB91" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M28 29V15m-5 5 5-5 5 5" stroke="#E06D53" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  lower: (
+    <>
+      <path d="M6 19h10l6 12h12l6-12h10v18H6Z" fill="#C7D29E" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M18 28h20l-2 9H20Z" fill="#7AC8C4" />
+      <path d="M28 8v15m-5-5 5 5 5-5" stroke="#5AA8A4" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  flatten: (
+    <>
+      <path d="M8 34v-8l10-4h20l10 4v8Z" fill="#D4C29A" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M8 26 18 22h20l10 4-10 3H18Z" fill="#A9C88B" stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M20 14h16" stroke={INK} strokeWidth="2.2" strokeLinecap="round" strokeDasharray="3 3" />
+    </>
+  ),
+  smooth: (
+    <>
+      <path d="M6 34c8-18 16-2 24-12s12 2 20 12Z" fill="#A7C992" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M10 17c10-8 24-8 36 0" stroke="#E9B44C" strokeWidth="2.2" strokeLinecap="round" strokeDasharray="3 4" />
+    </>
+  ),
+  road: (
+    <>
+      <path d="M17 8h22l9 30H8Z" fill="#6F7177" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <line x1="28" y1="12" x2="28" y2="17" stroke="#FAF5EC" strokeWidth="2.2" strokeLinecap="round" />
+      <line x1="28" y1="22" x2="28" y2="27" stroke="#FAF5EC" strokeWidth="2.2" strokeLinecap="round" />
+      <line x1="28" y1="32" x2="28" y2="36" stroke="#FAF5EC" strokeWidth="2.2" strokeLinecap="round" />
+    </>
+  ),
+  bioswale: (
+    <>
+      <path d="M11 33 28 19 45 33 28 41Z" fill="#78AE7C" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <ellipse cx="22" cy="30" rx="4" ry="2.2" fill="#EFE6D8" stroke={INK} strokeWidth="1.1" />
+      <ellipse cx="33" cy="28" rx="3.5" ry="2" fill="#EFE6D8" stroke={INK} strokeWidth="1.1" />
+      <circle cx="28" cy="24" r="3" fill="#5AA8A4" />
+    </>
+  ),
+  plaza: (
+    <>
+      <path d="M9 28 28 17 47 28 28 39Z" fill="#E6D2B2" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M19 28 28 23 37 28 28 33Z" fill="#F6EBDC" stroke={INK} strokeWidth="1.1" />
+      <line x1="18" y1="22.5" x2="38" y2="33.5" stroke="#CBB28D" strokeWidth="1.2" />
+      <line x1="38" y1="22.5" x2="18" y2="33.5" stroke="#CBB28D" strokeWidth="1.2" />
+    </>
+  ),
+  water: (
+    <>
+      <path d="M28 7s12 13 12 22a12 12 0 1 1-24 0C16 20 28 7 28 7Z" fill="#7AC8C4" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M22 28a6 6 0 0 0 5 6" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" opacity="0.85" />
+    </>
+  ),
+  clear: (
+    <>
+      <ellipse cx="28" cy="38" rx="16" ry="3.5" fill="#E8DCC8" />
+      <path d="M18 33 27 21l8 6-9 11Z" fill="#E9B44C" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+      <line x1="31" y1="24" x2="40" y2="11" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M14 14l1.5 3.5L19 19l-3.5 1.5L14 24l-1.5-3.5L9 19l3.5-1.5Z" fill="#E06D53" />
+    </>
+  ),
+};
