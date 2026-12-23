@@ -191,6 +191,10 @@ export function createSim(presetKey = "coastal") {
     absorb: new Float32Array(W * H),
     mang: new Uint8Array(W * H),
     drn: new Uint8Array(W * H),
+    wall: new Float32Array(W * H),
+    pave: new Uint8Array(W * H),
+    elemDrain: new Float32Array(W * H),
+    elemAbsorb: new Float32Array(W * H),
     tick: 0,
     surgeTicks: 0,
   };
@@ -216,6 +220,111 @@ export function createSim(presetKey = "coastal") {
 }
 
 /**
+ * Re-stamp all movable flood-defense elements (and functional building add-ons
+ * like yard gardens / solar boosts) onto separate sim buffers so moving,
+ * rotating, upgrading, or deleting an item never clobbers painted drains or
+ * mangroves. Sub-cell sampling along rotated seawalls/sandbags prevents
+ * diagonal leaks where water slips between corner-adjacent cells.
+ */
+export function syncElementsToSim(S, elements = [], houses = []) {
+  if (!S) return;
+  if (!S.wall) S.wall = new Float32Array(W * H);
+  if (!S.elemDrain) S.elemDrain = new Float32Array(W * H);
+  if (!S.elemAbsorb) S.elemAbsorb = new Float32Array(W * H);
+
+  S.wall.fill(0);
+  S.elemDrain.fill(0);
+  S.elemAbsorb.fill(0);
+
+  const solarHouses = [];
+  for (let hIdx = 0; hIdx < houses.length; hIdx++) {
+    const h = houses[hIdx];
+    const addons = h.addons;
+    if (!addons || !addons.length) continue;
+    if (addons.includes("solar")) solarHouses.push(h);
+    if (addons.includes("garden")) {
+      const cx = Math.floor(h.x);
+      const cy = Math.floor(h.y);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = cx + dx;
+          const py = cy + dy;
+          if (px < 0 || px >= W || py < 0 || py >= H) continue;
+          S.elemAbsorb[py * W + px] += 0.01;
+        }
+      }
+    }
+  }
+
+  for (let eIdx = 0; eIdx < elements.length; eIdx++) {
+    const el = elements[eIdx];
+    const tier = Math.max(1, Math.min(3, el.tier || 1));
+    const lenScale = Math.max(1, Math.min(3, el.lengthScale || 1));
+    const rad = ((el.rotation || 0) * Math.PI) / 180;
+    const cosR = Math.cos(rad);
+    const sinR = Math.sin(rad);
+
+    if (el.kind === "seawall" || el.kind === "sandbags") {
+      let height = el.kind === "sandbags"
+        ? 0.6 + (tier - 1) * 0.25
+        : tier === 1 ? 0.75 : tier === 2 ? 1.35 : 2.1;
+      if (el.kind === "seawall") {
+        if (el.variant === "sandbag") height *= 0.85;
+        else if (el.variant === "gabion") height *= 0.95;
+      }
+      const totalCells = el.kind === "sandbags" ? 3 : 1 + lenScale * 2;
+      const halfSpan = (totalCells - 1) * 0.5;
+      // Sample every 0.4 cells so rotated walls remain watertight across diagonals.
+      for (let t = -halfSpan; t <= halfSpan + 0.001; t += 0.4) {
+        const px = Math.round(el.x + cosR * t);
+        const py = Math.round(el.y + sinR * t);
+        if (px < 0 || px >= W || py < 0 || py >= H) continue;
+        const i = py * W + px;
+        if (height > S.wall[i]) S.wall[i] = height;
+        // Also seal the adjacent offset at high tiers so thick levees block surges reliably.
+        if (el.kind === "seawall" && tier >= 3) {
+          const ox = Math.round(el.x + cosR * t - sinR * 0.6);
+          const oy = Math.round(el.y + sinR * t + cosR * 0.6);
+          if (ox >= 0 && ox < W && oy >= 0 && oy < H) {
+            const oi = oy * W + ox;
+            if (height * 0.85 > S.wall[oi]) S.wall[oi] = height * 0.85;
+          }
+        }
+      }
+    } else if (el.kind === "pumpstation") {
+      const hasSolarBoost = solarHouses.some(
+        (h) => Math.hypot(h.x - el.x, h.y - el.y) <= 10
+      );
+      const boost = hasSolarBoost ? 1.2 : 1.0;
+      const rate = (0.04 + (tier - 1) * 0.025) * boost;
+      const radCells = tier >= 3 ? 2 : 1;
+      const cx = Math.floor(el.x);
+      const cy = Math.floor(el.y);
+      for (let dy = -radCells; dy <= radCells; dy++) {
+        for (let dx = -radCells; dx <= radCells; dx++) {
+          const px = cx + dx;
+          const py = cy + dy;
+          if (px < 0 || px >= W || py < 0 || py >= H) continue;
+          S.elemDrain[py * W + px] += rate;
+        }
+      }
+    } else if (el.kind === "rain_garden") {
+      const rate = 0.022 + (tier - 1) * 0.012;
+      const cx = Math.floor(el.x);
+      const cy = Math.floor(el.y);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = cx + dx;
+          const py = cy + dy;
+          if (px < 0 || px >= W || py < 0 || py >= H) continue;
+          S.elemAbsorb[py * W + px] += rate;
+        }
+      }
+    }
+  }
+}
+
+/**
  * One tick of the flood CA. The body is exactly what ran inside the React
  * component; only its inputs changed from refs and closures into arguments, and
  * the stats it used to push into setState are returned instead.
@@ -224,10 +333,11 @@ export function createSim(presetKey = "coastal") {
  * display refresh. That is reproduced deliberately in the C# port rather than
  * corrected, so the two stay comparable.
  */
-export function step(S, rain, storm, houses) {
+export function step(S, rain, storm, houses = [], opts) {
   if (!S) return null;
-  const { elev, water, next, drain, absorb } = S;
-  const rainRate = rain * 0.0004 + (storm ? 0.002 : 0);
+  const { elev, water, next, drain, absorb, wall, elemDrain, elemAbsorb } = S;
+  const effectiveRain = opts && typeof opts.rainOverride === "number" ? opts.rainOverride : rain;
+  const rainRate = effectiveRain * 0.0004 + (storm ? 0.002 : 0);
 
     if (rainRate > 0) {
       for (let i = 0; i < water.length; i++) {
@@ -239,7 +349,7 @@ export function step(S, rain, storm, houses) {
 
     if (S.surgeTicks > 0) {
       S.surgeTicks--;
-      const surgeDepth = 0.6;
+      const surgeDepth = opts && typeof opts.surgeDepthOverride === "number" ? opts.surgeDepthOverride : 0.6;
       for (let y = H - 6; y < H; y++) {
         for (let x = 0; x < W; x++) {
           const i = y * W + x;
@@ -259,7 +369,10 @@ export function step(S, rain, storm, houses) {
       for (let x = 0; x < W; x++) {
         const i = y * W + x;
         if (water[i] <= MIN_WATER) continue;
-        const hi = elev[i] + water[i];
+        // Guarded so untouched preset/fingerprint runs execute the exact original
+        // elev[i] + water[i] expression with zero extra floating-point operations.
+        const wi = wall && wall[i] > 0 ? wall[i] : 0;
+        const hi = (wi > 0 ? elev[i] + wi : elev[i]) + water[i];
 
         if (x > 0) flow(i, i - 1, hi);
         if (x < W - 1) flow(i, i + 1, hi);
@@ -269,7 +382,9 @@ export function step(S, rain, storm, houses) {
     }
 
     function flow(i, n, hi) {
-      const diff = hi - (elev[n] + water[n]);
+      const wn = wall && wall[n] > 0 ? wall[n] : 0;
+      const en = wn > 0 ? elev[n] + wn : elev[n];
+      const diff = hi - (en + water[n]);
       if (diff > 0) {
         const maxOutflow = next[i] * 0.2;
         const moved = Math.min(diff * FLOW_RATE, maxOutflow);
@@ -291,7 +406,14 @@ export function step(S, rain, storm, houses) {
 
       if (elev[i] > SEA_LEVEL && w2[i] > 0) {
         const naturalSeepage = 0.0004;
-        w2[i] = Math.max(0, w2[i] - naturalSeepage - drain[i] - absorb[i]);
+        const extraD =
+          (elemDrain && elemDrain[i] > 0 ? elemDrain[i] : 0) +
+          (elemAbsorb && elemAbsorb[i] > 0 ? elemAbsorb[i] : 0);
+        if (extraD > 0) {
+          w2[i] = Math.max(0, w2[i] - naturalSeepage - drain[i] - absorb[i] - extraD);
+        } else {
+          w2[i] = Math.max(0, w2[i] - naturalSeepage - drain[i] - absorb[i]);
+        }
         if (w2[i] < MIN_WATER) w2[i] = 0;
       }
 
@@ -302,11 +424,16 @@ export function step(S, rain, storm, houses) {
     }
 
     let floodedH = 0;
+    let stiltProtected = 0;
     houses.forEach((h) => {
-      const gx = Math.floor(h.x);
-      const gy = Math.floor(h.y);
+      const gx = Math.max(0, Math.min(W - 1, Math.floor(h.x)));
+      const gy = Math.max(0, Math.min(H - 1, Math.floor(h.y)));
       const i = gy * W + gx;
-      if (S.water[i] > 0.08) floodedH++;
+      const wDepth = S.water[i];
+      const clearance = 0.08 + (h.stilts || 0) * 0.3;
+      const boatBonus = h.addons && h.addons.includes("boat") ? 0.25 : 0;
+      if (wDepth > clearance + boatBonus) floodedH++;
+      else if (wDepth > 0.08) stiltProtected++;
     });
 
     S.tick++;
@@ -315,6 +442,7 @@ export function step(S, rain, storm, houses) {
     water: totalWater,
     flooded: floodedCells,
     floodedHouses: floodedH,
+    stiltProtectedHouses: stiltProtected,
     mangroveCount: mangCount,
     drainCount: drnCount,
     tick: S.tick,
@@ -333,7 +461,24 @@ export function step(S, rain, storm, houses) {
  * The house tool is NOT here: it needs the houses list, it only acts on the
  * centre cell, and it picks a style from Math.random. It stays in the component.
  */
-export function paint(S, tool, x, y, R = 3, onCell) {
+export function paint(S, tool, x, y, R = 3, onCell, opts) {
+  const strength = opts && typeof opts.strength === "number" ? opts.strength : 1;
+  const hasStrength = opts && typeof opts.strength === "number";
+  const targetElev =
+    tool === "flatten"
+      ? opts && typeof opts.targetElev === "number"
+        ? opts.targetElev
+        : S.elev[Math.max(0, Math.min(H - 1, y)) * W + Math.max(0, Math.min(W - 1, x))]
+      : 0;
+
+  let elevSnap = null;
+  if (tool === "smooth") {
+    elevSnap = new Float32Array(S.elev);
+  }
+  if (!S.pave && (tool === "road" || tool === "bioswale" || tool === "plaza" || (tool === "clear" && opts && opts.clearAll))) {
+    S.pave = new Uint8Array(W * H);
+  }
+
   for (let dy = -R; dy <= R; dy++) {
     for (let dx = -R; dx <= R; dx++) {
       const px = x + dx;
@@ -345,11 +490,34 @@ export function paint(S, tool, x, y, R = 3, onCell) {
       const fall = 1 - Math.sqrt(d2) / R;
 
       if (tool === "raise") {
-        S.elev[i] += 0.15 * fall;
+        S.elev[i] += hasStrength ? 0.15 * fall * strength : 0.15 * fall;
       } else if (tool === "lower") {
-        S.elev[i] -= 0.15 * fall;
+        S.elev[i] -= hasStrength ? 0.15 * fall * strength : 0.15 * fall;
       } else if (tool === "water") {
-        S.water[i] += 0.25 * fall;
+        S.water[i] += hasStrength ? 0.25 * fall * strength : 0.25 * fall;
+      } else if (tool === "flatten") {
+        S.elev[i] += (targetElev - S.elev[i]) * 0.28 * fall * strength;
+      } else if (tool === "smooth" && elevSnap) {
+        let sum = 0;
+        let cnt = 0;
+        for (let sy = -1; sy <= 1; sy++) {
+          for (let sx = -1; sx <= 1; sx++) {
+            const nx = px + sx;
+            const ny = py + sy;
+            if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+            sum += elevSnap[ny * W + nx];
+            cnt++;
+          }
+        }
+        const avg = cnt > 0 ? sum / cnt : elevSnap[i];
+        S.elev[i] += (avg - elevSnap[i]) * 0.35 * fall * strength;
+      } else if (tool === "road" && S.elev[i] > SEA_LEVEL) {
+        S.pave[i] = 1;
+      } else if (tool === "bioswale" && S.elev[i] > SEA_LEVEL) {
+        S.pave[i] = 2;
+        S.absorb[i] = Math.max(S.absorb[i], 0.015);
+      } else if (tool === "plaza" && S.elev[i] > SEA_LEVEL) {
+        S.pave[i] = 3;
       } else if (tool === "mangrove" && S.elev[i] > SEA_LEVEL) {
         S.mang[i] = 1;
         S.absorb[i] = 0.008;
@@ -362,6 +530,10 @@ export function paint(S, tool, x, y, R = 3, onCell) {
         S.absorb[i] = 0;
         S.drain[i] = 0;
         S.water[i] = 0;
+        if (opts && opts.clearAll) {
+          if (S.pave) S.pave[i] = 0;
+          if (S.wall) S.wall[i] = 0;
+        }
       } else {
         continue;
       }

@@ -6,6 +6,14 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { BUILDING_CATALOG, ELEMENT_CATALOG, houseSignature, elementSignature } from "./barangayData";
+import {
+  createSwatchMaterialGetter,
+  buildParametricBuilding,
+  buildRescueBoatProto,
+  buildPlaceableElement,
+  buildResidentMesh,
+} from "./buildingFactory";
 
 const W = 96;
 const H = 64;
@@ -25,6 +33,35 @@ const STORM_ENV = {
   fog: 0x3d4a58,
   fogNear: 30,
   fogFar: 300,
+};
+
+const TIME_ENV = {
+  sunset: {
+    zenith: 0x2c436b,
+    mid: 0xc27762,
+    fog: 0xefae7e,
+    ambientColor: 0xffd0ad,
+    ambientIntensity: 0.72,
+    dirColor: 0xffa64d,
+    dirIntensity: 1.65,
+    sunPos: [190, 52, -165],
+    sunColor: 0xff9f45,
+    winEmissive: 1.55,
+    lampEmissive: 2.1,
+  },
+  night: {
+    zenith: 0x0b1220,
+    mid: 0x16233c,
+    fog: 0x1d293e,
+    ambientColor: 0x5c729b,
+    ambientIntensity: 0.62,
+    dirColor: 0x84a0d6,
+    dirIntensity: 0.78,
+    sunPos: [130, 170, -155],
+    sunColor: 0xdce8ff,
+    winEmissive: 2.65,
+    lampEmissive: 3.3,
+  },
 };
 
 // Deterministic RNG — the surrounding world must NOT reshuffle every time the
@@ -187,11 +224,21 @@ export default function ThreeCanvas({
   tool,
   storm,
   rain = 0,
+  timeOfDay = "day",
+  brushRadius = 3,
   cameraPreset,
   onPaint,
   onHoverCell,
+  onSelect,
+  onMoveSelected,
+  onPlaceItem,
+  onResidentStats,
+  selectedItem = null,
+  ghostSpec = null,
   houses = [],
+  elements = [],
   presetType = "coastal",
+  mapEpoch = 0,
 }) {
   const containerRef = useRef(null);
   const raycasterRef = useRef(new THREE.Raycaster());
@@ -199,10 +246,45 @@ export default function ThreeCanvas({
   const isMouseDownRef = useRef(false);
   const stormRef = useRef(storm);
   const rainRef = useRef(rain);
+  const timeOfDayRef = useRef(timeOfDay);
+  const brushRadiusRef = useRef(brushRadius);
   const toolRef = useRef(tool);
+  const cameraPresetRef = useRef(cameraPreset);
+  const housesRef = useRef(houses);
+  const elementsRef = useRef(elements);
+  const selectedRef = useRef(selectedItem);
+  const ghostSpecRef = useRef(ghostSpec);
+  const onPaintRef = useRef(onPaint);
+  const onHoverCellRef = useRef(onHoverCell);
+  const onSelectRef = useRef(onSelect);
+  const onMoveSelectedRef = useRef(onMoveSelected);
+  const onPlaceItemRef = useRef(onPlaceItem);
+  const onResidentStatsRef = useRef(onResidentStats);
+
+  // Refs shared between React pointer handlers and the animation loop
+  const controlsRef = useRef(null);
+  const scenePickRef = useRef(null);
+  const draggingItemRef = useRef(null);
+  const downScreenRef = useRef({ x: 0, y: 0, moved: false });
+  const flattenTargetRef = useRef(null);
+  const hoverCellRef = useRef(null);
+
   stormRef.current = storm;
   rainRef.current = rain;
+  timeOfDayRef.current = timeOfDay;
+  brushRadiusRef.current = brushRadius;
   toolRef.current = tool;
+  cameraPresetRef.current = cameraPreset;
+  housesRef.current = houses;
+  elementsRef.current = elements;
+  selectedRef.current = selectedItem;
+  ghostSpecRef.current = ghostSpec;
+  onPaintRef.current = onPaint;
+  onHoverCellRef.current = onHoverCell;
+  onSelectRef.current = onSelect;
+  onMoveSelectedRef.current = onMoveSelected;
+  onPlaceItemRef.current = onPlaceItem;
+  onResidentStatsRef.current = onResidentStats;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -292,8 +374,8 @@ export default function ThreeCanvas({
     // 3. OrbitControls (Strict Camera Limits so user never dips below horizon)
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.minDistance = 15;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 12;
     // Far enough out to take in the surrounding world, which is now worth
     // looking at rather than being an empty green apron.
     controls.maxDistance = 185;
@@ -301,21 +383,29 @@ export default function ThreeCanvas({
     // Keep the eye a little higher than before: the world now continues past the
     // sandbox in every direction, and a near-ground camera would look *through*
     // that surrounding land instead of across it.
-    controls.maxPolarAngle = Math.PI / 2.32;
+    controls.maxPolarAngle = Math.PI / 2.25;
     controls.target.set(0, 0, 0);
+    controlsRef.current = controls;
 
-    // Framing had to open up along with the props. Everything on the map is now
-    // built at roughly three times its old size, so the old iso position sat the
-    // eye inside the village instead of looking across it — and none of the new
-    // surrounding world was ever in shot.
-    if (cameraPreset === "isometric") {
-      camera.position.set(56, 52, 56);
-    } else if (cameraPreset === "top") {
-      camera.position.set(0, 92, 0.1);
-    } else if (cameraPreset === "close") {
-      camera.position.set(-20, 15, 30);
-    }
+    const getCameraGoal = (preset) => {
+      if (preset === "top") return { pos: [0, 92, 0.1], target: [0, 0, 0] };
+      if (preset === "close") return { pos: [-20, 15, 30], target: [-4, 1, 2] };
+      if (preset === "street") return { pos: [-16, 8.5, 22], target: [2, 1.5, -2] };
+      return { pos: [56, 52, 56], target: [0, 0, 0] };
+    };
+
+    const initGoal = getCameraGoal(cameraPresetRef.current);
+    camera.position.set(...initGoal.pos);
+    controls.target.set(...initGoal.target);
     controls.update();
+
+    let lastCameraPreset = cameraPresetRef.current;
+    let camLerpActive = false;
+    const camGoalPos = new THREE.Vector3(...initGoal.pos);
+    const camGoalTarget = new THREE.Vector3(...initGoal.target);
+    controls.addEventListener("start", () => {
+      camLerpActive = false;
+    });
 
     // 4. Gradient Sky Dome — vertex-coloured so it goes through the exact same
     //    tone-mapping path as the fog colour. The bottom band IS the fog colour,
@@ -851,29 +941,85 @@ export default function ThreeCanvas({
     rainLines.renderOrder = 3;
     scene.add(rainLines);
 
-    // 13. Interactive Brush Cursor Ring
-    const ringGeo = new THREE.RingGeometry(1.2, 1.6, 24);
+    // 13. Interactive Brush Cursor Ring (unit radius, scaled to live brushRadius)
+    const ringGeo = new THREE.RingGeometry(0.9, 1.0, 32);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xd9442b,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.85,
+      depthWrite: false,
     });
     const brushRing = new THREE.Mesh(ringGeo, ringMat);
     brushRing.visible = false;
+    brushRing.renderOrder = 4;
     scene.add(brushRing);
+
+    // 13b. Selection Gizmo (gold double-ring + heading chevron + stilt clearance disc)
+    const selectionGroup = new THREE.Group();
+    selectionGroup.visible = false;
+    const selOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xf4b942,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+    });
+    const selOuter = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1.06, 36).rotateX(-Math.PI / 2),
+      selOuterMat
+    );
+    selOuter.renderOrder = 5;
+    selectionGroup.add(selOuter);
+    const selChevron = new THREE.Mesh(
+      new THREE.ConeGeometry(0.32, 0.72, 4).rotateX(Math.PI / 2),
+      selOuterMat
+    );
+    selChevron.position.set(0, 0.14, 1.38);
+    selChevron.renderOrder = 5;
+    selectionGroup.add(selChevron);
+    const clearanceMat = new THREE.MeshBasicMaterial({
+      color: 0x3ba99c,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    const clearanceDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.0, 32).rotateX(-Math.PI / 2),
+      clearanceMat
+    );
+    clearanceDisc.renderOrder = 4;
+    clearanceDisc.visible = false;
+    selectionGroup.add(clearanceDisc);
+    scene.add(selectionGroup);
+
+    // 13c. Ghost Placement Preview Group
+    const ghostGroup = new THREE.Group();
+    ghostGroup.visible = false;
+    scene.add(ghostGroup);
 
     // 14. Low-Poly Props Groups
     const mangGroup = new THREE.Group();
     const drnGroup = new THREE.Group();
     const hseGroup = new THREE.Group();
+    const elemGroup = new THREE.Group();
+    const residentGroup = new THREE.Group();
     const propsGroup = new THREE.Group();
 
     scene.add(mangGroup);
     scene.add(drnGroup);
     scene.add(hseGroup);
+    scene.add(elemGroup);
+    scene.add(residentGroup);
     scene.add(propsGroup);
+
+    // Pooled warm amber night/sunset accent lights (zero shadow cost)
+    const warmLightA = new THREE.PointLight(0xffc275, 0, 28, 1.4);
+    const warmLightB = new THREE.PointLight(0xffc275, 0, 28, 1.4);
+    scene.add(warmLightA);
+    scene.add(warmLightB);
 
     // ── Reusable Materials ───────────────────────────────────────────────────
     // Every surface the barangay is built from gets its own material rather than
@@ -889,6 +1035,14 @@ export default function ThreeCanvas({
     // fog and distance have flattened everything else out.
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x2c3f4d, roughness: 0.25, metalness: 0.1, emissive: 0x16242e, emissiveIntensity: 0.6,
+    });
+    // Shared emissive materials for parametric buildings & lamps so sunset/night
+    // warmly lights up the whole barangay with one material update per frame.
+    const windowLitMat = new THREE.MeshStandardMaterial({
+      color: 0x3b4e5e, roughness: 0.25, metalness: 0.1, emissive: 0xffb85c, emissiveIntensity: 0.28,
+    });
+    const lampGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfff0c4, roughness: 0.3, emissive: 0xffcb66, emissiveIntensity: 0.3,
     });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0xf7f3e8, roughness: 0.75 });
     const concreteMat = new THREE.MeshStandardMaterial({ color: 0xbfb8ab, roughness: 0.95 });
@@ -908,6 +1062,32 @@ export default function ThreeCanvas({
     const leafLightMat = new THREE.MeshStandardMaterial({ color: 0x6a9b4a, roughness: 0.8 });
     const bananaMat = new THREE.MeshStandardMaterial({ color: 0x5c9440, roughness: 0.7 });
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8b82, roughness: 1.0, flatShading: true });
+
+    const swatchCache = new Map();
+    const factoryMats = {
+      getSwatch: createSwatchMaterialGetter(swatchCache),
+      windowLitMat,
+      lampGlowMat,
+      bambooMat,
+      sawaliMat,
+      trimMat,
+      concreteMat,
+      rustMat,
+      drainBoxMat,
+      warningFlagMat,
+      woodMat,
+      leafMidMat,
+      leafLightMat,
+    };
+
+    const lampGroundGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xffc66e,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const lampGroundGeo = new THREE.CircleGeometry(3.8, 18).rotateX(-Math.PI / 2);
 
     // ── World scale ──────────────────────────────────────────────────────────
     // One terrain cell is one world unit, and the map is 96×64 cells. The props
@@ -1378,6 +1558,10 @@ export default function ThreeCanvas({
     const protoCache = new Map();
     const getProto = (key, build) => {
       if (!protoCache.has(key)) protoCache.set(key, flattenProp(build()));
+      return protoCache.get(key);
+    };
+    const getRawProto = (key, build) => {
+      if (!protoCache.has(key)) protoCache.set(key, build());
       return protoCache.get(key);
     };
 
@@ -2014,10 +2198,44 @@ export default function ThreeCanvas({
 
     let mangProto = null;
     let drainProto = null;
+    let rescueBoatProto = null;
     let lastMangCount = -1;
     let lastDrnCount = -1;
-    let lastHouseKey = "";
     let lastPresetType = "";
+
+    // Incremental caches so dragging/rotating houses or tweaking one swatch stays 60fps
+    const houseEntries = new Map(); // id -> { group, sig, spec, boatMesh, flagMesh }
+    const elemEntries = new Map();  // id -> { group, sig, spec, beaconMesh, glowMesh }
+    let lastGhostKey = "";
+    let ghostValidMat = null;
+
+    // Animated barangay residents ("Kapitbahay")
+    const residentColors = ["#D9442B", "#3BA99C", "#F4B942", "#4A90E2", "#E07A5F", "#6C9A48", "#8B5E83", "#E8EEF3"];
+    const umbColors = ["#D9442B", "#F4B942", "#3BA99C", "#4A90E2", "#E8879C"];
+    const residents = [];
+    const residentRng = seededRng(strSeed("residents:" + presetType));
+    for (let r = 0; r < 24; r++) {
+      const mesh = buildResidentMesh(
+        factoryMats,
+        residentColors[r % residentColors.length],
+        umbColors[r % umbColors.length]
+      );
+      residentGroup.add(mesh);
+      residents.push({
+        mesh,
+        umb: mesh.getObjectByName("umbrella"),
+        x: 32 + residentRng() * 32,
+        y: 22 + residentRng() * 20,
+        tx: 48,
+        ty: 32,
+        wait: residentRng() * 1.5,
+        phase: residentRng() * Math.PI * 2,
+        evacuating: false,
+        sheltered: false,
+      });
+    }
+    let lastResidentReport = 0;
+    let lastFrameTime = 0;
 
     // 15. Main Animation Render Loop
     let animId;
@@ -2025,10 +2243,16 @@ export default function ThreeCanvas({
     const _tgtFog = new THREE.Color();
     const _tgtMid = new THREE.Color();
     const _tgtZen = new THREE.Color();
+    const _tgtAmb = new THREE.Color();
+    const _tgtDir = new THREE.Color();
+    const _tgtSun = new THREE.Color();
+    const _tgtSunPos = new THREE.Vector3();
 
     const animate = () => {
       animId = requestAnimationFrame(animate);
       const time = clock.getElapsedTime();
+      const dt = Math.min(0.05, Math.max(0.001, time - lastFrameTime));
+      lastFrameTime = time;
       const sim = simRef.current;
 
       if (!sim) return;
@@ -2036,6 +2260,24 @@ export default function ThreeCanvas({
       const isStorm = stormRef.current;
       const currentRainVal = rainRef.current;
       const hasRain = currentRainVal > 0 || isStorm;
+      const mood = timeOfDayRef.current || "day";
+      const tEnv = mood === "sunset" ? TIME_ENV.sunset : mood === "night" ? TIME_ENV.night : null;
+
+      // Smooth camera transition when switching Iso / Top / Cozy / Street views
+      if (cameraPresetRef.current !== lastCameraPreset) {
+        lastCameraPreset = cameraPresetRef.current;
+        const goal = getCameraGoal(lastCameraPreset);
+        camGoalPos.set(...goal.pos);
+        camGoalTarget.set(...goal.target);
+        camLerpActive = true;
+      }
+      if (camLerpActive) {
+        camera.position.lerp(camGoalPos, 0.08);
+        controls.target.lerp(camGoalTarget, 0.08);
+        if (camera.position.distanceTo(camGoalPos) < 0.25 && controls.target.distanceTo(camGoalTarget) < 0.15) {
+          camLerpActive = false;
+        }
+      }
 
       // ── Weather, applied to the whole world rather than just the play area ───
       // The background is scenery, not simulation, so it can't compute its own
@@ -2055,12 +2297,19 @@ export default function ThreeCanvas({
       waterMat.roughness = waterRough;
       owMat.roughness = waterRough;
 
-      // Dynamic Sky Gradient & Atmosphere Shifting (blend toward this preset's world).
-      // The horizon band tracks the fog colour exactly, so however the weather
-      // moves, land and sky always meet in the same colour.
-      _tgtFog.setHex(isStorm ? STORM_ENV.fog : env.fog);
-      _tgtMid.setHex(isStorm ? STORM_ENV.mid : env.sky.mid);
-      _tgtZen.setHex(isStorm ? STORM_ENV.zenith : env.sky.zenith);
+      // Dynamic Sky Gradient & Atmosphere Shifting (Day / Sunset / Night + Storm)
+      const baseFog = tEnv ? tEnv.fog : env.fog;
+      const baseMid = tEnv ? tEnv.mid : env.sky.mid;
+      const baseZen = tEnv ? tEnv.zenith : env.sky.zenith;
+      if (isStorm && tEnv && mood === "night") {
+        _tgtFog.setHex(0x16202e);
+        _tgtMid.setHex(0x1c2838);
+        _tgtZen.setHex(0x0d1522);
+      } else {
+        _tgtFog.setHex(isStorm ? STORM_ENV.fog : baseFog);
+        _tgtMid.setHex(isStorm ? STORM_ENV.mid : baseMid);
+        _tgtZen.setHex(isStorm ? STORM_ENV.zenith : baseZen);
+      }
       skyHorizon.lerp(_tgtFog, 0.05);
       skyMid.lerp(_tgtMid, 0.05);
       skyZenith.lerp(_tgtZen, 0.05);
@@ -2068,6 +2317,26 @@ export default function ThreeCanvas({
       scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, isStorm ? STORM_ENV.fogNear : env.fogNear, 0.05);
       scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, isStorm ? STORM_ENV.fogFar : env.fogFar, 0.05);
       paintSky(skyHorizon, skyMid, skyZenith);
+
+      // Ambient & Directional light mood blending
+      const tgtAmbCol = isStorm ? (mood === "night" ? 0x263244 : 0x3d4b5c) : (tEnv ? tEnv.ambientColor : env.ambient.color);
+      const tgtAmbInt = isStorm ? (mood === "night" ? 0.65 : 0.95) : (tEnv ? tEnv.ambientIntensity : env.ambient.intensity);
+      _tgtAmb.setHex(tgtAmbCol);
+      ambientLight.color.lerp(_tgtAmb, 0.05);
+      ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, tgtAmbInt, 0.05);
+
+      const tgtDirCol = isStorm ? 0x889bb0 : (tEnv ? tEnv.dirColor : env.dir.color);
+      const tgtDirInt = isStorm ? (mood === "night" ? 0.72 : 1.05) : (tEnv ? tEnv.dirIntensity : env.dir.intensity);
+      _tgtDir.setHex(tgtDirCol);
+      dirLight.color.lerp(_tgtDir, 0.05);
+
+      // Cozy window & lamp emissive glow during sunset, night, and storm
+      const tgtWinGlow = mood === "night" ? TIME_ENV.night.winEmissive : mood === "sunset" ? TIME_ENV.sunset.winEmissive : isStorm ? 1.45 : 0.25;
+      const tgtLampGlow = mood === "night" ? TIME_ENV.night.lampEmissive : mood === "sunset" ? TIME_ENV.sunset.lampEmissive : isStorm ? 2.0 : 0.25;
+      windowLitMat.emissiveIntensity = THREE.MathUtils.lerp(windowLitMat.emissiveIntensity, tgtWinGlow, 0.06);
+      lampGlowMat.emissiveIntensity = THREE.MathUtils.lerp(lampGlowMat.emissiveIntensity, tgtLampGlow, 0.06);
+      const tgtGroundGlowOp = mood === "night" ? 0.34 : mood === "sunset" ? 0.2 : isStorm ? 0.16 : 0.0;
+      lampGroundGlowMat.opacity = THREE.MathUtils.lerp(lampGroundGlowMat.opacity, tgtGroundGlowOp, 0.06);
 
       // Keep the distant silhouettes hazed toward whatever the sky is doing.
       for (const bd of backdropMats) bd.mat.color.copy(bd.base).lerp(skyHorizon, bd.haze);
@@ -2078,10 +2347,21 @@ export default function ThreeCanvas({
         skyZenith.setHex(0x507090);
         skyMid.setHex(0x6f8ba6);
       } else {
-        dirLight.intensity = THREE.MathUtils.lerp(dirLight.intensity, isStorm ? 1.05 : env.dir.intensity, 0.1);
+        dirLight.intensity = THREE.MathUtils.lerp(dirLight.intensity, tgtDirInt, 0.1);
       }
 
-      sunMesh.visible = env.sun && !isStorm;
+      if (tEnv) {
+        _tgtSunPos.set(...tEnv.sunPos);
+        sunMesh.position.lerp(_tgtSunPos, 0.05);
+        _tgtSun.setHex(tEnv.sunColor);
+        sunMat.color.lerp(_tgtSun, 0.05);
+      } else {
+        _tgtSunPos.set(150, 200, -170);
+        sunMesh.position.lerp(_tgtSunPos, 0.05);
+        _tgtSun.setHex(0xffd166);
+        sunMat.color.lerp(_tgtSun, 0.05);
+      }
+      sunMesh.visible = (env.sun || mood === "night") && !isStorm;
 
       // Dynamic 3D Rain Particles Animation
       rainLines.visible = hasRain;
@@ -2164,6 +2444,7 @@ export default function ThreeCanvas({
           for (let x = 0; x < W; x++) {
             const i = y * W + x;
             if (wSurfTmp[i] > -1e30) continue;
+            if (sim.wall && sim.wall[i] > 0 && water[i] <= 0.015) continue;
             let m = -Infinity;
             if (x > 0) m = Math.max(m, wSurfTmp[i - 1]);
             if (x < W - 1) m = Math.max(m, wSurfTmp[i + 1]);
@@ -2196,6 +2477,7 @@ export default function ThreeCanvas({
             if (c <= -1e30) continue;
             let sum = c, n = 1;
             const take = (m) => {
+              if (sim.wall && sim.wall[m] > 0) return;
               const v = wSurfTmp[m];
               if (v > -1e30 && Math.abs(v - c) < relaxThresh) { sum += v; n++; }
             };
@@ -2223,11 +2505,34 @@ export default function ThreeCanvas({
 
           tPos[idx + 1] = e;
 
-          const [r, g, b] = colorFor(e, terrCols);
+          let [r, g, b] = colorFor(e, terrCols);
           const tn = terrainTint[i];
-          tCol[idx] = (r + tn) * wetMul;
-          tCol[idx + 1] = (g + tn * 0.92) * wetMul;
-          tCol[idx + 2] = (b + tn * 0.78) * wetMul * wetCool;
+          const pv = sim.pave ? sim.pave[i] : 0;
+          if (e > SEA_LEVEL && pv > 0) {
+            if (pv === 1) {
+              // Barangay asphalt lane
+              r = 0.28 + tn * 0.4;
+              g = 0.29 + tn * 0.4;
+              b = 0.31 + tn * 0.4;
+            } else if (pv === 2) {
+              // Permeable bioswale green strip
+              r = 0.28 + tn * 0.7;
+              g = 0.54 + tn * 0.7;
+              b = 0.36 + tn * 0.6;
+            } else if (pv === 3) {
+              // Warm sandstone plaza cobble
+              r = 0.78 + tn * 0.5;
+              g = 0.69 + tn * 0.45;
+              b = 0.55 + tn * 0.4;
+            }
+            tCol[idx] = r * wetMul;
+            tCol[idx + 1] = g * wetMul;
+            tCol[idx + 2] = b * wetMul * wetCool;
+          } else {
+            tCol[idx] = (r + tn) * wetMul;
+            tCol[idx + 1] = (g + tn * 0.92) * wetMul;
+            tCol[idx + 2] = (b + tn * 0.78) * wetMul * wetCool;
+          }
 
           if (e > SEA_LEVEL) { landCells++; landWaterSum += w; }
 
@@ -2490,7 +2795,7 @@ export default function ThreeCanvas({
             for (let dx = -r; dx <= r; dx++) occupied.add((cy + dy) * W + (cx + dx));
           }
         };
-        houses.forEach((h) => reserve(Math.floor(h.x), Math.floor(h.y), 2));
+        housesRef.current.forEach((h) => reserve(Math.floor(h.x), Math.floor(h.y), 2));
 
         // Generic scatter: sample random cells, keep the ones that pass `ok`, and
         // return placements ready for one InstancedMesh.
@@ -2558,7 +2863,7 @@ export default function ThreeCanvas({
           // them is to make the houses look lived in.
           const fenceSpots = [];
           const laundrySpots = [];
-          houses.forEach((h, hi) => {
+          housesRef.current.forEach((h, hi) => {
             const e = elev[Math.floor(h.y) * W + Math.floor(h.x)];
             if (e < 0.45) return;
             const bx = h.x - W / 2 + 0.5, bz = h.y - H / 2 + 0.5;
@@ -2749,97 +3054,409 @@ export default function ThreeCanvas({
         }
       }
 
-      // Sync 3D Barangay Houses
-      const houseKey = houses.map((h) => `${h.x},${h.y},${h.style || ""}`).join("|");
-      if (houseKey !== lastHouseKey) {
-        lastHouseKey = houseKey;
-        hseGroup.clear();
+      // Bilinear elevation lookup in world coords so buildings, defenses, and
+      // residents smoothly follow live terraforming without snapping.
+      const elevAtW = (wx, wz) => {
+        const fx = Math.min(Math.max(wx + W / 2, 0), W - 1.001);
+        const fz = Math.min(Math.max(wz + H / 2, 0), H - 1.001);
+        const x0 = Math.floor(fx), z0 = Math.floor(fz);
+        const tx = fx - x0, tz = fz - z0;
+        const e00 = elev[z0 * W + x0], e10 = elev[z0 * W + x0 + 1];
+        const e01 = elev[(z0 + 1) * W + x0], e11 = elev[(z0 + 1) * W + x0 + 1];
+        return (e00 * (1 - tx) + e10 * tx) * (1 - tz) + (e01 * (1 - tx) + e11 * tx) * tz;
+      };
+      const waterAtGrid = (gx, gy) => {
+        const cx = Math.max(0, Math.min(W - 1, Math.floor(gx)));
+        const cy = Math.max(0, Math.min(H - 1, Math.floor(gy)));
+        return water[cy * W + cx] || 0;
+      };
 
-        // Each building is now 25-60 primitives instead of four, so it is merged
-        // down to one multi-material mesh and the merge is cached per style
-        // variant. Without that, nineteen detailed apartments would have cost a
-        // thousand draw calls.
-        const houseSpec = (style, idx) => {
-          if (style === "nipa") return { key: `nipa${idx % 2}`, build: () => createNipaHut(idx), flagY: 3.6 };
-          if (style === "apartment") return { key: `apt${idx % 4}`, build: () => createUrbanApartment(idx), flagY: 1.05 * (3 + (idx % 2)) + 1.5 };
-          if (style === "store") return { key: "store", build: () => createSariSariStore(), flagY: 2.6 };
-          if (style === "hall") return { key: "hall", build: () => createBarangayHall(), flagY: 3.3 };
-          return { key: `town${idx % houseWallColors.length}`, build: () => createTownhouse(idx), flagY: 2.9 };
-        };
+      // Sync Parametric 3D Barangay Houses incrementally (keyed by id + signature)
+      const liveHouses = housesRef.current;
+      const seenHouseIds = new Set();
+      let hallSpot = null;
+      for (let idx = 0; idx < liveHouses.length; idx++) {
+        const h = liveHouses[idx];
+        seenHouseIds.add(h.id);
+        const sig = houseSignature(h);
+        let entry = houseEntries.get(h.id);
 
-        houses.forEach((h, idx) => {
-          const spec = houseSpec(h.style, idx);
-          const proto = getProto("house:" + spec.key, spec.build);
-
+        if (!entry || entry.sig !== sig) {
+          if (entry) hseGroup.remove(entry.group);
+          const buildInfo = getRawProto("pb:" + sig, () => buildParametricBuilding(h, factoryMats, flattenProp));
           const house = new THREE.Group();
-          const shell = new THREE.Mesh(proto.geometry, proto.material);
+          house.userData = { pickKind: "house", pickId: h.id };
+
+          const shell = new THREE.Mesh(buildInfo.proto.geometry, buildInfo.proto.material);
           shell.castShadow = true;
           shell.receiveShadow = true;
+          shell.userData = { pickKind: "house", pickId: h.id };
           house.add(shell);
 
-          // The flood-warning flag rides above the roof as its own object so it
-          // can be toggled without rebuilding the merged shell.
+          // Flood-warning flag riding above the roof peak
           const fproto = getProto("flag", createWarningFlag);
           const flag = new THREE.Mesh(fproto.geometry, fproto.material);
           flag.name = "warningFlag";
-          flag.position.y = spec.flagY;
+          flag.position.y = buildInfo.roofTopY + 0.05;
           flag.visible = false;
           house.add(flag);
 
-          const gx = h.x - W / 2 + 0.5;
-          const gz = h.y - H / 2 + 0.5;
-          const gridX = Math.floor(h.x);
-          const gridY = Math.floor(h.y);
-          const e = elev[gridY * W + gridX] || 0;
-          house.position.set(gx, e, gz);
-          // A small deterministic yaw stops a row of identical houses from
-          // reading as a spreadsheet.
-          house.rotation.y = ((strSeed(`${h.x},${h.y}`) % 1000) / 1000 - 0.5) * 0.5;
+          // Optional floating Rescue Bangka mounted separately so it rises with floodwater
+          let boatMesh = null;
+          if (buildInfo.hasBoat) {
+            if (!rescueBoatProto) rescueBoatProto = buildRescueBoatProto(factoryMats, flattenProp);
+            boatMesh = new THREE.Mesh(rescueBoatProto.geometry, rescueBoatProto.material);
+            boatMesh.position.set(buildInfo.width * 0.5 + 0.72, 0.02, 0.2);
+            boatMesh.rotation.y = Math.PI * 0.42;
+            boatMesh.castShadow = true;
+            boatMesh.userData = { pickKind: "house", pickId: h.id };
+            house.add(boatMesh);
+          }
+
           hseGroup.add(house);
-        });
+          entry = { group: house, sig, spec: buildInfo, boatMesh, flagMesh: flag };
+          houseEntries.set(h.id, entry);
+        }
+
+        const wx = h.x - W / 2 + 0.5;
+        const wz = h.y - H / 2 + 0.5;
+        const hy = elevAtW(wx, wz);
+        entry.group.position.set(wx, hy, wz);
+        entry.group.rotation.y = -((h.rotation || 0) * Math.PI) / 180;
+
+        const wDepth = waterAtGrid(h.x, h.y);
+        const clearance = 0.08 + (h.stilts || 0) * 0.3 + (h.addons?.includes("boat") ? 0.25 : 0);
+        entry.flagMesh.visible = wDepth > clearance;
+
+        if (entry.boatMesh) {
+          const floatOffset = wDepth > 0.04 ? wDepth + swellAt(wx, wz, time) * swellAmp * 0.45 : 0.02;
+          entry.boatMesh.position.y = floatOffset;
+          entry.boatMesh.rotation.z = wDepth > 0.04 ? swellAt(wx + 0.8, wz, time) * swellAmp * 0.3 : 0;
+        }
+
+        if (!hallSpot && (h.style === "hall" || h.style === "school" || h.style === "clinic")) {
+          hallSpot = [wx, hy + 3.2, wz];
+        }
+      }
+      for (const [id, entry] of houseEntries.entries()) {
+        if (!seenHouseIds.has(id)) {
+          hseGroup.remove(entry.group);
+          houseEntries.delete(id);
+        }
       }
 
-      // Update warning flags
-      hseGroup.children.forEach((house, idx) => {
-        const h = houses[idx];
-        if (!h) return;
-        const gridX = Math.floor(h.x);
-        const gridY = Math.floor(h.y);
-        const w = water[gridY * W + gridX] || 0;
-        const flag = house.getObjectByName("warningFlag");
-        if (flag) flag.visible = w > 0.08;
-      });
+      // Sync Movable Flood-Defense & Civic Elements incrementally
+      const liveElems = elementsRef.current;
+      const seenElemIds = new Set();
+      let sirenSpot = null;
+      for (let idx = 0; idx < liveElems.length; idx++) {
+        const el = liveElems[idx];
+        seenElemIds.add(el.id);
+        const sig = elementSignature(el);
+        let entry = elemEntries.get(el.id);
 
-      // Raycaster 3D Brush Tracking (DISABLED in View/Pan Mode)
-      const isPanTool = toolRef.current === "view" || toolRef.current === "pan";
+        if (!entry || entry.sig !== sig) {
+          if (entry) elemGroup.remove(entry.group);
+          const eInfo = getRawProto("el:" + sig, () => buildPlaceableElement(el, factoryMats, flattenProp));
+          const grp = new THREE.Group();
+          grp.userData = { pickKind: "element", pickId: el.id };
 
-      if (!isPanTool) {
-        raycasterRef.current.setFromCamera(mouseRef.current, camera);
-        const intersects = raycasterRef.current.intersectObject(terrainMesh);
+          const shell = new THREE.Mesh(eInfo.proto.geometry, eInfo.proto.material);
+          shell.castShadow = true;
+          shell.receiveShadow = true;
+          shell.userData = { pickKind: "element", pickId: el.id };
+          grp.add(shell);
 
-        if (intersects.length > 0) {
-          const pt = intersects[0].point;
-          brushRing.visible = true;
-          brushRing.position.set(pt.x, pt.y + 0.08, pt.z);
+          let beaconMesh = null;
+          if (eInfo.hasBeacon) {
+            const bMat = new THREE.MeshBasicMaterial({ color: 0x3ba99c });
+            beaconMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), bMat);
+            beaconMesh.position.set(el.kind === "pumpstation" ? -0.15 : 0, eInfo.beaconY || 3.4, 0);
+            grp.add(beaconMesh);
+          }
 
-          const gridX = Math.floor(pt.x + W / 2);
-          const gridY = Math.floor(pt.z + H / 2);
+          let glowMesh = null;
+          if (eInfo.hasLamp) {
+            glowMesh = new THREE.Mesh(lampGroundGeo, lampGroundGlowMat);
+            glowMesh.position.set(0.35, 0.08, 0);
+            grp.add(glowMesh);
+          }
 
-          if (gridX >= 0 && gridX < W && gridY >= 0 && gridY < H) {
-            if (onHoverCell) onHoverCell(gridX, gridY);
-            if (isMouseDownRef.current && onPaint) {
-              onPaint(gridX, gridY);
+          elemGroup.add(grp);
+          entry = { group: grp, sig, spec: eInfo, beaconMesh, glowMesh };
+          elemEntries.set(el.id, entry);
+        }
+
+        const wx = el.x - W / 2 + 0.5;
+        const wz = el.y - H / 2 + 0.5;
+        const ey = Math.max(el.kind === "seawall" || el.kind === "footbridge" || el.kind === "sandbags" ? SEA_LEVEL - 0.15 : -99, elevAtW(wx, wz));
+        entry.group.position.set(wx, ey, wz);
+        entry.group.rotation.y = -((el.rotation || 0) * Math.PI) / 180;
+
+        if (entry.beaconMesh) {
+          if (isStorm) {
+            const pulse = Math.sin(time * 8 + el.id) > 0;
+            entry.beaconMesh.material.color.setHex(pulse ? 0xff4c38 : 0x551812);
+          } else {
+            entry.beaconMesh.material.color.setHex(el.kind === "pumpstation" ? 0x3ba99c : 0xf4b942);
+          }
+        }
+        if (!sirenSpot && (el.kind === "siren" || el.kind === "shed")) {
+          sirenSpot = [wx, ey + 3.0, wz];
+        }
+      }
+      for (const [id, entry] of elemEntries.entries()) {
+        if (!seenElemIds.has(id)) {
+          elemGroup.remove(entry.group);
+          elemEntries.delete(id);
+        }
+      }
+
+      // Warm night/sunset pooled PointLights
+      const targetPtInt = mood === "night" ? 18 : mood === "sunset" ? 8 : isStorm ? 7 : 0;
+      if (sirenSpot) {
+        warmLightA.position.set(...sirenSpot);
+        warmLightA.intensity = THREE.MathUtils.lerp(warmLightA.intensity, targetPtInt, 0.06);
+      } else {
+        warmLightA.intensity = THREE.MathUtils.lerp(warmLightA.intensity, 0, 0.08);
+      }
+      if (hallSpot) {
+        warmLightB.position.set(...hallSpot);
+        warmLightB.intensity = THREE.MathUtils.lerp(warmLightB.intensity, targetPtInt * 0.85, 0.06);
+      } else {
+        warmLightB.intensity = THREE.MathUtils.lerp(warmLightB.intensity, 0, 0.08);
+      }
+
+      // Animate Barangay Residents ("Kapitbahay")
+      const shelters = [];
+      const hangouts = [];
+      for (const h of liveHouses) {
+        const spec = BUILDING_CATALOG[h.style];
+        const hw = waterAtGrid(h.x, h.y);
+        if (spec?.isShelter && hw <= 0.08 + (h.stilts || 0) * 0.3) {
+          shelters.push({ x: h.x, y: h.y });
+        }
+        if (hw <= 0.04) hangouts.push({ x: h.x, y: h.y });
+      }
+      const sirens = [];
+      for (const el of liveElems) {
+        if (el.kind === "siren") sirens.push(el);
+        else if ((el.kind === "shed" || el.kind === "court") && waterAtGrid(el.x, el.y) <= 0.04) {
+          hangouts.push({ x: el.x, y: el.y });
+        }
+      }
+      let evacCount = 0;
+      let shelteredCount = 0;
+      for (let i = 0; i < residents.length; i++) {
+        const r = residents[i];
+        const localW = waterAtGrid(r.x, r.y);
+        const nearSiren = sirens.some((s) => Math.hypot(s.x - r.x, s.y - r.y) <= 18);
+        const wantEvac = isStorm || currentRainVal >= 6 || localW > 0.03 || (nearSiren && (currentRainVal >= 3 || localW > 0.01));
+
+        r.umb.visible = hasRain;
+        if (wantEvac) {
+          r.evacuating = true;
+          evacCount++;
+          // Pick closest dry shelter (or closest dry high ground)
+          let best = null;
+          let bestDist = Infinity;
+          for (const sh of shelters) {
+            const d = Math.hypot(sh.x - r.x, sh.y - r.y);
+            if (d < bestDist) { bestDist = d; best = sh; }
+          }
+          if (best) {
+            r.tx = best.x;
+            r.ty = best.y;
+            r.sheltered = bestDist < 2.2;
+            if (r.sheltered) shelteredCount++;
+          } else {
+            r.sheltered = false;
+            r.tx = 48;
+            r.ty = 26;
+          }
+        } else {
+          r.evacuating = false;
+          r.sheltered = false;
+          const dTgt = Math.hypot(r.tx - r.x, r.ty - r.y);
+          if (dTgt < 0.8 || r.wait <= 0) {
+            if (r.wait > 0) {
+              r.wait -= dt;
+            } else if (hangouts.length) {
+              const pick = hangouts[(i * 7 + Math.floor(time * 0.5)) % hangouts.length];
+              const ang = ((i * 1.9 + time * 0.13) % (Math.PI * 2));
+              r.tx = Math.max(4, Math.min(W - 5, pick.x + Math.cos(ang) * 2.1));
+              r.ty = Math.max(4, Math.min(H - 5, pick.y + Math.sin(ang) * 2.1));
+              r.wait = 1.6 + (i % 5) * 0.65;
             }
+          }
+        }
+
+        const dx = r.tx - r.x;
+        const dy = r.ty - r.y;
+        const dist = Math.hypot(dx, dy);
+        const speed = r.evacuating ? 4.8 : 1.75;
+        if (dist > 0.25) {
+          const stepLen = Math.min(dist, speed * dt);
+          r.x += (dx / dist) * stepLen;
+          r.y += (dy / dist) * stepLen;
+          r.mesh.rotation.y = Math.atan2(dx, dy);
+        }
+        const wx = r.x - W / 2 + 0.5;
+        const wz = r.y - H / 2 + 0.5;
+        const ry = Math.max(SEA_LEVEL + 0.05, elevAtW(wx, wz));
+        const bob = dist > 0.25 ? Math.abs(Math.sin(time * (r.evacuating ? 11 : 6) + r.phase)) * 0.12 : 0;
+        r.mesh.position.set(wx, ry + bob, wz);
+        r.mesh.visible = !r.sheltered || !wantEvac;
+      }
+      if (time - lastResidentReport > 0.6 && onResidentStatsRef.current) {
+        lastResidentReport = time;
+        onResidentStatsRef.current({ evacuating: evacCount, sheltered: shelteredCount, total: residents.length });
+      }
+
+      // Update Selection Gizmo (gold double-ring + heading arrow + Flood Clearance Disc!)
+      const sel = selectedRef.current;
+      if (sel) {
+        const entry = sel.kind === "house" ? houseEntries.get(sel.id) : elemEntries.get(sel.id);
+        const item = sel.kind === "house"
+          ? liveHouses.find((h) => h.id === sel.id)
+          : liveElems.find((e) => e.id === sel.id);
+        if (entry && item) {
+          selectionGroup.visible = true;
+          const wx = item.x - W / 2 + 0.5;
+          const wz = item.y - H / 2 + 0.5;
+          const gy = elevAtW(wx, wz);
+          const rad = sel.kind === "house"
+            ? Math.max(1.85, Math.hypot(entry.spec.width || 2.2, entry.spec.depth || 2.2) * 0.66)
+            : Math.max(1.4, entry.spec.radius || 1.6);
+          selectionGroup.position.set(wx, gy + 0.1, wz);
+          selectionGroup.rotation.y = -((item.rotation || 0) * Math.PI) / 180;
+          selOuter.scale.set(rad, 1, rad);
+          selChevron.position.set(0, 0.14, rad + 0.45);
+          if (sel.kind === "house") {
+            const cY = entry.spec.floorClearanceY || 0.08;
+            clearanceDisc.visible = true;
+            clearanceDisc.position.y = cY;
+            clearanceDisc.scale.set(rad * 0.92, 1, rad * 0.92);
+            const curW = waterAtGrid(item.x, item.y);
+            clearanceMat.color.setHex(curW > cY ? 0xd9442b : curW > 0.08 ? 0xf4b942 : 0x3ba99c);
+          } else {
+            clearanceDisc.visible = false;
+          }
+        } else {
+          selectionGroup.visible = false;
+        }
+      } else {
+        selectionGroup.visible = false;
+      }
+
+      // Raycaster tracking: Brush Ring & Ghost Placement Preview
+      const activeTool = toolRef.current;
+      const isSelectOrPan = activeTool === "select" || activeTool === "view" || activeTool === "pan";
+      const isPlaceTool = activeTool.startsWith("build:") || activeTool.startsWith("elem:");
+      raycasterRef.current.setFromCamera(mouseRef.current, camera);
+
+      const terrainHits = raycasterRef.current.intersectObject(terrainMesh);
+      if (terrainHits.length > 0) {
+        const pt = terrainHits[0].point;
+        const gridX = Math.max(0, Math.min(W - 1, Math.floor(pt.x + W / 2)));
+        const gridY = Math.max(0, Math.min(H - 1, Math.floor(pt.z + H / 2)));
+        hoverCellRef.current = { gridX, gridY, x: pt.x + W / 2 - 0.5, y: pt.z + H / 2 - 0.5, pt };
+
+        if (onHoverCellRef.current) onHoverCellRef.current(gridX, gridY);
+
+        // Brush Ring for terrain/street/nature/clear tools
+        if (!isSelectOrPan && !isPlaceTool) {
+          const R = Math.max(1, brushRadiusRef.current || 3);
+          brushRing.visible = true;
+          brushRing.position.set(pt.x, pt.y + 0.1, pt.z);
+          brushRing.scale.set(R, 1, R);
+          if (activeTool === "road" || activeTool === "plaza") ringMat.color.setHex(0xf4b942);
+          else if (activeTool === "mangrove" || activeTool === "bioswale") ringMat.color.setHex(0x5b8c3a);
+          else if (activeTool === "water" || activeTool === "drain") ringMat.color.setHex(0x3ba99c);
+          else if (activeTool === "clear") ringMat.color.setHex(0xe05252);
+          else ringMat.color.setHex(0xd9442b);
+
+          if (isMouseDownRef.current && onPaintRef.current && !draggingItemRef.current) {
+            onPaintRef.current(gridX, gridY, { targetElev: flattenTargetRef.current });
           }
         } else {
           brushRing.visible = false;
         }
+
+        // Ghost Preview for Building & Element placement tools
+        if (isPlaceTool && ghostSpecRef.current) {
+          const gs = ghostSpecRef.current;
+          const gKey = gs.kind === "house" ? "gh:" + houseSignature(gs.data) : "ge:" + elementSignature(gs.data);
+          if (gKey !== lastGhostKey) {
+            lastGhostKey = gKey;
+            ghostGroup.clear();
+            const built = gs.kind === "house"
+              ? buildParametricBuilding(gs.data, factoryMats, flattenProp)
+              : buildPlaceableElement(gs.data, factoryMats, flattenProp);
+            ghostValidMat = new THREE.MeshBasicMaterial({
+              color: 0x3ba99c,
+              transparent: true,
+              opacity: 0.45,
+              depthWrite: false,
+            });
+            const gm = new THREE.Mesh(built.proto.geometry, ghostValidMat);
+            ghostGroup.add(gm);
+          }
+          const cellElev = elev[gridY * W + gridX];
+          const allowWater = gs.kind === "element" && ELEMENT_CATALOG[gs.data.kind]?.allowWater;
+          const overlapsHouse = gs.kind === "house" && liveHouses.some((h) => Math.hypot(h.x - gridX, h.y - gridY) < 2.1);
+          const valid = (allowWater || cellElev > SEA_LEVEL) && !overlapsHouse;
+          if (ghostValidMat) ghostValidMat.color.setHex(valid ? 0x3ba99c : 0xd9442b);
+          ghostGroup.visible = true;
+          ghostGroup.position.set(gridX - W / 2 + 0.5, allowWater ? Math.max(SEA_LEVEL - 0.1, cellElev) : cellElev, gridY - H / 2 + 0.5);
+          ghostGroup.rotation.y = -((gs.data.rotation || 0) * Math.PI) / 180;
+        } else {
+          ghostGroup.visible = false;
+        }
       } else {
+        hoverCellRef.current = null;
         brushRing.visible = false;
+        ghostGroup.visible = false;
       }
 
       controls.update();
       composer.render();
+    };
+
+    // Expose pick helpers to React pointer event handlers
+    scenePickRef.current = {
+      pickObject: () => {
+        raycasterRef.current.setFromCamera(mouseRef.current, camera);
+        const targets = [...hseGroup.children, ...elemGroup.children];
+        const hits = raycasterRef.current.intersectObjects(targets, true);
+        for (const hit of hits) {
+          let obj = hit.object;
+          while (obj) {
+            if (obj.userData && obj.userData.pickKind) {
+              return { kind: obj.userData.pickKind, id: obj.userData.pickId };
+            }
+            obj = obj.parent;
+          }
+        }
+        return null;
+      },
+      raycastTerrain: () => {
+        raycasterRef.current.setFromCamera(mouseRef.current, camera);
+        const hits = raycasterRef.current.intersectObject(terrainMesh);
+        if (!hits.length) return null;
+        const pt = hits[0].point;
+        return {
+          x: Math.max(2, Math.min(W - 3, Math.round((pt.x + W / 2 - 0.5) * 2) / 2)),
+          y: Math.max(2, Math.min(H - 3, Math.round((pt.z + H / 2 - 0.5) * 2) / 2)),
+          gridX: Math.max(0, Math.min(W - 1, Math.floor(pt.x + W / 2))),
+          gridY: Math.max(0, Math.min(H - 1, Math.floor(pt.z + H / 2))),
+        };
+      },
+      getElevAt: (gx, gy) => {
+        const s = simRef.current;
+        if (!s) return 0;
+        return s.elev[Math.max(0, Math.min(H - 1, gy)) * W + Math.max(0, Math.min(W - 1, gx))];
+      },
     };
 
     animate();
@@ -2862,30 +3479,91 @@ export default function ThreeCanvas({
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener("resize", handleResize);
+      controlsRef.current = null;
+      scenePickRef.current = null;
       composer.dispose();
       renderer.dispose();
       container.innerHTML = "";
     };
-  }, [simRef, storm, rain, cameraPreset, houses, presetType, onPaint, onHoverCell]);
+  }, [presetType, mapEpoch]);
 
-  const handlePointerMove = (e) => {
+  const updateMouseNDC = (e) => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     mouseRef.current.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     mouseRef.current.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   };
 
+  const handlePointerMove = (e) => {
+    updateMouseNDC(e);
+    if (isMouseDownRef.current) {
+      const dist = Math.hypot(e.clientX - downScreenRef.current.x, e.clientY - downScreenRef.current.y);
+      if (dist > 5) downScreenRef.current.moved = true;
+    }
+    if (draggingItemRef.current && scenePickRef.current && onMoveSelectedRef.current) {
+      const hit = scenePickRef.current.raycastTerrain();
+      if (hit) {
+        onMoveSelectedRef.current(draggingItemRef.current.kind, draggingItemRef.current.id, hit.x, hit.y);
+      }
+    }
+  };
+
   const handlePointerDown = (e) => {
     if (e.button !== 0) return;
+    updateMouseNDC(e);
     isMouseDownRef.current = true;
-    handlePointerMove(e);
+    downScreenRef.current = { x: e.clientX, y: e.clientY, moved: false };
+    const t = toolRef.current;
+
+    if (t === "select" || e.altKey) {
+      const picked = scenePickRef.current?.pickObject();
+      if (picked) {
+        onSelectRef.current?.(picked);
+        draggingItemRef.current = picked;
+        if (controlsRef.current) controlsRef.current.enabled = false;
+      }
+      return;
+    }
+
+    if (t === "view" || t === "pan") return;
+
+    if (t.startsWith("build:") || t.startsWith("elem:")) {
+      const hit = scenePickRef.current?.raycastTerrain();
+      if (hit && onPlaceItemRef.current) {
+        onPlaceItemRef.current(hit.gridX, hit.gridY);
+      }
+      isMouseDownRef.current = false;
+      return;
+    }
+
+    // Terrain / Street / Flood paint tools: disable OrbitControls during stroke so dragging paints smoothly
+    if (controlsRef.current) controlsRef.current.enabled = false;
+    const hit = scenePickRef.current?.raycastTerrain();
+    if (hit) {
+      flattenTargetRef.current = scenePickRef.current.getElevAt(hit.gridX, hit.gridY);
+    }
   };
 
   const handlePointerUp = () => {
+    const t = toolRef.current;
+    if (isMouseDownRef.current && t === "select" && !draggingItemRef.current && !downScreenRef.current.moved) {
+      // Quick click on empty terrain clears selection
+      onSelectRef.current?.(null);
+    }
     isMouseDownRef.current = false;
+    draggingItemRef.current = null;
+    flattenTargetRef.current = null;
+    if (controlsRef.current) controlsRef.current.enabled = true;
   };
 
-  const isPanTool = tool === "view" || tool === "pan";
+  const cursorStyle =
+    tool === "view" || tool === "pan"
+      ? "grab"
+      : tool === "select"
+      ? "pointer"
+      : tool.startsWith("build:") || tool.startsWith("elem:")
+      ? "cell"
+      : "crosshair";
 
   return (
     <div
@@ -2896,7 +3574,7 @@ export default function ThreeCanvas({
         width: "100%",
         height: "100%",
         overflow: "hidden",
-        cursor: isPanTool ? "grab" : "crosshair",
+        cursor: cursorStyle,
       }}
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerDown}
