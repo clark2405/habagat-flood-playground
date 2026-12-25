@@ -61,6 +61,20 @@ export const BARANGAY_QUESTS = [
     reward: 3000,
     target: 1,
   },
+  {
+    id: "market_heart",
+    title: "Heart of the Sitio",
+    desc: "Build a Barangay Palengke or Evac Gym & reach 90% morale.",
+    reward: 1400,
+    target: 90,
+  },
+  {
+    id: "sponge_basin",
+    title: "Sponge City Master",
+    desc: "Place a Retention Basin (or 2 Rain Planters) & 15 sponge tiles.",
+    reward: 1600,
+    target: 16,
+  },
 ];
 
 export function evaluateQuests({
@@ -79,6 +93,7 @@ export function evaluateQuests({
     (h) => (h.floors || 1) >= 2 && (h.balconyStyle || "none") !== "none"
   ).length;
   const hasBahayBato = houses.some((h) => h.style === "bahay_bato");
+  const hasCivicHeart = houses.some((h) => h.style === "palengke" || h.style === "evac_gym");
 
   let roadPlazaCells = 0;
   let greenCells = stats?.mangroveCount || 0;
@@ -93,8 +108,11 @@ export function evaluateQuests({
   }
 
   const spongeProps = elements.filter((el) =>
-    ["pumpstation", "rain_garden", "tree_cluster"].includes(el.kind)
+    ["pumpstation", "rain_garden", "tree_cluster", "retention_pond"].includes(el.kind)
   ).length;
+  const basinCount = elements.filter((el) => el.kind === "retention_pond").length;
+  const planterCount = elements.filter((el) => el.kind === "rain_garden").length;
+  const hasBasinOrPlanters = basinCount >= 1 || planterCount >= 2;
   const floodgates = elements.filter((el) => el.kind === "floodgate").length;
   const seawalls = elements.filter((el) => el.kind === "seawall").length;
   const hasLandmark =
@@ -138,6 +156,12 @@ export function evaluateQuests({
     } else if (q.id === "storm_champion") {
       current = passedStrongStorm ? 1 : 0;
       done = passedStrongStorm;
+    } else if (q.id === "market_heart") {
+      current = hasCivicHeart ? Math.min(target, morale) : Math.min(target - 1, morale);
+      done = hasCivicHeart && morale >= target;
+    } else if (q.id === "sponge_basin") {
+      current = Math.min(15, greenCells) + (hasBasinOrPlanters ? 1 : 0);
+      done = greenCells >= 15 && hasBasinOrPlanters;
     }
 
     const pct = Math.max(0, Math.min(100, Math.round((current / Math.max(1, target)) * 100)));

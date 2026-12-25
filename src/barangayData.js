@@ -329,6 +329,26 @@ export const BUILDING_CATALOG = {
       addons: ["solar"],
     },
   },
+  palengke: {
+    id: "palengke",
+    label: "Barangay Palengke",
+    short: "Palengke",
+    cost: 1750,
+    residents: 0,
+    shelterCapacity: 15,
+    happiness: 10,
+    isShelter: false,
+    defaults: {
+      stilts: 1,
+      floors: 1,
+      widthScale: 1.25,
+      roofStyle: "gable",
+      wallColor: "#FAF2E3",
+      roofColor: "#3BA99C",
+      accentColor: "#E06D53",
+      addons: ["awning"],
+    },
+  },
 };
 
 export const ELEMENT_CATALOG = {
@@ -511,6 +531,23 @@ export const ELEMENT_CATALOG = {
     defaults: { tier: 1, lengthScale: 2, variant: "timber", color: "#D9442B" },
     readout: (el) => `Emergency boat evac (+${12 * (el.tier || 1)} shelter) · Night pier lamp`,
   },
+  retention_pond: {
+    id: "retention_pond",
+    label: "Retention Basin",
+    short: "Basin",
+    cost: 1200,
+    allowWater: false,
+    happiness: 6,
+    variants: [
+      { id: "stone", label: "Stone Pond" },
+      { id: "park", label: "Timber Deck" },
+    ],
+    defaults: { tier: 1, lengthScale: 2, variant: "stone", color: "#5AA8A4" },
+    readout: (el) => {
+      const rate = (0.03 + ((el.tier || 1) - 1) * 0.015).toFixed(3);
+      return `5×5 catch basin (${rate}/tick) · +6 morale`;
+    },
+  },
 };
 
 export const TYPHOON_SIGNALS = [
@@ -570,6 +607,8 @@ export function normalizeHouse(h, idx = 0) {
       ? "Casa Heritage"
       : style === "evac_gym"
       ? "Barangay Covered Gym"
+      : style === "palengke"
+      ? "Barangay Palengke"
       : style === "store"
       ? idx % 2 === 0
         ? "Aling Nena's Sari-Sari"
@@ -701,6 +740,18 @@ export function applyExtendedElementsToSim(sim, elements = []) {
           sim.elemAbsorb[py * W + px] += rate;
         }
       }
+    } else if (el.kind === "retention_pond") {
+      const rate = 0.03 + (tier - 1) * 0.015;
+      const cx = Math.floor(el.x);
+      const cy = Math.floor(el.y);
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const px = cx + dx;
+          const py = cy + dy;
+          if (px < 0 || px >= W || py < 0 || py >= H) continue;
+          sim.elemAbsorb[py * W + px] += rate;
+        }
+      }
     }
   }
 }
@@ -820,3 +871,141 @@ export function decodeUint8Array(b64, expectedLen) {
     return null;
   }
 }
+
+/**
+ * Finds the nearest paved street (1) or plaza (3) cell within 5 tiles and returns
+ * the clockwise rotation in degrees (rounded to 15°) so a building's local +Z front
+ * faces the road (`rotation.y = -(deg * Math.PI) / 180`).
+ */
+export function computeRoadFacingAngle(sim, gx, gy, fallback = null) {
+  if (!sim || !sim.pave) return fallback;
+  const cx = Math.round(gx);
+  const cy = Math.round(gy);
+  let bestDist = Infinity;
+  let bestDx = 0;
+  let bestDz = 0;
+  const r = 5;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const px = cx + dx;
+      const py = cy + dy;
+      if (px < 0 || px >= W || py < 0 || py >= H) continue;
+      const pv = sim.pave[py * W + px];
+      if (pv !== 1 && pv !== 3) continue;
+      const d = Math.hypot(dx, dy);
+      if (d < 0.5 || d >= bestDist) continue;
+      bestDist = d;
+      bestDx = dx;
+      bestDz = dy;
+    }
+  }
+  if (!Number.isFinite(bestDist)) return fallback;
+  const deg = (-(Math.atan2(bestDx, bestDz) * 180) / Math.PI + 360) % 360;
+  return (Math.round(deg / 15) * 15) % 360;
+}
+
+export function findMostAtRiskHouse(houses = [], sim = null) {
+  if (!houses || !houses.length) return null;
+  let best = null;
+  let bestScore = -Infinity;
+  for (const h of houses) {
+    const gx = Math.max(0, Math.min(W - 1, Math.floor(h.x)));
+    const gy = Math.max(0, Math.min(H - 1, Math.floor(h.y)));
+    const idx = gy * W + gx;
+    const elev = sim?.elev ? sim.elev[idx] : 1;
+    const water = sim?.water ? sim.water[idx] : 0;
+    const clearance = 0.08 + (h.stilts || 0) * 0.3 + (h.addons?.includes("boat") ? 0.25 : 0);
+    const isFlooded = water > clearance;
+    const isLowSlab = elev < 0.75 && (h.stilts || 0) === 0;
+    const score = isFlooded ? 1000 + (water - clearance) * 100 : 100 - (elev + clearance) * 25;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { house: h, water, elev, clearance, isFlooded, isLowSlab };
+    }
+  }
+  return best;
+}
+
+export function computeFloodReadiness({
+  houses = [],
+  elements = [],
+  sim = null,
+  stats = {},
+  metrics = {},
+}) {
+  let floodedCount = 0;
+  let lowSlabs = 0;
+  for (const h of houses) {
+    const gx = Math.max(0, Math.min(W - 1, Math.floor(h.x)));
+    const gy = Math.max(0, Math.min(H - 1, Math.floor(h.y)));
+    const idx = gy * W + gx;
+    const elev = sim?.elev ? sim.elev[idx] : 1;
+    const water = sim?.water ? sim.water[idx] : 0;
+    const clearance = 0.08 + (h.stilts || 0) * 0.3 + (h.addons?.includes("boat") ? 0.25 : 0);
+    if (water > clearance) floodedCount++;
+    else if (elev < 0.75 && (h.stilts || 0) === 0) lowSlabs++;
+  }
+
+  let fStatus = "good";
+  let fScore = 100;
+  let fMsg = "Every home is dry and elevated above low surge basins.";
+  if (floodedCount > 0) {
+    fStatus = "risk";
+    fScore = Math.max(15, 65 - floodedCount * 15);
+    fMsg = `${floodedCount} home(s) flooded right now — raise stilts or add a seawall/pump.`;
+  } else if (lowSlabs > 0) {
+    fStatus = "warn";
+    fScore = Math.max(55, 90 - lowSlabs * 10);
+    fMsg = `${lowSlabs} slab home(s) sit below 0.75m — consider Stilts (2) before a storm.`;
+  }
+
+  const pop = metrics?.population || 0;
+  const shelterCap = metrics?.shelterCapacity || 0;
+  const shelterRatio = pop > 0 ? shelterCap / pop : 1;
+  const sStatus = shelterRatio >= 1 ? "good" : shelterRatio >= 0.65 ? "warn" : "risk";
+  const sScore = Math.min(100, Math.round(shelterRatio * 100));
+  const sMsg =
+    shelterRatio >= 1
+      ? `Covers ${shelterCap}/${pop} citizens in safe evacuation shelters.`
+      : `Short by ${Math.max(0, pop - shelterCap)} spots — add an Evac School, Gym, or Rescue Pier.`;
+
+  const pumps = elements.filter((el) => el.kind === "pumpstation").length;
+  const planters = elements.filter((el) => el.kind === "rain_garden").length;
+  const groves = elements.filter((el) => el.kind === "tree_cluster").length;
+  const basins = elements.filter((el) => el.kind === "retention_pond").length;
+  let bioCells = 0;
+  if (sim?.pave) {
+    for (let i = 0; i < sim.pave.length; i++) if (sim.pave[i] === 2) bioCells++;
+  }
+  const greenCells = (stats?.mangroveCount || 0) + bioCells;
+  const spongePower = pumps * 2 + basins * 3 + planters + groves + Math.floor(greenCells / 8);
+  const spStatus = spongePower >= 5 ? "good" : spongePower >= 2 ? "warn" : "risk";
+  const spScore = Math.min(100, Math.round((spongePower / 5) * 100));
+  const spMsg = `${pumps} pump(s), ${basins} basin(s), ${planters + groves} green prop(s), ${greenCells} mangrove/bioswale cells.`;
+
+  const seawalls = elements.filter((el) => el.kind === "seawall").length;
+  const gates = elements.filter((el) => el.kind === "floodgate");
+  const closedGates = gates.filter((g) => !g.gateOpen).length;
+  const openGates = gates.length - closedGates;
+  const barrierCount = seawalls + gates.length;
+  const bStatus = barrierCount >= 2 ? "good" : barrierCount >= 1 ? "warn" : "risk";
+  const bScore = Math.min(100, barrierCount * 50);
+  const bMsg =
+    gates.length > 0
+      ? `${seawalls} seawall(s), ${gates.length} floodgate(s) (${closedGates} closed, ${openGates} open).`
+      : seawalls > 0
+      ? `${seawalls} seawall(s) built — add a Canal Sluice Gate to manage outflow.`
+      : "No surge barriers placed yet — add a Seawall or Sluice Gate along low coasts.";
+
+  const overallScore = Math.round((fScore + sScore + spScore + bScore) / 4);
+  return {
+    overallScore,
+    checks: [
+      { id: "foundations", title: "Home Foundations", status: fStatus, score: fScore, detail: fMsg },
+      { id: "shelter", title: "Shelter Coverage", status: sStatus, score: sScore, detail: sMsg },
+      { id: "sponge", title: "Sponge & Drainage", status: spStatus, score: spScore, detail: spMsg },
+      { id: "barriers", title: "Surge Barriers & Gates", status: bStatus, score: bScore, detail: bMsg },
+    ],
+  };
+}
+

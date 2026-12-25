@@ -279,6 +279,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
   else if (style === "chapel") { baseW = 2.25; baseD = 2.85; floorH = 1.38; }
   else if (style === "bahay_bato") { baseW = 2.75; baseD = 2.35; floorH = 1.24; }
   else if (style === "evac_gym") { baseW = 4.1; baseD = 2.95; floorH = 1.48; }
+  else if (style === "palengke") { baseW = 3.55; baseD = 2.65; floorH = 1.28; }
 
   const W = baseW * ws;
   const D = baseD * (0.9 + ws * 0.1);
@@ -356,11 +357,45 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     for (const lx of [-W * 0.24, 0, W * 0.24]) {
       addBox(g, 0.36, 0.12, 0.22, mats.lampGlowMat, lx, baseY + colH - 0.06, 0, false, false);
     }
+  } else if (style === "palengke") {
+    // Open-air Filipino Barangay Palengke with produce stalls, striped canopies & warm lamps
+    addBox(g, W + 0.12, 0.14, D + 0.12, mats.getSwatch("#DDD0BC", { roughness: 0.85 }), 0, baseY + 0.07, 0, false, true);
+    // Low rear market backdrop wall
+    const backH = Math.min(bodyH, 0.95);
+    addBox(g, W, backH, 0.18, wallMat, 0, baseY + backH / 2, -D / 2 + 0.1);
+    // Corner & mid structural columns
+    for (const cx of [-W / 2 + 0.16, -W * 0.18, W * 0.18, W / 2 - 0.16]) {
+      for (const cz of [-D / 2 + 0.16, D / 2 - 0.16]) {
+        addBox(g, 0.16, bodyH, 0.16, concrete, cx, baseY + bodyH / 2, cz);
+      }
+    }
+    // 4 wooden market tables topped with colorful produce crates
+    const crateColors = ["#D9442B", "#E9B44C", "#5D8F54", "#E06D53"];
+    const tableXs = [-W * 0.28, -W * 0.09, W * 0.09, W * 0.28];
+    tableXs.forEach((tx, idx) => {
+      const tz = idx % 2 === 0 ? D * 0.14 : -D * 0.16;
+      addBox(g, 0.62, 0.38, 0.56, wood, tx, baseY + 0.33, tz);
+      addBox(g, 0.26, 0.16, 0.26, getMat(crateColors[idx % crateColors.length]), tx - 0.13, baseY + 0.6, tz, false);
+      addBox(g, 0.24, 0.14, 0.24, getMat(crateColors[(idx + 1) % crateColors.length]), tx + 0.14, baseY + 0.59, tz, false);
+    });
+    // Striped front & side market canopy flaps
+    const flapStripes = 6;
+    const stripeW = (W + 0.22) / flapStripes;
+    for (let s = 0; s < flapStripes; s++) {
+      const sx = -W / 2 - 0.11 + (s + 0.5) * stripeW;
+      const flapMat = s % 2 === 0 ? accentMat : trim;
+      const frontFlap = addBox(g, stripeW, 0.06, 0.52, flapMat, sx, baseY + bodyH - 0.08, D / 2 + 0.2, false);
+      frontFlap.rotation.x = 0.28;
+    }
+    // Hanging warm market lamps
+    for (const lx of [-W * 0.28, 0, W * 0.28]) {
+      addBox(g, 0.2, 0.16, 0.2, mats.lampGlowMat, lx, baseY + bodyH - 0.22, D * 0.08, false, false);
+    }
   } else {
     addBox(g, W, bodyH, D, wallMat, 0, baseY + bodyH / 2, 0);
   }
 
-  if (style !== "evac_gym") {
+  if (style !== "evac_gym" && style !== "palengke") {
     // Corner trim pilasters & soft baseboard skirt separate cozy houses from plain boxes
     const cornerMat = style === "nipa" ? bamboo : trim;
     for (const cx of [-W / 2 + 0.03, W / 2 - 0.03]) {
@@ -928,6 +963,66 @@ export function buildPlaceableElement(el, mats, flattenProp) {
       fl.rotation.z = Math.PI / 2;
     }
     return { proto: flattenProp(g), radius: span * 0.52, hasBeacon: false, hasLamp: true };
+  }
+
+  if (el.kind === "retention_pond") {
+    const span = 2.6 + (lenScale - 1) * 0.55;
+    const isPark = el.variant === "park" || tier >= 2;
+    const rimMat = el.variant === "park" ? mats.woodMat : mats.concreteMat;
+    const waterCol = el.color || "#5AA8A4";
+    const pondMat = getMat(waterCol, { roughness: 0.18, metalness: 0.1 });
+    // Outer stone or timber rim
+    addBox(g, span, 0.24, 0.28, rimMat, 0, 0.12, span / 2 - 0.14, false, true);
+    addBox(g, span, 0.24, 0.28, rimMat, 0, 0.12, -span / 2 + 0.14, false, true);
+    addBox(g, 0.28, 0.24, span - 0.56, rimMat, span / 2 - 0.14, 0.12, 0, false, true);
+    addBox(g, 0.28, 0.24, span - 0.56, rimMat, -span / 2 + 0.14, 0.12, 0, false, true);
+    // Recessed turquoise catch-basin water surface
+    addBox(g, span - 0.5, 0.12, span - 0.5, pondMat, 0, 0.08, 0, false, true);
+    // Corner boulders & reeds
+    for (const [bx, bz, br] of [
+      [-span * 0.36, -span * 0.34, 0.24],
+      [span * 0.36, span * 0.34, 0.21],
+      [span * 0.34, -span * 0.36, 0.19],
+    ]) {
+      const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(br, 0),
+        mats.getSwatch("#9E988D", { roughness: 0.94 })
+      );
+      rock.position.set(bx, 0.22, bz);
+      rock.scale.y = 0.65;
+      rock.castShadow = true;
+      g.add(rock);
+    }
+    // Floating lily pads & pastel lotus buds
+    const padMat = mats.getSwatch("#639B62", { roughness: 0.78 });
+    const lotusColors = ["#F4B6C2", "#FAF2E3"];
+    [
+      [-0.45, 0.28, 0.24],
+      [0.42, -0.32, 0.2],
+      [0.12, 0.45, 0.18],
+    ].forEach(([lx, lz, lr], idx) => {
+      addCyl(g, lr, lr, 0.03, 7, padMat, lx, 0.16, lz, false);
+      if (idx < 2) {
+        const bud = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.085, 0),
+          getMat(lotusColors[idx % lotusColors.length], { roughness: 0.6 })
+        );
+        bud.position.set(lx, 0.22, lz);
+        g.add(bud);
+      }
+    });
+    // Optional timber viewing deck & railing
+    if (isPark) {
+      addBox(g, span * 0.68, 0.1, 0.78, mats.woodMat, 0, 0.26, span * 0.26);
+      addBox(g, span * 0.68, 0.06, 0.06, mats.bambooMat, 0, 0.56, span * 0.26 - 0.34, false);
+      for (const rx of [-span * 0.3, 0, span * 0.3]) {
+        addBox(g, 0.06, 0.34, 0.06, mats.bambooMat, rx, 0.41, span * 0.26 - 0.34, false);
+      }
+    }
+    // Warm low park lantern post for night glow
+    addCyl(g, 0.055, 0.075, 1.35, 6, mats.drainBoxMat, -span / 2 + 0.2, 0.8, span / 2 - 0.2);
+    addBox(g, 0.22, 0.18, 0.22, mats.lampGlowMat, -span / 2 + 0.2, 1.52, span / 2 - 0.2, false, false);
+    return { proto: flattenProp(g), radius: span * 0.68, hasBeacon: false, hasLamp: true };
   }
 
   // rain_garden (Bioswale Rain Planter)

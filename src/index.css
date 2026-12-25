@@ -816,6 +816,17 @@ html, body, #root {
   gap: 5px;
 }
 
+.pm-action-bar.five-col {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: 4px;
+}
+
+.pm-action-bar.five-col .pm-chip-btn {
+  padding: 5px 4px;
+  font-size: 10px;
+  gap: 3px;
+}
+
 .pm-chip-btn {
   display: inline-flex;
   align-items: center;
@@ -1551,6 +1562,137 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   padding-right: 6px;
   margin-right: 2px;
   border-right: 1.5px solid var(--line);
+}
+
+/* Blueprint Library Cards */
+.bp-card {
+  position: relative;
+  min-width: 108px;
+  padding-top: 6px;
+}
+
+.bp-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 1px;
+}
+
+.bp-dots i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(62, 50, 43, 0.25);
+}
+
+.bp-meta {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.bp-del-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.2px solid var(--line);
+  background: #FFFBF4;
+  color: var(--accent-apricot-deep);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.bp-del-btn:hover {
+  background: var(--accent-apricot);
+  border-color: var(--accent-apricot-deep);
+  color: #FFFFFF;
+}
+
+/* Modal Tab Switcher & Readiness Advisor */
+.modal-tab-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--well);
+  border: 1.5px solid var(--line);
+  margin-bottom: 12px;
+}
+
+.advisor-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.advisor-score-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.advisor-score-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 99px;
+  background: var(--well);
+  border: 1.5px solid var(--line);
+  overflow: hidden;
+}
+
+.advisor-score-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 260ms ease;
+}
+
+.advisor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.advisor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  border: 1.5px solid var(--line);
+  background: #FFFBF4;
+}
+
+.advisor-card.good {
+  border-color: #B9DFDC;
+  background: #F1FAF8;
+}
+
+.advisor-card.warn {
+  border-color: #EDD18C;
+  background: #FFF9E8;
+}
+
+.advisor-card.risk {
+  border-color: #E7B3A4;
+  background: #FDF0EC;
+}
+
+.advisor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
 }
 
 /* Live Typhoon Challenge Banner */

@@ -160,6 +160,23 @@ const ILLUSTRATIONS = {
       <rect x="20" y="18" width="16" height="4" rx="1" fill="#E9B44C" stroke={INK} strokeWidth="1" />
     </>
   ),
+  palengke: (
+    <>
+      <ellipse cx="28" cy="41" rx="23" ry="4.2" fill="#E8DCC8" />
+      <rect x="9" y="33" width="38" height="6" rx="1.2" fill="#DDD0BC" stroke={INK} strokeWidth="1.4" />
+      <line x1="12" y1="20" x2="12" y2="35" stroke={INK} strokeWidth="2" />
+      <line x1="44" y1="20" x2="44" y2="35" stroke={INK} strokeWidth="2" />
+      <rect x="16" y="29" width="7" height="5" rx="1" fill="#E06D53" stroke={INK} strokeWidth="1.1" />
+      <rect x="25" y="28" width="7" height="6" rx="1" fill="#E9B44C" stroke={INK} strokeWidth="1.1" />
+      <rect x="34" y="29" width="7" height="5" rx="1" fill="#74A878" stroke={INK} strokeWidth="1.1" />
+      <path d="M7 20h42v4H7Z" fill="#FAF5EC" stroke={INK} strokeWidth="1.2" />
+      {[7, 19, 31, 43].map((x) => (
+        <rect key={x} x={x} y="20" width="6" height="4" fill="#E06D53" />
+      ))}
+      <path d="M6 20 18 9h20l12 11Z" fill="#5AA8A4" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <circle cx="28" cy="26" r="1.6" fill="#FFF2B8" stroke={INK} strokeWidth="0.7" />
+    </>
+  ),
 
   // ── Defenses & Yard Props ──────────────────────────────────
   seawall: (
@@ -302,6 +319,19 @@ const ILLUSTRATIONS = {
       <line x1="10" y1="20" x2="10" y2="11" stroke={INK} strokeWidth="2" />
       <circle cx="10" cy="9.5" r="3" fill="#FDE79D" stroke={INK} strokeWidth="1.1" />
       <circle cx="28" cy="18" r="3" fill="none" stroke="#E06D53" strokeWidth="2" />
+    </>
+  ),
+  retention_pond: (
+    <>
+      <ellipse cx="28" cy="40" rx="22" ry="4" fill="#E8DCC8" />
+      <path d="M7 28 28 16 49 28 28 40Z" fill="#CFC7B8" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M12 28 28 19 44 28 28 37Z" fill="#6EC2BE" stroke="#3F8783" strokeWidth="1.2" strokeLinejoin="round" />
+      <ellipse cx="22" cy="27" rx="3.4" ry="2" fill="#639B62" stroke={INK} strokeWidth="0.9" />
+      <circle cx="22" cy="26" r="1.4" fill="#F4B6C2" />
+      <ellipse cx="33" cy="29" rx="3" ry="1.8" fill="#74A878" stroke={INK} strokeWidth="0.9" />
+      <path d="M18 33l10-6 10 6-4 2-6-3.5-6 3.5Z" fill="#C9A06B" stroke={INK} strokeWidth="1" strokeLinejoin="round" />
+      <circle cx="11" cy="20" r="2.2" fill="#FFF2B8" stroke={INK} strokeWidth="0.9" />
+      <line x1="11" y1="22" x2="11" y2="29" stroke={INK} strokeWidth="1.5" />
     </>
   ),
   mangrove: (

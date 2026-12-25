@@ -137,6 +137,16 @@ export function computeResidentThought(profile, liveState = {}, context = {}) {
     statusColor = "#558B58";
     moodScore = Math.min(98, morale + 5);
     thought = "Picking up fresh pandesal and ice candy at the sari-sari corner.";
+  } else if (nearLandmark === "palengke") {
+    status = "Market Run";
+    statusColor = "#E06D53";
+    moodScore = Math.min(100, morale + 8);
+    thought = "Picking up fresh bangus, mangoes, and kakanin at the Barangay Palengke!";
+  } else if (nearLandmark === "retention_pond") {
+    status = "By the Basin";
+    statusColor = "#3F8783";
+    moodScore = Math.min(100, morale + 7);
+    thought = "So calming by the retention pond — and it drinks up storm runoff too!";
   } else if (nearLandmark === "shed") {
     status = "Resting";
     statusColor = "#558B58";

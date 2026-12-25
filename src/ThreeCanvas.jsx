@@ -9,7 +9,13 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
-import { BUILDING_CATALOG, ELEMENT_CATALOG, houseSignature, elementSignature } from "./barangayData";
+import {
+  BUILDING_CATALOG,
+  ELEMENT_CATALOG,
+  houseSignature,
+  elementSignature,
+  computeRoadFacingAngle,
+} from "./barangayData";
 import {
   createSwatchMaterialGetter,
   buildParametricBuilding,
@@ -323,6 +329,7 @@ export default function ThreeCanvas({
   overlayMode = "none",
   brushRadius = 3,
   brushMode = "freehand",
+  autoFaceStreet = true,
   cameraPreset,
   onPaint,
   onCommitPath,
@@ -357,6 +364,7 @@ export default function ThreeCanvas({
   const overlayModeRef = useRef(overlayMode);
   const brushRadiusRef = useRef(brushRadius);
   const brushModeRef = useRef(brushMode);
+  const autoFaceStreetRef = useRef(autoFaceStreet);
   const toolRef = useRef(tool);
   const cameraPresetRef = useRef(cameraPreset);
   const housesRef = useRef(houses);
@@ -394,6 +402,7 @@ export default function ThreeCanvas({
   overlayModeRef.current = overlayMode;
   brushRadiusRef.current = brushRadius;
   brushModeRef.current = brushMode;
+  autoFaceStreetRef.current = autoFaceStreet;
   toolRef.current = tool;
   cameraPresetRef.current = cameraPreset;
   housesRef.current = houses;
@@ -1213,6 +1222,13 @@ export default function ThreeCanvas({
     const vehicleGroup = new THREE.Group();
     scene.add(vehicleGroup);
 
+    const flowGroup = new THREE.Group();
+    flowGroup.visible = false;
+    scene.add(flowGroup);
+
+    const rescueFleetGroup = new THREE.Group();
+    scene.add(rescueFleetGroup);
+
     // Hide translucent gizmos & aerial ambience during GTAO depth/normal rendering
     // so they never cast fake solid AO shadows or colored-pencil outline rings.
     const hideForGBuffer = [
@@ -1226,6 +1242,7 @@ export default function ThreeCanvas({
       cloudGroup,
       birdGroup,
       fireflyGroup,
+      flowGroup,
     ];
     const origGtaoRender = gtao.render.bind(gtao);
     gtao.render = (r, wb, rb, dt, ma) => {
@@ -2597,6 +2614,48 @@ export default function ThreeCanvas({
     let cachedRoadList = [];
     const _tgtCloud = new THREE.Color();
 
+    // Pooled 3D Hydro Flow chevrons (flat V-arrow pointing along +Z local)
+    const flowChevronGeo = new THREE.BufferGeometry();
+    flowChevronGeo.setAttribute(
+      "position",
+      new THREE.BufferAttribute(
+        new Float32Array([
+          0, 0, 0.55,
+          -0.46, 0, -0.28,
+          0, 0, -0.02,
+          0, 0, 0.55,
+          0, 0, -0.02,
+          0.46, 0, -0.28,
+        ]),
+        3
+      )
+    );
+    flowChevronGeo.computeVertexNormals();
+    const flowChevrons = [];
+    for (let c = 0; c < 48; c++) {
+      const fMat = new THREE.MeshBasicMaterial({
+        color: 0x3ba99c,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const fm = new THREE.Mesh(flowChevronGeo, fMat);
+      fm.visible = false;
+      fm.renderOrder = 6;
+      flowGroup.add(fm);
+      flowChevrons.push({ mesh: fm, mat: fMat, data: null });
+    }
+    let lastFlowRefresh = -5;
+    let activeFlowCount = 0;
+
+    // Patrol rescue bangka fleet state (lazily built when needed)
+    let rescueFleetReady = false;
+    const rescueBoats = [];
+    let lastRescueRefresh = -5;
+    let cachedFloodNav = [];
+    let cachedDockNav = [];
+
     // Animated named barangay residents ("Kapitbahay")
     const residentColors = ["#D9442B", "#3BA99C", "#F4B942", "#4A90E2", "#E07A5F", "#6C9A48", "#8B5E83", "#E8EEF3"];
     const umbColors = ["#D9442B", "#F4B942", "#3BA99C", "#4A90E2", "#E8879C"];
@@ -3041,6 +3100,23 @@ export default function ThreeCanvas({
               r = r * 0.42 + 0.36 * 0.58;
               g = g * 0.42 + 0.76 * 0.58;
               b = b * 0.42 + 0.44 * 0.58;
+            }
+          } else if (e > SEA_LEVEL && activeOverlay === "flow") {
+            if (w > 0.015) {
+              const dr = w > 0.45 ? 0.85 : w > 0.15 ? 0.91 : 0.36;
+              const dg = w > 0.45 ? 0.33 : w > 0.15 ? 0.71 : 0.78;
+              const db = w > 0.45 ? 0.24 : w > 0.15 ? 0.30 : 0.75;
+              r = r * 0.22 + dr * 0.78;
+              g = g * 0.22 + dg * 0.78;
+              b = b * 0.22 + db * 0.78;
+            } else if (e < 0.65) {
+              r = r * 0.55 + 0.4;
+              g = g * 0.55 + 0.29;
+              b = b * 0.55 + 0.24;
+            } else {
+              r = r * 0.52 + 0.35;
+              g = g * 0.52 + 0.35;
+              b = b * 0.52 + 0.31;
             }
           }
           tCol[idx] = r;
@@ -3664,7 +3740,7 @@ export default function ThreeCanvas({
           entry.boatMesh.rotation.z = wDepth > 0.04 ? swellAt(wx + 0.8, wz, time) * swellAmp * 0.3 : 0;
         }
 
-        if (h.style === "hall" || h.style === "school" || h.style === "clinic" || h.style === "evac_gym") {
+        if (h.style === "hall" || h.style === "school" || h.style === "clinic" || h.style === "evac_gym" || h.style === "palengke") {
           lightCandidates.push([wx, hy + 3.2, wz]);
         }
       }
@@ -3730,6 +3806,14 @@ export default function ThreeCanvas({
         const ey = Math.max(allowLow ? SEA_LEVEL - 0.15 : -99, elevAtW(wx, wz));
         entry.group.position.set(wx, ey, wz);
         entry.group.rotation.y = -((el.rotation || 0) * Math.PI) / 180;
+        if (el.kind === "tree_cluster" || el.kind === "fiesta_arch") {
+          entry.group.rotation.z =
+            isStorm || currentRainVal >= 4
+              ? Math.sin(time * (isStorm ? 4.4 : 2.1) + el.id) * (isStorm ? 0.075 : 0.03)
+              : 0;
+        } else if (entry.group.rotation.z !== 0) {
+          entry.group.rotation.z = 0;
+        }
 
         if (entry.popAge < 0.28) {
           entry.popAge += dt;
@@ -3754,7 +3838,7 @@ export default function ThreeCanvas({
             entry.beaconMesh.material.color.setHex(el.kind === "pumpstation" ? 0x3ba99c : 0xf4b942);
           }
         }
-        if (el.kind === "siren" || el.kind === "shed" || el.kind === "fiesta_arch" || el.kind === "rescue_dock") {
+        if (el.kind === "siren" || el.kind === "shed" || el.kind === "fiesta_arch" || el.kind === "rescue_dock" || el.kind === "retention_pond") {
           lightCandidates.push([wx, ey + 3.0, wz]);
         }
       }
@@ -3786,7 +3870,14 @@ export default function ThreeCanvas({
         pf.mat.opacity = (1 - tNorm) * 0.78;
       }
 
-      // Defense Lens Overlay Rings & Barrier Strips (hidden during GBuffer/AO pass)
+      // Defense / Flow Lens Overlay Rings & Barrier Strips (hidden during GBuffer/AO pass)
+      const clearOverlayGroup = () => {
+        for (const child of overlayGroup.children) {
+          child.geometry?.dispose?.();
+          child.material?.dispose?.();
+        }
+        overlayGroup.clear();
+      };
       const lensMode = overlayModeRef.current;
       if (lensMode === "defense") {
         const oSig = liveElems
@@ -3794,17 +3885,31 @@ export default function ThreeCanvas({
           .join("|");
         if (oSig !== lastOverlaySig) {
           lastOverlaySig = oSig;
-          overlayGroup.clear();
+          clearOverlayGroup();
           for (const el of liveElems) {
             const wx = el.x - W / 2 + 0.5;
             const wz = el.y - H / 2 + 0.5;
             const ey = Math.max(SEA_LEVEL + 0.14, elevAtW(wx, wz) + 0.18);
             const tier = el.tier || 1;
-            if (el.kind === "pumpstation" || el.kind === "siren" || el.kind === "rain_garden" || el.kind === "tree_cluster") {
+            if (el.kind === "pumpstation" || el.kind === "siren" || el.kind === "rain_garden" || el.kind === "tree_cluster" || el.kind === "retention_pond") {
               const rad =
-                el.kind === "siren" ? 18 : el.kind === "pumpstation" ? (tier >= 3 ? 2.6 : 1.7) : 1.8;
+                el.kind === "siren"
+                  ? 18
+                  : el.kind === "retention_pond"
+                  ? 2.6
+                  : el.kind === "pumpstation"
+                  ? tier >= 3
+                    ? 2.6
+                    : 1.7
+                  : 1.8;
               const col =
-                el.kind === "siren" ? 0xe9b44c : el.kind === "pumpstation" ? 0x3ba99c : 0x74a878;
+                el.kind === "siren"
+                  ? 0xe9b44c
+                  : el.kind === "pumpstation"
+                  ? 0x3ba99c
+                  : el.kind === "retention_pond"
+                  ? 0x4ca68a
+                  : 0x74a878;
               const ring = new THREE.Mesh(
                 new THREE.RingGeometry(Math.max(0.4, rad - 0.24), rad, el.kind === "siren" ? 48 : 28).rotateX(-Math.PI / 2),
                 new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
@@ -3822,6 +3927,41 @@ export default function ThreeCanvas({
               bar.rotation.y = -((el.rotation || 0) * Math.PI) / 180;
               overlayGroup.add(bar);
             }
+          }
+        }
+        overlayGroup.visible = true;
+      } else if (lensMode === "flow") {
+        const houseRiskList = liveHouses.map((h) => {
+          const wx = h.x - W / 2 + 0.5;
+          const wz = h.y - H / 2 + 0.5;
+          const hElev = elevAtW(wx, wz);
+          const wDepth = waterAtGrid(h.x, h.y);
+          const clearance = 0.08 + (h.stilts || 0) * 0.3 + (h.addons?.includes("boat") ? 0.25 : 0);
+          const tier =
+            wDepth > clearance || (hElev < 0.75 && (h.stilts || 0) === 0)
+              ? 2
+              : wDepth > 0.08 || (hElev < 1.3 && (h.stilts || 0) <= 1)
+              ? 1
+              : 0;
+          return { h, wx, wz, hElev, tier };
+        });
+        const hSig =
+          "flow:" +
+          houseRiskList
+            .map((it) => `${it.h.id}:${Math.round(it.h.x)}:${Math.round(it.h.y)}:${Math.round(it.hElev * 5)}:${it.h.widthScale || 1}:${it.tier}`)
+            .join("|");
+        if (hSig !== lastOverlaySig) {
+          lastOverlaySig = hSig;
+          clearOverlayGroup();
+          for (const it of houseRiskList) {
+            const col = it.tier === 2 ? 0xd9533d : it.tier === 1 ? 0xe9b44c : 0x5aa8a4;
+            const rad = 2.05 * Math.max(0.85, Math.min(1.3, it.h.widthScale || 1));
+            const ring = new THREE.Mesh(
+              new THREE.RingGeometry(Math.max(0.5, rad - 0.26), rad, 28).rotateX(-Math.PI / 2),
+              new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+            );
+            ring.position.set(it.wx, Math.max(SEA_LEVEL + 0.14, it.hElev + 0.18), it.wz);
+            overlayGroup.add(ring);
           }
         }
         overlayGroup.visible = true;
@@ -3860,7 +4000,7 @@ export default function ThreeCanvas({
           shelters.push({ x: h.x, y: h.y, kind: h.style });
         }
         if (hw <= 0.04) {
-          hangouts.push({ x: h.x, y: h.y, kind: h.style, weight: h.style === "store" ? 2 : 1 });
+          hangouts.push({ x: h.x, y: h.y, kind: h.style, weight: h.style === "palengke" ? 2.5 : h.style === "store" ? 2 : 1 });
         }
       }
       const sirens = [];
@@ -3868,8 +4008,11 @@ export default function ThreeCanvas({
         if (el.kind === "siren") sirens.push(el);
         else if (el.kind === "rescue_dock") {
           shelters.push({ x: el.x, y: el.y, kind: "rescue_dock" });
-        } else if ((el.kind === "shed" || el.kind === "court" || el.kind === "fiesta_arch") && waterAtGrid(el.x, el.y) <= 0.04) {
-          hangouts.push({ x: el.x, y: el.y, kind: el.kind, weight: 3 });
+        } else if (
+          (el.kind === "shed" || el.kind === "court" || el.kind === "fiesta_arch" || el.kind === "retention_pond") &&
+          waterAtGrid(el.x, el.y) <= 0.04
+        ) {
+          hangouts.push({ x: el.x, y: el.y, kind: el.kind, weight: el.kind === "retention_pond" ? 2 : 3 });
         }
       }
 
@@ -3885,7 +4028,7 @@ export default function ThreeCanvas({
 
         let nearLandmark = null;
         for (const ho of hangouts) {
-          if (Math.hypot(ho.x - r.x, ho.y - r.y) <= 4.2 && ["fiesta_arch", "court", "store", "shed"].includes(ho.kind)) {
+          if (Math.hypot(ho.x - r.x, ho.y - r.y) <= 4.2 && ["fiesta_arch", "court", "store", "shed", "palengke", "retention_pond"].includes(ho.kind)) {
             nearLandmark = ho.kind;
             break;
           }
@@ -4154,6 +4297,151 @@ export default function ThreeCanvas({
         }
       }
 
+      // Patrol Rescue Bangkas — float onto flooded streets or around Rescue Piers
+      if (time - lastRescueRefresh > 1.5) {
+        lastRescueRefresh = time;
+        cachedFloodNav = [];
+        cachedDockNav = [];
+        const dockEls = elementsRef.current.filter((el) => el.kind === "rescue_dock");
+        for (let ry = 2; ry < H - 2; ry += 2) {
+          for (let rx = 2; rx < W - 2; rx += 2) {
+            const i = ry * W + rx;
+            if (elev[i] > SEA_LEVEL && water[i] > 0.22) {
+              cachedFloodNav.push({ x: rx, y: ry });
+            } else if (dockEls.length && elev[i] <= SEA_LEVEL) {
+              if (dockEls.some((d) => Math.hypot(d.x - rx, d.y - ry) <= 14)) {
+                cachedDockNav.push({ x: rx, y: ry });
+              }
+            }
+          }
+        }
+      }
+      const hasRescueDock = elementsRef.current.some((el) => el.kind === "rescue_dock");
+      const activeNavPool = cachedFloodNav.length >= 6 ? cachedFloodNav : hasRescueDock ? cachedDockNav : [];
+      const showRescueFleet = hasRescueDock || (hasRain && cachedFloodNav.length >= 6);
+      rescueFleetGroup.visible = showRescueFleet && activeNavPool.length > 0;
+      if (rescueFleetGroup.visible) {
+        if (!rescueFleetReady) {
+          rescueFleetReady = true;
+          const proto = rescueBoatProto || (rescueBoatProto = buildRescueBoatProto(factoryMats, flattenProp));
+          for (let rb = 0; rb < 3; rb++) {
+            const grp = new THREE.Group();
+            const hull = new THREE.Mesh(proto.geometry, proto.material);
+            hull.castShadow = true;
+            grp.add(hull);
+            const bowLamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), lampGlowMat);
+            bowLamp.position.set(0.75, 0.32, 0);
+            grp.add(bowLamp);
+            grp.visible = false;
+            rescueFleetGroup.add(grp);
+            rescueBoats.push({ mesh: grp, x: 0, y: 0, tx: 0, ty: 0, init: false });
+          }
+        }
+        const boatSpd = isStorm ? 2.4 : 1.75;
+        for (let b = 0; b < rescueBoats.length; b++) {
+          const rb = rescueBoats[b];
+          const useBoat = activeNavPool.length >= 2 || b === 0;
+          rb.mesh.visible = useBoat;
+          if (!useBoat) continue;
+          if (!rb.init) {
+            const pick = activeNavPool[(b * Math.floor(activeNavPool.length / 3)) % activeNavPool.length];
+            rb.x = pick.x; rb.y = pick.y; rb.tx = pick.x; rb.ty = pick.y; rb.init = true;
+          }
+          const dx = rb.tx - rb.x;
+          const dy = rb.ty - rb.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 0.8) {
+            const nextPick = activeNavPool[Math.floor(Math.random() * activeNavPool.length)];
+            rb.tx = nextPick.x;
+            rb.ty = nextPick.y;
+          } else {
+            const step = Math.min(dist, boatSpd * dt);
+            rb.x += (dx / dist) * step;
+            rb.y += (dy / dist) * step;
+            rb.mesh.rotation.y = Math.atan2(-dy, dx);
+          }
+          const bwx = rb.x - W / 2 + 0.5;
+          const bwz = rb.y - H / 2 + 0.5;
+          const surfY = Math.max(SEA_LEVEL, elevAtW(bwx, bwz) + waterAtGrid(rb.x, rb.y));
+          rb.mesh.position.set(bwx, surfY + 0.04 + swellAt(bwx, bwz, time) * swellAmp * 0.45, bwz);
+          rb.mesh.rotation.z = Math.sin(time * 2.2 + b) * (isStorm ? 0.1 : 0.04);
+        }
+      }
+
+      // Hydro Flow & Runoff Direction Chevrons (visible only in `flow` Data Lens)
+      const isFlowLens = overlayModeRef.current === "flow";
+      flowGroup.visible = isFlowLens;
+      if (isFlowLens) {
+        if (time - lastFlowRefresh > 0.35) {
+          lastFlowRefresh = time;
+          const cands = [];
+          for (let fy = 2; fy < H - 2; fy += 4) {
+            for (let fx = 2; fx < W - 2; fx += 4) {
+              const i = fy * W + fx;
+              const fe = elev[i];
+              if (fe <= SEA_LEVEL) continue;
+              const fw = water[i];
+              const hL = elev[i - 1] + water[i - 1];
+              const hR = elev[i + 1] + water[i + 1];
+              const hU = elev[i - W] + water[i - W];
+              const hD = elev[i + W] + water[i + W];
+              const vx = hL - hR;
+              const vz = hU - hD;
+              const mag = Math.hypot(vx, vz);
+              if (fw > 0.02 && mag > 0.004) {
+                cands.push({
+                  wx: fx - W / 2 + 0.5,
+                  wz: fy - H / 2 + 0.5,
+                  dirX: vx / mag,
+                  dirZ: vz / mag,
+                  angle: Math.atan2(vx, vz),
+                  baseY: fe + fw + 0.24,
+                  colorHex: fw > 0.35 ? 0xd9533d : fw > 0.12 ? 0xe9b44c : 0x2d7a73,
+                  score: 100 + fw * 80 + mag * 15,
+                });
+              } else if (fe < 1.85 && mag > 0.08) {
+                cands.push({
+                  wx: fx - W / 2 + 0.5,
+                  wz: fy - H / 2 + 0.5,
+                  dirX: vx / mag,
+                  dirZ: vz / mag,
+                  angle: Math.atan2(vx, vz),
+                  baseY: fe + 0.22,
+                  colorHex: 0x3ba99c,
+                  score: mag * 18,
+                });
+              }
+            }
+          }
+          cands.sort((a, b) => b.score - a.score);
+          activeFlowCount = Math.min(flowChevrons.length, cands.length);
+          for (let c = 0; c < flowChevrons.length; c++) {
+            const fc = flowChevrons[c];
+            if (c < activeFlowCount) {
+              fc.data = cands[c];
+              fc.mat.color.setHex(cands[c].colorHex);
+              fc.mesh.rotation.y = cands[c].angle;
+              fc.mesh.visible = true;
+            } else {
+              fc.data = null;
+              fc.mesh.visible = false;
+            }
+          }
+        }
+        for (let c = 0; c < activeFlowCount; c++) {
+          const fc = flowChevrons[c];
+          if (!fc.data) continue;
+          const cyc = (time * 0.95 + c * 0.17) % 1;
+          const slide = (cyc - 0.5) * 0.55;
+          fc.mesh.position.set(
+            fc.data.wx + fc.data.dirX * slide,
+            fc.data.baseY,
+            fc.data.wz + fc.data.dirZ * slide
+          );
+          fc.mat.opacity = Math.sin(cyc * Math.PI) * 0.88;
+        }
+      }
+
       // Raycaster tracking: Brush Ring, Spline Preview & Ghost Placement Preview
       const activeTool = toolRef.current;
       const isSelectOrPan = activeTool === "select" || activeTool === "view" || activeTool === "pan";
@@ -4215,7 +4503,12 @@ export default function ThreeCanvas({
           if (ghostValidMat) ghostValidMat.color.setHex(valid ? 0x3ba99c : 0xd9442b);
           ghostGroup.visible = true;
           ghostGroup.position.set(gridX - W / 2 + 0.5, allowWater ? Math.max(SEA_LEVEL - 0.1, cellElev) : cellElev, gridY - H / 2 + 0.5);
-          ghostGroup.rotation.y = -((gs.data.rotation || 0) * Math.PI) / 180;
+          const shouldAutoFace =
+            autoFaceStreetRef.current &&
+            (gs.kind === "house" || ["shed", "siren", "rescue_dock"].includes(gs.data.kind));
+          const autoRot = shouldAutoFace ? computeRoadFacingAngle(sim, gridX, gridY, null) : null;
+          const effRot = autoRot !== null ? autoRot : gs.data.rotation || 0;
+          ghostGroup.rotation.y = -(effRot * Math.PI) / 180;
         } else {
           ghostGroup.visible = false;
         }

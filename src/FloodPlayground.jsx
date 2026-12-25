@@ -26,12 +26,21 @@ import {
   computeBarangayMetrics,
   applyExtendedElementsToSim,
   gradeTyphoonRun,
+  computeRoadFacingAngle,
+  findMostAtRiskHouse,
+  computeFloodReadiness,
   encodeTypedArray,
   decodeFloat32Array,
   decodeUint8Array,
 } from "./barangayData";
 import { createBarangayResidents } from "./residentData";
 import { evaluateQuests } from "./questData";
+import {
+  STARTER_BLUEPRINTS,
+  loadUserBlueprints,
+  saveUserBlueprints,
+  createBlueprintFromHouse,
+} from "./blueprintData";
 
 const STORAGE_KEY = "habagat_cluster_v2";
 
@@ -45,6 +54,7 @@ const LENS_MODES = [
   { id: "none", label: "Lens" },
   { id: "elevation", label: "Elevation" },
   { id: "defense", label: "Defenses" },
+  { id: "flow", label: "Flood Flow" },
 ];
 
 function syncAllToSim(S, elements, houses) {
@@ -241,12 +251,17 @@ export default function FloodPlayground() {
 
   const [uiMode, setUiMode] = useState("build"); // "live" | "build"
   const [visualStyle, setVisualStyle] = useState("ink"); // "ink" | "pastel" | "clean"
-  const [overlayMode, setOverlayMode] = useState("none"); // "none" | "elevation" | "defense"
+  const [overlayMode, setOverlayMode] = useState("none"); // "none" | "elevation" | "defense" | "flow"
   const [photoMode, setPhotoMode] = useState(false);
   const [simSpeed, setSimSpeed] = useState(1); // 1 | 2
   const [historyCounts, setHistoryCounts] = useState({ undo: 0, redo: 0 });
 
   const [activeTab, setActiveTab] = useState("select"); // select | terrain | build | defense
+  const [buildSubTab, setBuildSubTab] = useState("catalog"); // catalog | blueprints
+  const [autoFaceStreet, setAutoFaceStreet] = useState(true);
+  const [questsModalTab, setQuestsModalTab] = useState("goals"); // goals | advisor
+  const [userBlueprints, setUserBlueprints] = useState(() => loadUserBlueprints());
+  const allBlueprints = useMemo(() => [...STARTER_BLUEPRINTS, ...userBlueprints], [userBlueprints]);
   const [tool, setTool] = useState("select");
   const [brushRadius, setBrushRadius] = useState(3);
   const [brushStrength, setBrushStrength] = useState(1);
@@ -660,7 +675,9 @@ export default function FloodPlayground() {
         pushUndo();
         const id = ++nextIdRef.current;
         const tpl = templateHouse.style === style ? templateHouse : null;
+        const autoRot = autoFaceStreet ? computeRoadFacingAngle(S, gx, gy, null) : null;
         const newHouse = createDefaultHouse(style, gx, gy, id, tpl);
+        if (autoRot !== null) newHouse.rotation = autoRot;
         setHouses((prev) => [...prev, newHouse]);
         if (!sandboxMode) setBudget((b) => b - spec.cost);
         setSelectedItem({ kind: "house", id });
@@ -683,13 +700,17 @@ export default function FloodPlayground() {
         pushUndo();
         const id = ++nextIdRef.current;
         const newEl = createDefaultElement(kind, gx, gy, id, templateElement);
+        if (autoFaceStreet && ["shed", "siren", "rescue_dock"].includes(kind)) {
+          const autoRot = computeRoadFacingAngle(S, gx, gy, null);
+          if (autoRot !== null) newEl.rotation = autoRot;
+        }
         setElements((prev) => [...prev, newEl]);
         if (!sandboxMode) setBudget((b) => b - spec.cost);
         setSelectedItem({ kind: "element", id });
         sound.playBuild();
       }
     },
-    [pushUndo, sandboxMode, showToast, templateElement, templateHouse]
+    [pushUndo, sandboxMode, showToast, templateElement, templateHouse, autoFaceStreet]
   );
 
   const handleMoveSelected = useCallback((kind, id, x, y) => {
@@ -806,6 +827,63 @@ export default function FloodPlayground() {
     showToast(sandboxMode ? "Removed from barangay" : "Demolished (50% refunded)");
   }, [panelState, pushUndo, sandboxMode, showToast]);
 
+  const handleSaveBlueprint = useCallback(() => {
+    if (!panelState || panelState.mode !== "selected" || panelState.kind !== "house") return;
+    const bp = createBlueprintFromHouse(panelState.item);
+    setUserBlueprints((prev) => {
+      const next = [bp, ...prev].slice(0, 24);
+      saveUserBlueprints(next);
+      return next;
+    });
+    sound.playFanfare();
+    showToast(`Saved "${bp.name}" to My Blueprints!`);
+  }, [panelState, showToast]);
+
+  const handleSelectBlueprint = useCallback(
+    (bp) => {
+      if (!bp || !bp.recipe) return;
+      setSelectedItem(null);
+      setTemplateHouse(normalizeHouse({ id: 0, x: 0, y: 0, ...bp.recipe, name: bp.name }));
+      setTool(`build:${bp.recipe.style}`);
+      sound.playPop(520);
+      showToast(`Blueprint ready: ${bp.name} — click map to place!`);
+    },
+    [showToast]
+  );
+
+  const handleDeleteBlueprint = useCallback(
+    (bpId, e) => {
+      e?.stopPropagation?.();
+      setUserBlueprints((prev) => {
+        const next = prev.filter((bp) => bp.id !== bpId);
+        saveUserBlueprints(next);
+        return next;
+      });
+      sound.playUiTick();
+      showToast("Removed saved blueprint");
+    },
+    [showToast]
+  );
+
+  const handleSpotRisk = useCallback(() => {
+    const risk = findMostAtRiskHouse(housesRef.current, sim.current);
+    if (!risk) {
+      showToast("No buildings placed yet.");
+      return;
+    }
+    setFollowResidentId(null);
+    setFocusTarget({ x: risk.house.x, y: risk.house.y, nonce: Date.now() });
+    setSelectedItem({ kind: "house", id: risk.house.id });
+    setShowQuestsModal(false);
+    sound.playUiTick();
+    const reason = risk.isFlooded
+      ? `flooded ${risk.water.toFixed(2)}m > ${risk.clearance.toFixed(2)}m safe — raise stilts!`
+      : risk.isLowSlab
+      ? `low slab at ${risk.elev.toFixed(2)}m — consider Stilts (2)!`
+      : `lowest clearance at ${risk.elev.toFixed(2)}m`;
+    showToast(`Spotted at-risk home: ${risk.house.name} (${reason})`);
+  }, [showToast]);
+
   const enterLiveMode = () => {
     setUiMode("live");
     setTool("select");
@@ -836,7 +914,9 @@ export default function FloodPlayground() {
         ? "Data Lens: Off"
         : next.id === "elevation"
         ? "Lens: Elevation & Flood Risk"
-        : "Lens: Defense Coverage"
+        : next.id === "defense"
+        ? "Lens: Defense Coverage"
+        : "Lens: Hydro Flow & Vulnerability"
     );
   };
 
@@ -869,7 +949,8 @@ export default function FloodPlayground() {
 
   const exportClusterJson = () => {
     persistCurrentBarangay(activeKeyRef.current);
-    const blob = new Blob([JSON.stringify(clusterStoreRef.current, null, 2)], { type: "application/json" });
+    const payload = { ...clusterStoreRef.current, blueprints: userBlueprints };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -893,6 +974,13 @@ export default function FloodPlayground() {
         }
         clusterStoreRef.current = parsed;
         saveClusterStore(parsed);
+        if (Array.isArray(parsed.blueprints)) {
+          const validBps = parsed.blueprints
+            .filter((bp) => bp && typeof bp === "object" && bp.recipe && bp.recipe.style)
+            .slice(0, 24);
+          setUserBlueprints(validBps);
+          saveUserBlueprints(validBps);
+        }
         const key = parsed.lastKey && PRESETS[parsed.lastKey] ? parsed.lastKey : activeKeyRef.current;
         const loaded = restoreBarangayFromRecord(key, parsed.barangays[key]);
         sim.current = loaded.sim;
@@ -943,6 +1031,13 @@ export default function FloodPlayground() {
       }
       if (k === "l") {
         cycleLensMode();
+      } else if (k === "g") {
+        setAutoFaceStreet((v) => {
+          const next = !v;
+          showToast(next ? "Auto-Face Street: ON" : "Auto-Face Street: OFF");
+          return next;
+        });
+        sound.playUiTick();
       } else if (k === "h") {
         setPhotoMode((pm) => !pm);
       } else if (k === "r") {
@@ -988,6 +1083,7 @@ export default function FloodPlayground() {
     handlePanelRotate,
     handlePanelClone,
     handlePanelDemolish,
+    showToast,
   ]);
 
   const triggerSignal = (sig) => {
@@ -1096,6 +1192,26 @@ export default function FloodPlayground() {
     [showToast]
   );
 
+  const readiness = useMemo(
+    () =>
+      computeFloodReadiness({
+        houses,
+        elements,
+        sim: sim.current,
+        stats,
+        metrics,
+      }),
+    [houses, elements, stats, metrics]
+  );
+
+  useEffect(() => {
+    if (!storm) return undefined;
+    const id = window.setInterval(() => {
+      sound.playThunder();
+    }, 11000);
+    return () => window.clearInterval(id);
+  }, [storm]);
+
   const threatLabel =
     stats.floodedHouses > 3 || stats.flooded > 400
       ? "Critical"
@@ -1143,6 +1259,7 @@ export default function FloodPlayground() {
         overlayMode={overlayMode}
         brushRadius={brushRadius}
         brushMode={brushMode}
+        autoFaceStreet={autoFaceStreet}
         cameraPreset={cameraPreset}
         onPaint={handlePaint}
         onCommitPath={handleCommitPath}
@@ -1499,6 +1616,22 @@ export default function FloodPlayground() {
                 <span className="lens-swatch-item"><i className="lens-swatch-dot" style={{ background: "#74A878" }} />Safe (1.3–2.5m)</span>
                 <span className="lens-swatch-item"><i className="lens-swatch-dot" style={{ background: "#5AA8A4" }} />Upland (&gt;2.5m)</span>
               </>
+            ) : overlayMode === "flow" ? (
+              <>
+                <span className="lens-swatch-item"><i className="lens-swatch-dot" style={{ background: "#3BA99C" }} />Flow</span>
+                <span className="lens-swatch-item"><i className="lens-swatch-dot" style={{ background: "#E9B44C" }} />Watch</span>
+                <span className="lens-swatch-item"><i className="lens-swatch-dot" style={{ background: "#D9533D" }} />Deep / At-Risk</span>
+                <button
+                  id="btn-spot-risk"
+                  type="button"
+                  className="paper-pill"
+                  style={{ padding: "2px 8px", fontSize: 10 }}
+                  onClick={handleSpotRisk}
+                >
+                  <Icons.Crosshair style={{ width: 10, height: 10 }} />
+                  Spot Risk
+                </button>
+              </>
             ) : (
               <>
                 <span className="lens-swatch-item"><i className="lens-swatch-dot" style={{ background: "#3BA99C" }} />Pumps &amp; Drains</span>
@@ -1730,6 +1863,67 @@ export default function FloodPlayground() {
                 ))}
               </div>
             )}
+
+            {activeTab === "build" && (
+              <div className="brush-inline-pill">
+                <button
+                  id="btn-auto-face"
+                  type="button"
+                  className={`paper-pill ${autoFaceStreet ? "active" : ""}`}
+                  style={{ padding: "2px 7px", fontSize: 10 }}
+                  onClick={() => {
+                    setAutoFaceStreet((v) => !v);
+                    sound.playUiTick();
+                  }}
+                  title="Auto-Face nearest street or plaza when placing (G)"
+                >
+                  <Icons.Magnet style={{ width: 10, height: 10 }} /> Auto-Face
+                </button>
+                <span className="cluster-sep" style={{ height: 14 }} />
+                <button
+                  id="btn-build-catalog"
+                  type="button"
+                  className={`paper-pill ${buildSubTab === "catalog" ? "active" : ""}`}
+                  style={{ padding: "2px 7px", fontSize: 10 }}
+                  onClick={() => {
+                    setBuildSubTab("catalog");
+                    sound.playUiTick();
+                  }}
+                >
+                  Catalog
+                </button>
+                <button
+                  id="btn-build-blueprints"
+                  type="button"
+                  className={`paper-pill ${buildSubTab === "blueprints" ? "active" : ""}`}
+                  style={{ padding: "2px 7px", fontSize: 10 }}
+                  onClick={() => {
+                    setBuildSubTab("blueprints");
+                    sound.playUiTick();
+                  }}
+                >
+                  <Icons.Bookmark style={{ width: 10, height: 10 }} /> Blueprints ({allBlueprints.length})
+                </button>
+              </div>
+            )}
+
+            {activeTab === "defense" && (
+              <div className="brush-inline-pill">
+                <button
+                  id="btn-auto-face"
+                  type="button"
+                  className={`paper-pill ${autoFaceStreet ? "active" : ""}`}
+                  style={{ padding: "2px 7px", fontSize: 10 }}
+                  onClick={() => {
+                    setAutoFaceStreet((v) => !v);
+                    sound.playUiTick();
+                  }}
+                  title="Auto-Face nearest street or plaza when placing (G)"
+                >
+                  <Icons.Magnet style={{ width: 10, height: 10 }} /> Auto-Face
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="para-card catalog-body">
@@ -1740,6 +1934,7 @@ export default function FloodPlayground() {
                   Click residents, homes, or floodgates · Drag to move ·
                   <span className="key-cap">WASD</span> pan ·
                   <span className="key-cap">L</span> lens ·
+                  <span className="key-cap">G</span> face road ·
                   <span className="key-cap">R</span> rotate ·
                   <span className="key-cap">Ctrl+Z</span> undo ·
                   <span className="key-cap">H</span> photo
@@ -1767,7 +1962,7 @@ export default function FloodPlayground() {
               </div>
             )}
 
-            {activeTab === "build" && (
+            {activeTab === "build" && buildSubTab === "catalog" && (
               <div className="catalog-cards-strip">
                 {Object.values(BUILDING_CATALOG).map((b) => {
                   const cantAfford = !sandboxMode && budget < b.cost;
@@ -1788,6 +1983,51 @@ export default function FloodPlayground() {
                       {!sandboxMode && <span className="cat-price-badge">₱{b.cost}</span>}
                       <CatalogIllustration id={b.id} />
                       <span className="cat-card-label">{b.short}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {activeTab === "build" && buildSubTab === "blueprints" && (
+              <div id="blueprint-strip" className="catalog-cards-strip">
+                {allBlueprints.map((bp) => {
+                  const spec = BUILDING_CATALOG[bp.recipe.style] || BUILDING_CATALOG.house;
+                  const cantAfford = !sandboxMode && budget < spec.cost;
+                  return (
+                    <button
+                      key={bp.id}
+                      id={`bp-card-${bp.id}`}
+                      type="button"
+                      className="cat-card bp-card"
+                      disabled={cantAfford}
+                      title={`${bp.name} · ${spec.label}`}
+                      onClick={() => handleSelectBlueprint(bp)}
+                    >
+                      {!bp.builtin && (
+                        <span
+                          id={`bp-del-${bp.id}`}
+                          role="button"
+                          tabIndex={0}
+                          className="bp-del-btn"
+                          title="Delete saved blueprint"
+                          onClick={(e) => handleDeleteBlueprint(bp.id, e)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") handleDeleteBlueprint(bp.id, e);
+                          }}
+                        >
+                          <Icons.X style={{ width: 9, height: 9 }} />
+                        </span>
+                      )}
+                      {!sandboxMode && <span className="cat-price-badge">₱{spec.cost}</span>}
+                      <CatalogIllustration id={bp.recipe.style} />
+                      <span className="bp-dots">
+                        <i style={{ background: bp.recipe.wallColor }} />
+                        <i style={{ background: bp.recipe.roofColor }} />
+                        <i style={{ background: bp.recipe.accentColor }} />
+                      </span>
+                      <span className="cat-card-label">{bp.name}</span>
+                      <span className="bp-meta">{bp.recipe.floors}F · S{bp.recipe.stilts}</span>
                     </button>
                   );
                 })}
@@ -1863,6 +2103,7 @@ export default function FloodPlayground() {
           onUpdate={handlePanelUpdate}
           onRotate={handlePanelRotate}
           onClone={handlePanelClone}
+          onSaveBlueprint={handleSaveBlueprint}
           onDemolish={handlePanelDemolish}
           onClose={() => {
             setSelectedItem(null);
@@ -2083,77 +2324,190 @@ export default function FloodPlayground() {
         </div>
       )}
 
-      {/* Bayanihan Goals & Resilience Milestones Modal */}
+      {/* Bayanihan Goals & Readiness Check Advisor Modal */}
       {showQuestsModal && (
         <div className="modal-backdrop" onClick={() => setShowQuestsModal(false)}>
-          <div id="quests-modal" className="para-card hud-interactive" style={{ padding: 22, maxWidth: 520, width: "100%" }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+          <div id="quests-modal" className="para-card hud-interactive" style={{ padding: 22, maxWidth: 530, width: "100%" }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
               <h2 className="heading-title" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 18 }}>
-                <Icons.Trophy style={{ color: "var(--accent-honey)" }} /> Bayanihan Goals
+                {questsModalTab === "advisor" ? (
+                  <Icons.ClipboardCheck style={{ color: "var(--accent-teal)" }} />
+                ) : (
+                  <Icons.Trophy style={{ color: "var(--accent-honey)" }} />
+                )}
+                {questsModalTab === "advisor" ? "Readiness Check" : "Bayanihan Goals"}
               </h2>
               <button className="pm-icon-btn" onClick={() => setShowQuestsModal(false)}>
                 <Icons.X style={{ width: 14, height: 14 }} />
               </button>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-              <div className="quest-progress" style={{ flex: 1, marginTop: 0, height: 8 }}>
-                <div
-                  className="quest-progress-fill"
-                  style={{
-                    width: `${Math.round((claimedCount / Math.max(1, quests.length)) * 100)}%`,
-                    background: "var(--accent-honey)",
-                  }}
-                />
-              </div>
-              <span className="pm-label" style={{ fontSize: 11 }}>{claimedCount}/{quests.length} Claimed</span>
+
+            <div className="modal-tab-row" role="tablist">
+              <button
+                id="quests-tab-goals"
+                type="button"
+                className={`pm-tab-btn ${questsModalTab === "goals" ? "active" : ""}`}
+                onClick={() => setQuestsModalTab("goals")}
+              >
+                Bayanihan Goals ({claimedCount}/{quests.length})
+              </button>
+              <button
+                id="quests-tab-advisor"
+                type="button"
+                className={`pm-tab-btn ${questsModalTab === "advisor" ? "active" : ""}`}
+                onClick={() => setQuestsModalTab("advisor")}
+              >
+                Readiness Check ({readiness.overallScore}%)
+              </button>
             </div>
 
-            <div className="quest-list">
-              {quests.map((q) => (
-                <div
-                  key={q.id}
-                  id={`quest-card-${q.id}`}
-                  className={`quest-card ${q.claimed ? "claimed" : q.done ? "ready" : ""}`}
-                >
-                  <div className="quest-card-main">
-                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      <span className="pm-label" style={{ fontSize: 12.5 }}>{q.title}</span>
-                      <span className="res-trait-pill" style={{ fontSize: 9.5 }}>+₱{q.reward.toLocaleString()}</span>
-                    </div>
-                    <span className="pm-hint" style={{ fontSize: 11 }}>{q.desc}</span>
-                    <div className="quest-progress">
-                      <div
-                        className="quest-progress-fill"
-                        style={{
-                          width: `${q.pct}%`,
-                          background: q.done ? "var(--accent-sage)" : "var(--accent-teal)",
-                        }}
-                      />
-                    </div>
-                    <span className="pm-hint" style={{ fontSize: 10 }}>
-                      {q.current}/{q.target} ({q.pct}%)
-                    </span>
+            {questsModalTab === "goals" ? (
+              <>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+                  <div className="quest-progress" style={{ flex: 1, marginTop: 0, height: 8 }}>
+                    <div
+                      className="quest-progress-fill"
+                      style={{
+                        width: `${Math.round((claimedCount / Math.max(1, quests.length)) * 100)}%`,
+                        background: "var(--accent-honey)",
+                      }}
+                    />
                   </div>
-
-                  {q.claimed ? (
-                    <span className="status-chip" style={{ background: "#E2F2F0", color: "#2E6F6B", borderColor: "#B9DFDC" }}>
-                      <Icons.Check style={{ width: 11, height: 11 }} /> Done
-                    </span>
-                  ) : q.done ? (
-                    <button
-                      id={`quest-claim-${q.id}`}
-                      type="button"
-                      className="quest-claim-btn"
-                      onClick={() => claimQuest(q)}
-                    >
-                      Claim +₱{q.reward.toLocaleString()}
-                    </button>
-                  ) : (
-                    <span className="res-trait-pill">{q.pct}%</span>
-                  )}
+                  <span className="pm-label" style={{ fontSize: 11 }}>{claimedCount}/{quests.length} Claimed</span>
                 </div>
-              ))}
-            </div>
+
+                <div className="quest-list">
+                  {quests.map((q) => (
+                    <div
+                      key={q.id}
+                      id={`quest-card-${q.id}`}
+                      className={`quest-card ${q.claimed ? "claimed" : q.done ? "ready" : ""}`}
+                    >
+                      <div className="quest-card-main">
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <span className="pm-label" style={{ fontSize: 12.5 }}>{q.title}</span>
+                          <span className="res-trait-pill" style={{ fontSize: 9.5 }}>+₱{q.reward.toLocaleString()}</span>
+                        </div>
+                        <span className="pm-hint" style={{ fontSize: 11 }}>{q.desc}</span>
+                        <div className="quest-progress">
+                          <div
+                            className="quest-progress-fill"
+                            style={{
+                              width: `${q.pct}%`,
+                              background: q.done ? "var(--accent-sage)" : "var(--accent-teal)",
+                            }}
+                          />
+                        </div>
+                        <span className="pm-hint" style={{ fontSize: 10 }}>
+                          {q.current}/{q.target} ({q.pct}%)
+                        </span>
+                      </div>
+
+                      {q.claimed ? (
+                        <span className="status-chip" style={{ background: "#E2F2F0", color: "#2E6F6B", borderColor: "#B9DFDC" }}>
+                          <Icons.Check style={{ width: 11, height: 11 }} /> Done
+                        </span>
+                      ) : q.done ? (
+                        <button
+                          id={`quest-claim-${q.id}`}
+                          type="button"
+                          className="quest-claim-btn"
+                          onClick={() => claimQuest(q)}
+                        >
+                          Claim +₱{q.reward.toLocaleString()}
+                        </button>
+                      ) : (
+                        <span className="res-trait-pill">{q.pct}%</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div id="readiness-panel" className="advisor-panel">
+                <div className="advisor-score-head">
+                  <div>
+                    <div className="pm-hint" style={{ fontSize: 10.5 }}>Typhoon Preparedness</div>
+                    <div className="pm-label" style={{ fontSize: 18 }}>{readiness.overallScore}% Ready</div>
+                  </div>
+                  <span
+                    className="status-chip"
+                    style={{
+                      background: readiness.overallScore >= 80 ? "#E2F2F0" : readiness.overallScore >= 55 ? "#FFF5DA" : "#FBEAE5",
+                      color: readiness.overallScore >= 80 ? "#2E6F6B" : readiness.overallScore >= 55 ? "#8F6111" : "#B54535",
+                      borderColor: readiness.overallScore >= 80 ? "#B9DFDC" : readiness.overallScore >= 55 ? "#EDD18C" : "#E7B3A4",
+                    }}
+                  >
+                    {readiness.overallScore >= 80 ? "Strong" : readiness.overallScore >= 55 ? "Fair" : "Vulnerable"}
+                  </span>
+                </div>
+                <div className="advisor-score-bar">
+                  <div
+                    className="advisor-score-fill"
+                    style={{
+                      width: `${readiness.overallScore}%`,
+                      background:
+                        readiness.overallScore >= 80
+                          ? "var(--accent-sage)"
+                          : readiness.overallScore >= 55
+                          ? "var(--accent-honey)"
+                          : "var(--accent-apricot)",
+                    }}
+                  />
+                </div>
+
+                <div className="advisor-grid">
+                  {readiness.checks.map((ck) => {
+                    const chipCol =
+                      ck.status === "good"
+                        ? { bg: "#E2F2F0", fg: "#2E6F6B", bd: "#B9DFDC", lbl: "Good" }
+                        : ck.status === "warn"
+                        ? { bg: "#FFF5DA", fg: "#8F6111", bd: "#EDD18C", lbl: "Watch" }
+                        : { bg: "#FBEAE5", fg: "#B54535", bd: "#E7B3A4", lbl: "Risk" };
+                    return (
+                      <div key={ck.id} id={`advisor-check-${ck.id}`} className={`advisor-card ${ck.status}`}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                          <span className="pm-label" style={{ fontSize: 12 }}>{ck.title}</span>
+                          <span
+                            className="status-chip"
+                            style={{ fontSize: 9.5, padding: "2px 7px", background: chipCol.bg, color: chipCol.fg, borderColor: chipCol.bd }}
+                          >
+                            {chipCol.lbl} · {ck.score}%
+                          </span>
+                        </div>
+                        <span className="pm-hint" style={{ fontSize: 11, lineHeight: 1.35 }}>{ck.detail}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="advisor-actions">
+                  <button
+                    id="advisor-spot-risk"
+                    type="button"
+                    className="paper-pill"
+                    onClick={handleSpotRisk}
+                  >
+                    <Icons.Crosshair style={{ width: 12, height: 12 }} />
+                    Spot Weakest Home
+                  </button>
+                  <button
+                    id="advisor-flow-lens"
+                    type="button"
+                    className="paper-pill active"
+                    onClick={() => {
+                      setOverlayMode("flow");
+                      setShowQuestsModal(false);
+                      sound.playUiTick();
+                      showToast("Lens: Hydro Flow & Vulnerability");
+                    }}
+                  >
+                    <Icons.Waves style={{ width: 12, height: 12 }} />
+                    Open Flood Flow Lens
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div style={{ textAlign: "right" }}>
               <button type="button" className="paper-pill active" onClick={() => setShowQuestsModal(false)}>
