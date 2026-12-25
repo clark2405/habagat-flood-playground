@@ -44,10 +44,51 @@ function addCyl(group, rt, rb, h, seg, mat, x = 0, y = 0, z = 0, cast = true) {
   return mesh;
 }
 
-function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat, mats) {
+function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat, mats, floors = 1) {
   const overhang = 0.24;
   const RW = W + overhang * 2;
   const RD = D + overhang * 2;
+
+  if (roofStyle === "terrace") {
+    // Cozy rooftop garden deck with parapet, timber pergola, string lights & planters
+    addBox(group, RW * 0.98, 0.16, RD * 0.98, mats.concreteMat, 0, roofBaseY + 0.08, 0);
+    const pt = 0.11;
+    const ph = 0.34;
+    addBox(group, RW * 0.98, ph, pt, trimMat, 0, roofBaseY + 0.16 + ph / 2, RD * 0.49 - pt / 2);
+    addBox(group, RW * 0.98, ph, pt, trimMat, 0, roofBaseY + 0.16 + ph / 2, -RD * 0.49 + pt / 2);
+    addBox(group, pt, ph, RD * 0.98, trimMat, RW * 0.49 - pt / 2, roofBaseY + 0.16 + ph / 2, 0);
+    addBox(group, pt, ph, RD * 0.98, trimMat, -RW * 0.49 + pt / 2, roofBaseY + 0.16 + ph / 2, 0);
+    // Warm timber pergola canopy
+    const pW = RW * 0.68;
+    const pD = RD * 0.64;
+    const pH = 0.92;
+    const baseDeck = roofBaseY + 0.16;
+    for (const px of [-pW / 2, pW / 2]) {
+      for (const pz of [-pD / 2, pD / 2]) {
+        addBox(group, 0.09, pH, 0.09, mats.bambooMat, px, baseDeck + pH / 2, pz);
+      }
+    }
+    for (let s = -2; s <= 2; s++) {
+      addBox(group, pW + 0.18, 0.06, 0.08, mats.bambooMat, 0, baseDeck + pH + 0.03, (s / 2) * (pD * 0.44), false);
+    }
+    // Cozy overhead festoon bulbs
+    for (const lx of [-pW * 0.3, 0, pW * 0.3]) {
+      addBox(group, 0.13, 0.11, 0.13, mats.lampGlowMat, lx, baseDeck + pH - 0.08, 0, false, false);
+    }
+    // Twin rooftop herb & marigold planter beds
+    for (const sgn of [-1, 1]) {
+      addBox(group, 0.46, 0.24, RD * 0.56, mats.woodMat, sgn * (RW * 0.34), baseDeck + 0.12, 0, false, true);
+      for (let b = -1; b <= 1; b++) {
+        const bush = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.18 + (b === 0 ? 0.05 : 0), 0),
+          b === 0 ? mats.leafLightMat : mats.leafMidMat
+        );
+        bush.position.set(sgn * (RW * 0.34), baseDeck + 0.34, b * 0.32);
+        group.add(bush);
+      }
+    }
+    return roofBaseY + pH + 0.22;
+  }
 
   if (roofStyle === "flat") {
     addBox(group, RW * 0.98, 0.16, RD * 0.98, mats.concreteMat, 0, roofBaseY + 0.08, 0);
@@ -70,6 +111,49 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
     addBox(group, W * 0.99, 0.28, 0.14, wallMat, 0, roofBaseY + 0.22, -D / 2 + 0.07);
     addBox(group, RW + 0.04, 0.08, 0.12, trimMat, 0, roofBaseY + 0.08, RD / 2 - 0.04);
     return roofBaseY + 0.65;
+  }
+
+  if (roofStyle === "dutch") {
+    // Classic Filipino Dutch Gable: flared lower hip skirt + raised ventilated upper gable
+    const skirtH = 0.56;
+    const fGeo = new THREE.CylinderGeometry(Math.hypot(RW * 0.62, RD * 0.55) * 0.52, Math.hypot(RW, RD) * 0.52, skirtH, 4);
+    fGeo.rotateY(Math.PI / 4);
+    const sx = RW / Math.max(RW, RD);
+    const sz = RD / Math.max(RW, RD);
+    fGeo.scale(sx > 0.99 ? 1 : sx / Math.max(sx, sz), 1, sz > 0.99 ? 1 : sz / Math.max(sx, sz));
+    const skirt = new THREE.Mesh(fGeo, roofMat);
+    skirt.position.y = roofBaseY + skirtH / 2 + 0.02;
+    skirt.castShadow = true;
+    skirt.receiveShadow = true;
+    group.add(skirt);
+    addBox(group, RW, 0.09, RD, roofMat, 0, roofBaseY + 0.03, 0);
+
+    const gW = W * 0.68;
+    const gD = D * 0.58;
+    const peakH = 0.72;
+    const gBaseY = roofBaseY + skirtH - 0.04;
+    const tri = new THREE.Shape();
+    tri.moveTo(-gD / 2, 0);
+    tri.lineTo(gD / 2, 0);
+    tri.lineTo(0, peakH);
+    tri.closePath();
+    const gGeo = new THREE.ExtrudeGeometry(tri, { depth: gW, bevelEnabled: false });
+    gGeo.rotateY(Math.PI / 2);
+    gGeo.translate(-gW / 2, gBaseY, 0);
+    const gableWall = new THREE.Mesh(gGeo, wallMat);
+    gableWall.castShadow = true;
+    group.add(gableWall);
+
+    const slopeLen = Math.hypot(gD / 2 + 0.14, peakH);
+    const ang = Math.atan2(peakH, gD / 2 + 0.14);
+    addBox(group, gW + 0.24, 0.1, slopeLen + 0.06, roofMat, 0, gBaseY + peakH / 2, gD / 4 + 0.03).rotation.x = ang;
+    addBox(group, gW + 0.24, 0.1, slopeLen + 0.06, roofMat, 0, gBaseY + peakH / 2, -gD / 4 - 0.03).rotation.x = -ang;
+    addBox(group, gW + 0.3, 0.1, 0.12, trimMat, 0, gBaseY + peakH + 0.02, 0);
+    // Tiny ventilated louver accent on gable ends
+    for (const side of [-1, 1]) {
+      addBox(group, 0.06, 0.24, 0.28, trimMat, side * (gW / 2 + 0.02), gBaseY + 0.24, 0, false, false);
+    }
+    return gBaseY + peakH + 0.1;
   }
 
   if (roofStyle === "gable") {
@@ -99,6 +183,12 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
     gableWall.receiveShadow = true;
     group.add(gableWall);
 
+    if (W >= 2.2 && floors >= 2) {
+      addBox(group, 0.68, 0.48, 0.56, wallMat, 0, roofBaseY + peakH * 0.42, RD * 0.24);
+      addBox(group, 0.4, 0.3, 0.08, mats.windowLitMat, 0, roofBaseY + peakH * 0.42, RD * 0.24 + 0.28, false, false);
+      addBox(group, 0.82, 0.1, 0.68, roofMat, 0, roofBaseY + peakH * 0.42 + 0.27, RD * 0.24);
+    }
+
     return roofBaseY + peakH + 0.08;
   }
 
@@ -117,6 +207,11 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
   group.add(roof);
   addBox(group, RW, 0.1, RD, roofMat, 0, roofBaseY + 0.03, 0);
   addBox(group, RW * 0.25, 0.08, 0.1, trimMat, 0, roofBaseY + peakH + 0.02, 0, false, false);
+  if (W >= 2.2 && floors >= 2) {
+    addBox(group, 0.68, 0.46, 0.54, wallMat, 0, roofBaseY + peakH * 0.36, RD * 0.22);
+    addBox(group, 0.4, 0.28, 0.08, mats.windowLitMat, 0, roofBaseY + peakH * 0.36, RD * 0.22 + 0.26, false, false);
+    addBox(group, 0.82, 0.1, 0.66, roofMat, 0, roofBaseY + peakH * 0.36 + 0.26, RD * 0.22);
+  }
   return roofBaseY + peakH + 0.08;
 }
 
@@ -275,14 +370,74 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     }
     addBox(g, W + 0.08, 0.16, D + 0.08, cornerMat, 0, baseY + 0.08, 0, false, true);
 
-    // Subtle floor ledge bands for multi-story buildings & apartments
+    // Subtle floor ledge bands + selectable multi-story balconies & verandas
+    const balconyStyle = h.balconyStyle || "none";
+    const addBalustrade = (bx, by, bz, len, alongX = true) => {
+      if (alongX) {
+        addBox(g, len, 0.06, 0.06, accentMat, bx, by + 0.34, bz, false);
+        const posts = Math.max(2, Math.round(len / 0.48));
+        for (let p = 0; p <= posts; p++) {
+          const px = bx - len / 2 + (p / posts) * len;
+          addBox(g, 0.045, 0.34, 0.045, accentMat, px, by + 0.17, bz, false);
+        }
+      } else {
+        addBox(g, 0.06, 0.06, len, accentMat, bx, by + 0.34, bz, false);
+        const posts = Math.max(2, Math.round(len / 0.48));
+        for (let p = 0; p <= posts; p++) {
+          const pz = bz - len / 2 + (p / posts) * len;
+          addBox(g, 0.045, 0.34, 0.045, accentMat, bx, by + 0.17, pz, false);
+        }
+      }
+    };
+
+    if (floors === 1 && balconyStyle === "wrap") {
+      // Cozy raised front porch veranda railing on 1-story homes
+      const deckW = W + 0.44;
+      addBox(g, deckW, 0.09, 0.62, style === "nipa" ? bamboo : wood, 0, baseY + 0.02, D / 2 + 0.3);
+      addBalustrade(-deckW * 0.3, baseY + 0.05, D / 2 + 0.58, deckW * 0.32, true);
+      addBalustrade(deckW * 0.3, baseY + 0.05, D / 2 + 0.58, deckW * 0.32, true);
+      for (const sgn of [-1, 1]) {
+        addBox(g, 0.07, floorH * 0.9, 0.07, trim, sgn * (deckW / 2 - 0.06), baseY + floorH * 0.45, D / 2 + 0.56, false);
+      }
+    }
+
     for (let f = 1; f < floors; f++) {
       const fy = baseY + f * floorH;
-      addBox(g, W + 0.12, 0.1, D + 0.12, trim, 0, fy, 0, false, true);
-      // Apartment & town balconies on front face
-      if (style === "apartment" || (style === "house" && f >= 1) || style === "school") {
-        addBox(g, W * 0.86, 0.08, 0.36, concrete, 0, fy + 0.02, D / 2 + 0.18);
-        addBox(g, W * 0.86, 0.28, 0.06, accentMat, 0, fy + 0.2, D / 2 + 0.34, false);
+      const fw = style === "bahay_bato" ? W + 0.34 : W;
+      const fd = style === "bahay_bato" ? D + 0.34 : D;
+      addBox(g, fw + 0.12, 0.1, fd + 0.12, trim, 0, fy, 0, false, true);
+
+      if (balconyStyle === "front") {
+        const bw = fw * 0.88;
+        addBox(g, bw, 0.09, 0.5, concrete, 0, fy + 0.02, fd / 2 + 0.25);
+        addBalustrade(0, fy + 0.05, fd / 2 + 0.47, bw, true);
+        addBalustrade(-bw / 2, fy + 0.05, fd / 2 + 0.25, 0.46, false);
+        addBalustrade(bw / 2, fy + 0.05, fd / 2 + 0.25, 0.46, false);
+        // Tiny terracotta balcony flower box
+        addBox(g, 0.46, 0.14, 0.16, mats.getSwatch("#D87A56", { roughness: 0.85 }), bw * 0.28, fy + 0.14, fd / 2 + 0.46, false);
+        const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), mats.leafLightMat);
+        leaf.position.set(bw * 0.28, fy + 0.26, fd / 2 + 0.46);
+        g.add(leaf);
+      } else if (balconyStyle === "wrap") {
+        const ext = 0.52;
+        addBox(g, fw + ext * 2, 0.09, ext, concrete, 0, fy + 0.02, fd / 2 + ext / 2);
+        addBox(g, ext, 0.09, fd + ext * 2, concrete, -fw / 2 - ext / 2, fy + 0.02, 0);
+        addBox(g, ext, 0.09, fd + ext * 2, concrete, fw / 2 + ext / 2, fy + 0.02, 0);
+        addBalustrade(0, fy + 0.05, fd / 2 + ext - 0.04, fw + ext * 2, true);
+        addBalustrade(-fw / 2 - ext + 0.04, fy + 0.05, 0, fd + ext * 2, false);
+        addBalustrade(fw / 2 + ext - 0.04, fy + 0.05, 0, fd + ext * 2, false);
+        // Cozy corner gallery posts + warm eaves bulbs
+        for (const px of [-fw / 2 - ext + 0.08, fw / 2 + ext - 0.08]) {
+          addBox(g, 0.075, floorH * 0.96, 0.075, accentMat, px, fy + floorH * 0.48, fd / 2 + ext - 0.08, false);
+          addBox(g, 0.11, 0.11, 0.11, mats.lampGlowMat, px, fy + floorH - 0.14, fd / 2 + ext - 0.08, false, false);
+        }
+      } else if (balconyStyle === "juliet") {
+        const jw = fw * 0.72;
+        addBalustrade(0, fy + 0.12, fd / 2 + 0.16, jw, true);
+        addBox(g, 0.52, 0.12, 0.14, mats.getSwatch("#D87A56", { roughness: 0.85 }), 0, fy + 0.14, fd / 2 + 0.14, false);
+        const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), mats.leafLightMat);
+        leaf.position.set(0, fy + 0.26, fd / 2 + 0.14);
+        g.add(leaf);
       }
     }
 
@@ -381,7 +536,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
   } else {
     const roofW = style === "bahay_bato" && floors > 1 ? W + 0.34 : W;
     const roofD = style === "bahay_bato" && floors > 1 ? D + 0.34 : D;
-    roofTopY = buildRoof(g, h.roofStyle || "hipped", roofW, roofD, roofBaseY, roofMat, trim, wallMat, mats);
+    roofTopY = buildRoof(g, h.roofStyle || "hipped", roofW, roofD, roofBaseY, roofMat, trim, wallMat, mats, floors);
   }
 
   // Add-ons (boat is kept separate so it can float dynamically!)
@@ -878,6 +1033,37 @@ export function buildResidentMesh(mats, profileOrColor, umbrellaHexArg) {
   umb.add(handle);
   umb.visible = false;
   g.add(umb);
+
+  return g;
+}
+
+export function buildTricycleMesh(mats, colorHex = "#E06D53") {
+  const g = new THREE.Group();
+  const bodyMat = mats.getSwatch(colorHex, { roughness: 0.55, metalness: 0.15 });
+  const tireMat = mats.getSwatch("#34312E", { roughness: 0.92 });
+  const trimMat = mats.trimMat;
+
+  // Main motorcycle chassis (aligned facing +Z so atan2(dx, dy) points forward!)
+  addBox(g, 0.22, 0.26, 0.78, mats.drainBoxMat, -0.22, 0.26, 0, true, false);
+  // Handlebars & warm glowing headlight
+  addBox(g, 0.36, 0.05, 0.06, trimMat, -0.22, 0.48, 0.22, false, false);
+  addBox(g, 0.13, 0.11, 0.08, mats.lampGlowMat, -0.22, 0.38, 0.4, false, false);
+
+  // Cute covered sidecar cabin on the right side
+  addBox(g, 0.46, 0.36, 0.68, bodyMat, 0.18, 0.3, -0.02, true, true);
+  // Sidecar slanted roof canopy + twin slender corner posts
+  for (const pz of [-0.3, 0.26]) {
+    addBox(g, 0.04, 0.36, 0.04, trimMat, 0.36, 0.62, pz, false, false);
+    addBox(g, 0.04, 0.36, 0.04, trimMat, -0.18, 0.62, pz, false, false);
+  }
+  const roof = addBox(g, 0.68, 0.06, 0.78, trimMat, 0.08, 0.8, -0.02, true, false);
+  roof.rotation.x = 0.05;
+
+  // 3 dark rubber wheels
+  for (const [wx, wz] of [[-0.22, 0.3], [-0.22, -0.28], [0.39, -0.02]]) {
+    const wh = addCyl(g, 0.13, 0.13, 0.08, 8, tireMat, wx, 0.13, wz, false);
+    wh.rotation.z = Math.PI / 2;
+  }
 
   return g;
 }

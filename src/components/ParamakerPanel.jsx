@@ -8,6 +8,7 @@ import {
   ACCENT_SWATCHES,
   COURT_SWATCHES,
   ROOF_STYLES,
+  BALCONY_STYLES,
   STILT_OPTIONS,
   BUILDING_ADDONS,
   COLOR_PRESETS,
@@ -469,8 +470,28 @@ export default function ParamakerPanel({
               </div>
 
               <div className="pm-field">
-                <span className="pm-label">Roof Silhouette</span>
+                <div className="pm-label-row">
+                  <span className="pm-label">Balcony &amp; Veranda</span>
+                  <span className="pm-hint">{item.floors === 1 ? "Porch on 1F" : "All upper floors"}</span>
+                </div>
                 <div className="pm-grid-4">
+                  {BALCONY_STYLES.map((bs) => (
+                    <button
+                      key={bs.id}
+                      id={`pm-balcony-${bs.id}`}
+                      type="button"
+                      className={`pm-seg-btn ${(item.balconyStyle || "none") === bs.id ? "active" : ""}`}
+                      onClick={() => onUpdate({ balconyStyle: bs.id })}
+                    >
+                      {bs.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pm-field">
+                <span className="pm-label">Roof Silhouette</span>
+                <div className="pm-grid-3">
                   {ROOF_STYLES.map((rs) => (
                     <button
                       key={rs.id}

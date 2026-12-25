@@ -100,8 +100,17 @@ export const COURT_SWATCHES = [
 export const ROOF_STYLES = [
   { id: "hipped", label: "Hipped" },
   { id: "gable", label: "Gable" },
+  { id: "dutch", label: "Dutch Gable" },
   { id: "shed", label: "Shed" },
   { id: "flat", label: "Flat Deck" },
+  { id: "terrace", label: "Roof Grdn" },
+];
+
+export const BALCONY_STYLES = [
+  { id: "none", label: "None" },
+  { id: "front", label: "Front" },
+  { id: "wrap", label: "Wrap" },
+  { id: "juliet", label: "Juliet" },
 ];
 
 export const STILT_OPTIONS = [
@@ -580,6 +589,13 @@ export function normalizeHouse(h, idx = 0) {
     stilts: typeof h.stilts === "number" ? Math.max(0, Math.min(3, h.stilts)) : d.stilts,
     widthScale: typeof h.widthScale === "number" ? Math.max(0.8, Math.min(1.35, h.widthScale)) : d.widthScale,
     roofStyle: h.roofStyle || d.roofStyle,
+    balconyStyle:
+      h.balconyStyle ||
+      (style === "bahay_bato"
+        ? "wrap"
+        : style === "apartment" || style === "house" || style === "school"
+        ? "front"
+        : "none"),
     wallColor: h.wallColor || (style === "hall" || style === "clinic" || style === "chapel" ? d.wallColor : wallPick),
     roofColor: h.roofColor || (style === "nipa" || style === "hall" || style === "school" ? d.roofColor : roofPick),
     accentColor: h.accentColor || (style === "clinic" || style === "chapel" ? d.accentColor : accentPick),
@@ -629,7 +645,7 @@ export function createDefaultElement(kind, x, y, id, template) {
 
 export function houseSignature(h) {
   const addons = (h.addons || []).filter((a) => a !== "boat").slice().sort().join(",");
-  return `${h.style}|f${h.floors}|s${h.stilts}|w${Number(h.widthScale || 1).toFixed(2)}|r${h.roofStyle}|wc${h.wallColor}|rc${h.roofColor}|ac${h.accentColor}|a${addons}`;
+  return `${h.style}|f${h.floors}|s${h.stilts}|w${Number(h.widthScale || 1).toFixed(2)}|r${h.roofStyle}|b${h.balconyStyle || "none"}|wc${h.wallColor}|rc${h.roofColor}|ac${h.accentColor}|a${addons}`;
 }
 
 export function elementSignature(el) {

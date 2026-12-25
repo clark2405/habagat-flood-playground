@@ -31,6 +31,7 @@ import {
   decodeUint8Array,
 } from "./barangayData";
 import { createBarangayResidents } from "./residentData";
+import { evaluateQuests } from "./questData";
 
 const STORAGE_KEY = "habagat_cluster_v2";
 
@@ -110,6 +111,7 @@ function buildInitialBarangay(key) {
     elements: (meta.starterElements || []).map((el) => ({ ...el })),
     budget: meta.startBudget,
     completedSignals: [],
+    claimedQuests: [],
     sim: createSim(key),
   };
 }
@@ -138,16 +140,18 @@ function restoreBarangayFromRecord(key, rec) {
     elements,
     budget: typeof rec.budget === "number" ? rec.budget : base.budget,
     completedSignals: Array.isArray(rec.completedSignals) ? rec.completedSignals : [],
+    claimedQuests: Array.isArray(rec.claimedQuests) ? rec.claimedQuests : [],
     sim,
   };
 }
 
-function snapshotBarangay(sim, houses, elements, budget, completedSignals) {
+function snapshotBarangay(sim, houses, elements, budget, completedSignals, claimedQuests = []) {
   return {
     houses,
     elements,
     budget,
     completedSignals,
+    claimedQuests,
     elev: encodeTypedArray(sim.elev),
     mang: encodeTypedArray(sim.mang),
     drn: encodeTypedArray(sim.drn),
@@ -232,6 +236,7 @@ export default function FloodPlayground() {
   const [elements, setElements] = useState(initData.elements);
   const [budget, setBudget] = useState(initData.budget);
   const [completedSignals, setCompletedSignals] = useState(initData.completedSignals);
+  const [claimedQuests, setClaimedQuests] = useState(initData.claimedQuests || []);
   const [sandboxMode, setSandboxMode] = useState(true);
 
   const [uiMode, setUiMode] = useState("build"); // "live" | "build"
@@ -245,6 +250,7 @@ export default function FloodPlayground() {
   const [tool, setTool] = useState("select");
   const [brushRadius, setBrushRadius] = useState(3);
   const [brushStrength, setBrushStrength] = useState(1);
+  const [brushMode, setBrushMode] = useState("freehand"); // "freehand" | "spline"
 
   const [selectedItem, setSelectedItem] = useState(null);
   const [residentInspect, setResidentInspect] = useState(null);
@@ -264,6 +270,7 @@ export default function FloodPlayground() {
 
   const [showShareModal, setShowShareModal] = useState(false);
   const [showClusterModal, setShowClusterModal] = useState(false);
+  const [showQuestsModal, setShowQuestsModal] = useState(false);
   const [reportCard, setReportCard] = useState(null);
   const [shareUrl, setShareUrl] = useState("");
   const [copied, setCopied] = useState(false);
@@ -287,6 +294,8 @@ export default function FloodPlayground() {
   const elementsRef = useRef(elements);
   const budgetRef = useRef(budget);
   const completedRef = useRef(completedSignals);
+  const claimedQuestsRef = useRef(claimedQuests);
+  const notifiedQuestsRef = useRef(new Set());
   const brushRadiusRef = useRef(brushRadius);
   const brushStrengthRef = useRef(brushStrength);
   const activeKeyRef = useRef(activePresetKey);
@@ -299,6 +308,7 @@ export default function FloodPlayground() {
   elementsRef.current = elements;
   budgetRef.current = budget;
   completedRef.current = completedSignals;
+  claimedQuestsRef.current = claimedQuests;
   brushRadiusRef.current = brushRadius;
   brushStrengthRef.current = brushStrength;
   activeKeyRef.current = activePresetKey;
@@ -342,6 +352,30 @@ export default function FloodPlayground() {
     syncHistoryCounts();
   }, [syncHistoryCounts]);
 
+  const handleCommitPath = useCallback(
+    (points, extra) => {
+      const S = sim.current;
+      if (!S || !points || !points.length) return;
+      const t = toolRef.current;
+      if (t === "select" || t === "view" || t === "pan" || t.startsWith("build:") || t.startsWith("elem:")) return;
+      pushUndo();
+      for (let i = 0; i < points.length; i++) {
+        simPaint(S, t, points[i].x, points[i].y, brushRadiusRef.current, undefined, {
+          strength: brushStrengthRef.current,
+          targetElev: extra?.targetElev,
+          clearAll: t === "clear",
+        });
+      }
+      if (t === "lower" || t === "water") sound.playWaterSplash();
+      else if (t === "mangrove" || t === "bioswale") sound.playPlant();
+      else if (t === "raise" || t === "flatten" || t === "smooth") sound.playTerraform(true);
+      else sound.playBuild();
+      const label = TERRAIN_TOOLS.find((item) => item.id === t)?.label || t;
+      showToast(`Applied ${points.length}-cell ${label} path!`);
+    },
+    [pushUndo, showToast]
+  );
+
   const handleUndo = useCallback(() => {
     if (!undoStackRef.current.length || !sim.current) return;
     const cur = captureHistorySnap(sim.current, housesRef.current, elementsRef.current, budgetRef.current);
@@ -381,7 +415,8 @@ export default function FloodPlayground() {
       housesRef.current,
       elementsRef.current,
       budgetRef.current,
-      completedRef.current
+      completedRef.current,
+      claimedQuestsRef.current
     );
     saveClusterStore(store);
   }, []);
@@ -389,7 +424,7 @@ export default function FloodPlayground() {
   useEffect(() => {
     const id = setTimeout(() => persistCurrentBarangay(), 450);
     return () => clearTimeout(id);
-  }, [houses, elements, budget, completedSignals, persistCurrentBarangay]);
+  }, [houses, elements, budget, completedSignals, claimedQuests, persistCurrentBarangay]);
 
   const switchBarangay = useCallback(
     (nextKey) => {
@@ -400,12 +435,14 @@ export default function FloodPlayground() {
       sim.current = loaded.sim;
       undoStackRef.current = [];
       redoStackRef.current = [];
+      notifiedQuestsRef.current = new Set();
       syncHistoryCounts();
       setActivePresetKey(nextKey);
       setHouses(loaded.houses);
       setElements(loaded.elements);
       setBudget(loaded.budget);
       setCompletedSignals(loaded.completedSignals);
+      setClaimedQuests(loaded.claimedQuests || []);
       setSelectedItem(null);
       setFollowResidentId(null);
       setStorm(false);
@@ -438,11 +475,13 @@ export default function FloodPlayground() {
     sim.current = fresh.sim;
     undoStackRef.current = [];
     redoStackRef.current = [];
+    notifiedQuestsRef.current = new Set();
     syncHistoryCounts();
     setHouses(fresh.houses);
     setElements(fresh.elements);
     setBudget(fresh.budget);
     setCompletedSignals([]);
+    setClaimedQuests([]);
     setSelectedItem(null);
     setFollowResidentId(null);
     setStorm(false);
@@ -862,6 +901,8 @@ export default function FloodPlayground() {
         setElements(loaded.elements);
         setBudget(loaded.budget);
         setCompletedSignals(loaded.completedSignals);
+        setClaimedQuests(loaded.claimedQuests || []);
+        notifiedQuestsRef.current = new Set();
         setSelectedItem(null);
         setMapEpoch((ep) => ep + 1);
         setShowClusterModal(false);
@@ -1018,6 +1059,43 @@ export default function FloodPlayground() {
     [houses, elements, stats]
   );
 
+  const quests = useMemo(
+    () =>
+      evaluateQuests({
+        houses,
+        elements,
+        sim: sim.current,
+        stats,
+        metrics,
+        completedSignals,
+        claimedQuests,
+      }),
+    [houses, elements, stats, metrics, completedSignals, claimedQuests]
+  );
+  const readyQuestCount = quests.filter((q) => q.done && !q.claimed).length;
+  const claimedCount = quests.filter((q) => q.claimed).length;
+
+  useEffect(() => {
+    for (const q of quests) {
+      if (q.done && !q.claimed && !notifiedQuestsRef.current.has(q.id)) {
+        notifiedQuestsRef.current.add(q.id);
+        showToast(`Goal ready: "${q.title}" — click Trophy to claim ₱${q.reward.toLocaleString()}!`);
+        break;
+      }
+    }
+  }, [quests, showToast]);
+
+  const claimQuest = useCallback(
+    (q) => {
+      if (!q || !q.done || q.claimed) return;
+      setClaimedQuests((prev) => (prev.includes(q.id) ? prev : [...prev, q.id]));
+      setBudget((b) => b + q.reward);
+      sound.playFanfare();
+      showToast(`Claimed "${q.title}" · +₱${q.reward.toLocaleString()}!`);
+    },
+    [showToast]
+  );
+
   const threatLabel =
     stats.floodedHouses > 3 || stats.flooded > 400
       ? "Critical"
@@ -1064,8 +1142,10 @@ export default function FloodPlayground() {
         visualStyle={visualStyle}
         overlayMode={overlayMode}
         brushRadius={brushRadius}
+        brushMode={brushMode}
         cameraPreset={cameraPreset}
         onPaint={handlePaint}
+        onCommitPath={handleCommitPath}
         onSelect={(item) => {
           setSelectedItem(item);
           if (!item || item.kind !== "resident") setFollowResidentId(null);
@@ -1155,6 +1235,21 @@ export default function FloodPlayground() {
                 title="Open 4-Barangay Cluster Overview & Saves"
               >
                 <Icons.Map style={{ width: 12, height: 12 }} />
+              </button>
+              <button
+                id="btn-quests"
+                type="button"
+                className="paper-pill"
+                style={{ padding: "3px 7px", fontSize: 10.5 }}
+                onClick={() => {
+                  setShowQuestsModal(true);
+                  sound.playUiTick();
+                }}
+                title="Bayanihan Goals & Resilience Milestones"
+              >
+                {readyQuestCount > 0 && <span className="quest-ready-dot" />}
+                <Icons.Trophy style={{ width: 11, height: 11, color: "var(--accent-honey)" }} />
+                {claimedCount}/{quests.length}
               </button>
               <button
                 id="mode-toggle-btn"
@@ -1577,6 +1672,35 @@ export default function FloodPlayground() {
 
             {activeTab === "terrain" && (
               <div className="brush-inline-pill">
+                <div className="brush-mode-group">
+                  <button
+                    id="brush-mode-freehand"
+                    type="button"
+                    className={`paper-pill ${brushMode === "freehand" ? "active" : ""}`}
+                    style={{ padding: "2px 7px", fontSize: 10 }}
+                    onClick={() => {
+                      setBrushMode("freehand");
+                      sound.playUiTick();
+                    }}
+                    title="Freehand Brush — paint directly while dragging"
+                  >
+                    <Icons.Brush style={{ width: 10, height: 10 }} /> Brush
+                  </button>
+                  <button
+                    id="brush-mode-spline"
+                    type="button"
+                    className={`paper-pill ${brushMode === "spline" ? "active" : ""}`}
+                    style={{ padding: "2px 7px", fontSize: 10 }}
+                    onClick={() => {
+                      setBrushMode("spline");
+                      sound.playUiTick();
+                      showToast("Spline mode: drag on map to preview curved road/canal path (right-click/Esc cancels)");
+                    }}
+                    title="Spline Path — drag to preview curved road, dike, or canal before committing"
+                  >
+                    <Icons.Route style={{ width: 10, height: 10 }} /> Spline
+                  </button>
+                </div>
                 <span>Size <strong>{brushRadius}</strong></span>
                 <input
                   id="brush-size-slider"
@@ -1954,6 +2078,87 @@ export default function FloodPlayground() {
                 />
               </div>
               <button className="paper-pill active" onClick={() => setShowClusterModal(false)}>Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bayanihan Goals & Resilience Milestones Modal */}
+      {showQuestsModal && (
+        <div className="modal-backdrop" onClick={() => setShowQuestsModal(false)}>
+          <div id="quests-modal" className="para-card hud-interactive" style={{ padding: 22, maxWidth: 520, width: "100%" }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+              <h2 className="heading-title" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 18 }}>
+                <Icons.Trophy style={{ color: "var(--accent-honey)" }} /> Bayanihan Goals
+              </h2>
+              <button className="pm-icon-btn" onClick={() => setShowQuestsModal(false)}>
+                <Icons.X style={{ width: 14, height: 14 }} />
+              </button>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+              <div className="quest-progress" style={{ flex: 1, marginTop: 0, height: 8 }}>
+                <div
+                  className="quest-progress-fill"
+                  style={{
+                    width: `${Math.round((claimedCount / Math.max(1, quests.length)) * 100)}%`,
+                    background: "var(--accent-honey)",
+                  }}
+                />
+              </div>
+              <span className="pm-label" style={{ fontSize: 11 }}>{claimedCount}/{quests.length} Claimed</span>
+            </div>
+
+            <div className="quest-list">
+              {quests.map((q) => (
+                <div
+                  key={q.id}
+                  id={`quest-card-${q.id}`}
+                  className={`quest-card ${q.claimed ? "claimed" : q.done ? "ready" : ""}`}
+                >
+                  <div className="quest-card-main">
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span className="pm-label" style={{ fontSize: 12.5 }}>{q.title}</span>
+                      <span className="res-trait-pill" style={{ fontSize: 9.5 }}>+₱{q.reward.toLocaleString()}</span>
+                    </div>
+                    <span className="pm-hint" style={{ fontSize: 11 }}>{q.desc}</span>
+                    <div className="quest-progress">
+                      <div
+                        className="quest-progress-fill"
+                        style={{
+                          width: `${q.pct}%`,
+                          background: q.done ? "var(--accent-sage)" : "var(--accent-teal)",
+                        }}
+                      />
+                    </div>
+                    <span className="pm-hint" style={{ fontSize: 10 }}>
+                      {q.current}/{q.target} ({q.pct}%)
+                    </span>
+                  </div>
+
+                  {q.claimed ? (
+                    <span className="status-chip" style={{ background: "#E2F2F0", color: "#2E6F6B", borderColor: "#B9DFDC" }}>
+                      <Icons.Check style={{ width: 11, height: 11 }} /> Done
+                    </span>
+                  ) : q.done ? (
+                    <button
+                      id={`quest-claim-${q.id}`}
+                      type="button"
+                      className="quest-claim-btn"
+                      onClick={() => claimQuest(q)}
+                    >
+                      Claim +₱{q.reward.toLocaleString()}
+                    </button>
+                  ) : (
+                    <span className="res-trait-pill">{q.pct}%</span>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div style={{ textAlign: "right" }}>
+              <button type="button" className="paper-pill active" onClick={() => setShowQuestsModal(false)}>
+                Keep Building
+              </button>
             </div>
           </div>
         </div>

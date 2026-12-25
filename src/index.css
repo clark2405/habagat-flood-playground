@@ -1416,19 +1416,19 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
 .lens-legend {
   position: fixed;
   top: 62px;
-  left: 50%;
+  left: 55%;
   transform: translateX(-50%);
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 6px 13px;
+  gap: 8px;
+  padding: 5px 11px;
   border-radius: var(--radius-full);
   z-index: 18;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--ink);
-  max-width: min(560px, calc(100vw - 380px));
+  max-width: min(460px, calc(100vw - 460px));
 }
 
 .lens-swatch-item {
@@ -1444,6 +1444,113 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   border-radius: 50%;
   border: 1.5px solid rgba(62, 50, 43, 0.25);
   flex-shrink: 0;
+}
+
+/* Bayanihan Quests & Milestones Modal */
+.quest-ready-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-apricot);
+  box-shadow: 0 0 0 2px rgba(224, 109, 83, 0.26);
+  flex-shrink: 0;
+}
+
+.quest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 54vh;
+  overflow-y: auto;
+  padding-right: 4px;
+  margin-bottom: 14px;
+}
+
+.quest-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.quest-list::-webkit-scrollbar-thumb {
+  background: var(--bevel);
+  border-radius: 99px;
+}
+
+.quest-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  border: 1.5px solid var(--line);
+  background: #FFFBF4;
+}
+
+.quest-card.ready {
+  border-color: var(--accent-honey);
+  background: #FFF8E3;
+}
+
+.quest-card.claimed {
+  opacity: 0.72;
+  background: var(--paper-soft);
+}
+
+.quest-card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.quest-progress {
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--well);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  margin-top: 3px;
+}
+
+.quest-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent-teal);
+  transition: width 260ms ease;
+}
+
+.quest-claim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--accent-apricot-deep);
+  background: var(--accent-apricot);
+  color: #FFFFFF;
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 #A43F2A;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.quest-claim-btn:hover {
+  filter: brightness(1.06);
+}
+
+.brush-mode-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 6px;
+  margin-right: 2px;
+  border-right: 1.5px solid var(--line);
 }
 
 /* Live Typhoon Challenge Banner */

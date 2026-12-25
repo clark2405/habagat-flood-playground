@@ -16,6 +16,7 @@ import {
   buildRescueBoatProto,
   buildPlaceableElement,
   buildResidentMesh,
+  buildTricycleMesh,
 } from "./buildingFactory";
 
 // ── Paralives Colored-Pencil Outline & Warm Storybook Shader ─────────────────
@@ -321,8 +322,10 @@ export default function ThreeCanvas({
   visualStyle = "ink",
   overlayMode = "none",
   brushRadius = 3,
+  brushMode = "freehand",
   cameraPreset,
   onPaint,
+  onCommitPath,
   onHoverCell,
   onSelect,
   onMoveSelected,
@@ -353,6 +356,7 @@ export default function ThreeCanvas({
   const visualStyleRef = useRef(visualStyle);
   const overlayModeRef = useRef(overlayMode);
   const brushRadiusRef = useRef(brushRadius);
+  const brushModeRef = useRef(brushMode);
   const toolRef = useRef(tool);
   const cameraPresetRef = useRef(cameraPreset);
   const housesRef = useRef(houses);
@@ -363,6 +367,7 @@ export default function ThreeCanvas({
   const selectedRef = useRef(selectedItem);
   const ghostSpecRef = useRef(ghostSpec);
   const onPaintRef = useRef(onPaint);
+  const onCommitPathRef = useRef(onCommitPath);
   const onHoverCellRef = useRef(onHoverCell);
   const onSelectRef = useRef(onSelect);
   const onMoveSelectedRef = useRef(onMoveSelected);
@@ -380,6 +385,7 @@ export default function ThreeCanvas({
   const downScreenRef = useRef({ x: 0, y: 0, moved: false });
   const flattenTargetRef = useRef(null);
   const hoverCellRef = useRef(null);
+  const splineDragRef = useRef(null);
 
   stormRef.current = storm;
   rainRef.current = rain;
@@ -387,6 +393,7 @@ export default function ThreeCanvas({
   visualStyleRef.current = visualStyle;
   overlayModeRef.current = overlayMode;
   brushRadiusRef.current = brushRadius;
+  brushModeRef.current = brushMode;
   toolRef.current = tool;
   cameraPresetRef.current = cameraPreset;
   housesRef.current = houses;
@@ -397,6 +404,7 @@ export default function ThreeCanvas({
   selectedRef.current = selectedItem;
   ghostSpecRef.current = ghostSpec;
   onPaintRef.current = onPaint;
+  onCommitPathRef.current = onCommitPath;
   onHoverCellRef.current = onHoverCell;
   onSelectRef.current = onSelect;
   onMoveSelectedRef.current = onMoveSelected;
@@ -538,6 +546,12 @@ export default function ThreeCanvas({
     const onNavKeyDown = (e) => {
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
       const k = e.key.toLowerCase();
+      if (k === "escape" && splineDragRef.current?.active) {
+        splineDragRef.current = null;
+        isMouseDownRef.current = false;
+        if (controlsRef.current) controlsRef.current.enabled = true;
+        return;
+      }
       if (["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
         navKeys.add(k);
         camLerpActive = false;
@@ -1183,9 +1197,36 @@ export default function ThreeCanvas({
     const puffGroup = new THREE.Group();
     scene.add(puffGroup);
 
-    // Hide translucent gizmos during GTAO depth/normal rendering so they never
-    // cast fake solid AO shadows or colored-pencil outline rings onto houses.
-    const hideForGBuffer = [brushRing, selectionGroup, ghostGroup, overlayGroup, residentRing, puffGroup];
+    const splineGroup = new THREE.Group();
+    splineGroup.visible = false;
+    scene.add(splineGroup);
+
+    const cloudGroup = new THREE.Group();
+    scene.add(cloudGroup);
+
+    const birdGroup = new THREE.Group();
+    scene.add(birdGroup);
+
+    const fireflyGroup = new THREE.Group();
+    scene.add(fireflyGroup);
+
+    const vehicleGroup = new THREE.Group();
+    scene.add(vehicleGroup);
+
+    // Hide translucent gizmos & aerial ambience during GTAO depth/normal rendering
+    // so they never cast fake solid AO shadows or colored-pencil outline rings.
+    const hideForGBuffer = [
+      brushRing,
+      selectionGroup,
+      ghostGroup,
+      overlayGroup,
+      residentRing,
+      puffGroup,
+      splineGroup,
+      cloudGroup,
+      birdGroup,
+      fireflyGroup,
+    ];
     const origGtaoRender = gtao.render.bind(gtao);
     gtao.render = (r, wb, rb, dt, ma) => {
       const vis = hideForGBuffer.map((o) => o.visible);
@@ -2433,6 +2474,128 @@ export default function ThreeCanvas({
         pf.life = pf.maxLife;
       }
     };
+
+    // ── Spline Preview Pool (64 beads + start/end rings) ──────────────────────
+    const splineBeadMat = new THREE.MeshBasicMaterial({ color: 0xe9b44c, transparent: true, opacity: 0.72, depthWrite: false });
+    const splineBeadGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.14, 12);
+    const splineBeads = [];
+    for (let i = 0; i < 64; i++) {
+      const m = new THREE.Mesh(splineBeadGeo, splineBeadMat);
+      m.visible = false;
+      m.renderOrder = 6;
+      splineGroup.add(m);
+      splineBeads.push(m);
+    }
+    const splineRingGeo = new THREE.RingGeometry(0.65, 0.92, 24).rotateX(-Math.PI / 2);
+    const splineStartRing = new THREE.Mesh(splineRingGeo, splineBeadMat);
+    const splineEndRing = new THREE.Mesh(splineRingGeo, splineBeadMat);
+    splineStartRing.renderOrder = 6;
+    splineEndRing.renderOrder = 6;
+    splineGroup.add(splineStartRing);
+    splineGroup.add(splineEndRing);
+
+    const sampleSpline = (sd, maxDistStep = 0.85) => {
+      const { startX, startY, endX, endY, midX, midY, maxDev } = sd;
+      const straight = maxDev < 1.8;
+      const cx = straight ? (startX + endX) / 2 : midX;
+      const cy = straight ? (startY + endY) / 2 : midY;
+      const approxLen = Math.hypot(cx - startX, cy - startY) + Math.hypot(endX - cx, endY - cy);
+      const steps = Math.max(2, Math.min(80, Math.ceil(approxLen / maxDistStep)));
+      const pts = [];
+      const seen = new Set();
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const u = 1 - t;
+        const x = u * u * startX + 2 * u * t * cx + t * t * endX;
+        const y = u * u * startY + 2 * u * t * cy + t * t * endY;
+        const gx = Math.max(0, Math.min(W - 1, Math.round(x)));
+        const gy = Math.max(0, Math.min(H - 1, Math.round(y)));
+        const key = gy * W + gx;
+        if (!seen.has(key)) {
+          seen.add(key);
+          pts.push({ x: gx, y: gy, fx: x, fy: y });
+        }
+      }
+      return pts;
+    };
+
+    // ── Living Atmosphere: Clouds, Birds, Fireflies & Tricycles ──────────────
+    const atmoRng = seededRng(strSeed("atmosphere:" + presetType));
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xfaf5ec, transparent: true, opacity: 0.72, depthWrite: false });
+    const cloudPuffGeo = new THREE.DodecahedronGeometry(1, 1);
+    const clouds = [];
+    for (let c = 0; c < 14; c++) {
+      const cg = new THREE.Group();
+      const puffsN = 3 + Math.floor(atmoRng() * 3);
+      for (let k = 0; k < puffsN; k++) {
+        const pm = new THREE.Mesh(cloudPuffGeo, cloudMat);
+        const s = 2.6 + atmoRng() * 2.8;
+        pm.scale.set(s * 1.45, s * 0.52, s);
+        pm.position.set((k - puffsN / 2) * 3.1, (atmoRng() - 0.3) * 0.9, (atmoRng() - 0.5) * 1.6);
+        cg.add(pm);
+      }
+      cg.position.set(-140 + atmoRng() * 280, 34 + atmoRng() * 12, -110 + atmoRng() * 220);
+      cloudGroup.add(cg);
+      clouds.push({ group: cg, speed: 0.7 + atmoRng() * 0.55 });
+    }
+
+    const birdMat = new THREE.MeshBasicMaterial({ color: 0x3e322b, side: THREE.DoubleSide });
+    const wingGeo = new THREE.PlaneGeometry(0.45, 0.22);
+    const birds = [];
+    for (let b = 0; b < 10; b++) {
+      const bg = new THREE.Group();
+      const leftWing = new THREE.Mesh(wingGeo, birdMat);
+      leftWing.position.x = -0.22;
+      leftWing.rotation.x = -Math.PI / 2;
+      const rightWing = new THREE.Mesh(wingGeo, birdMat);
+      rightWing.position.x = 0.22;
+      rightWing.rotation.x = -Math.PI / 2;
+      bg.add(leftWing);
+      bg.add(rightWing);
+      birdGroup.add(bg);
+      const flock = b % 3;
+      birds.push({
+        group: bg,
+        leftWing,
+        rightWing,
+        cx: (flock - 1) * 26,
+        cz: flock === 1 ? -10 : 12,
+        rad: 14 + atmoRng() * 14,
+        y: 14 + atmoRng() * 9,
+        ang: atmoRng() * Math.PI * 2,
+        spd: 0.22 + atmoRng() * 0.14,
+        phase: atmoRng() * Math.PI * 2,
+      });
+    }
+
+    const fireflyMat = new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0, depthWrite: false });
+    const fireflyGeo = new THREE.OctahedronGeometry(0.11, 0);
+    const fireflies = [];
+    for (let f = 0; f < 22; f++) {
+      const fm = new THREE.Mesh(fireflyGeo, fireflyMat);
+      fm.visible = false;
+      fireflyGroup.add(fm);
+      fireflies.push({
+        mesh: fm,
+        bx: 10 + atmoRng() * (W - 20),
+        bz: 10 + atmoRng() * (H - 20),
+        phase: atmoRng() * Math.PI * 2,
+        lift: 0.65 + atmoRng() * 1.4,
+      });
+    }
+
+    const trikeColors = ["#E06D53", "#5AA8A4", "#E9B44C"];
+    const vehicles = [];
+    for (let v = 0; v < 3; v++) {
+      const vm = buildTricycleMesh(factoryMats, trikeColors[v]);
+      vm.visible = false;
+      vehicleGroup.add(vm);
+      vehicles.push({ mesh: vm, gx: -1, gy: -1, tx: -1, ty: -1, px: 0, py: 0, prog: 1, headingX: 1, headingY: 0 });
+    }
+    let lastRoadRefresh = -5;
+    let cachedRoadSet = new Set();
+    let cachedRoadList = [];
+    const _tgtCloud = new THREE.Color();
 
     // Animated named barangay residents ("Kapitbahay")
     const residentColors = ["#D9442B", "#3BA99C", "#F4B942", "#4A90E2", "#E07A5F", "#6C9A48", "#8B5E83", "#E8EEF3"];
@@ -3878,10 +4041,124 @@ export default function ThreeCanvas({
         selectionGroup.visible = false;
       }
 
-      // Raycaster tracking: Brush Ring & Ghost Placement Preview
+      // ── Living Atmosphere: Clouds, Birds, Fireflies & Cruising Tricycles ─────
+      const cloudWind = isStorm ? 3.8 : 0.9;
+      if (isStorm) _tgtCloud.setHex(0x6d7782);
+      else if (mood === "sunset") _tgtCloud.setHex(0xffd0b0);
+      else if (mood === "night") _tgtCloud.setHex(0x4b5772);
+      else _tgtCloud.setHex(0xfaf5ec);
+      cloudMat.color.lerp(_tgtCloud, 0.04);
+      cloudMat.opacity = THREE.MathUtils.lerp(cloudMat.opacity, mood === "night" ? 0.36 : isStorm ? 0.86 : 0.72, 0.04);
+      for (let c = 0; c < clouds.length; c++) {
+        const cl = clouds[c];
+        cl.group.position.x += cl.speed * cloudWind * dt;
+        if (cl.group.position.x > 160) cl.group.position.x = -160;
+      }
+
+      birdGroup.visible = !isStorm && mood !== "night";
+      if (birdGroup.visible) {
+        for (let b = 0; b < birds.length; b++) {
+          const bd = birds[b];
+          bd.ang += bd.spd * dt;
+          const nx = bd.cx + Math.cos(bd.ang) * bd.rad;
+          const nz = bd.cz + Math.sin(bd.ang) * bd.rad * 0.72;
+          const tx = -Math.sin(bd.ang);
+          const tz = Math.cos(bd.ang) * 0.72;
+          bd.group.position.set(nx, bd.y + Math.sin(time * 1.4 + bd.phase) * 0.9, nz);
+          bd.group.rotation.y = Math.atan2(tx, tz);
+          const flap = Math.sin(time * 9.5 + bd.phase) * 0.52;
+          bd.leftWing.rotation.y = flap;
+          bd.rightWing.rotation.y = -flap;
+        }
+      }
+
+      const targetFfOp = !isStorm && mood === "night" ? 0.85 : !isStorm && mood === "sunset" ? 0.45 : 0;
+      fireflyMat.opacity = THREE.MathUtils.lerp(fireflyMat.opacity, targetFfOp, 0.05);
+      const showFf = fireflyMat.opacity > 0.04;
+      fireflyGroup.visible = showFf;
+      if (showFf) {
+        for (let f = 0; f < fireflies.length; f++) {
+          const ff = fireflies[f];
+          const gx = ff.bx + Math.sin(time * 0.7 + ff.phase) * 2.2;
+          const gz = ff.bz + Math.cos(time * 0.55 + ff.phase) * 2.2;
+          const wx = gx - W / 2 + 0.5;
+          const wz = gz - H / 2 + 0.5;
+          const fe = elevAtW(wx, wz);
+          ff.mesh.visible = fe > SEA_LEVEL + 0.15;
+          if (ff.mesh.visible) {
+            ff.mesh.position.set(wx, fe + ff.lift + Math.sin(time * 2.4 + ff.phase) * 0.25, wz);
+          }
+        }
+      }
+
+      // Refresh paved road cell cache every ~1.2s for cruising barangay tricycles
+      if (time - lastRoadRefresh > 1.2) {
+        lastRoadRefresh = time;
+        cachedRoadSet = new Set();
+        cachedRoadList = [];
+        if (sim.pave) {
+          for (let ry = 1; ry < H - 1; ry++) {
+            for (let rx = 1; rx < W - 1; rx++) {
+              const i = ry * W + rx;
+              if (sim.pave[i] === 1 && elev[i] > SEA_LEVEL && water[i] < 0.12) {
+                cachedRoadSet.add(i);
+                cachedRoadList.push({ x: rx, y: ry });
+              }
+            }
+          }
+        }
+      }
+      const roadsReady = cachedRoadList.length >= 6;
+      const trikeSpeed = isStorm ? 1.4 : 3.2;
+      for (let v = 0; v < vehicles.length; v++) {
+        const vh = vehicles[v];
+        if (!roadsReady) {
+          vh.mesh.visible = false;
+          continue;
+        }
+        vh.mesh.visible = true;
+        if (vh.gx < 0 || !cachedRoadSet.has(vh.gy * W + vh.gx)) {
+          const spawn = cachedRoadList[(v * Math.floor(cachedRoadList.length / 3)) % cachedRoadList.length];
+          vh.gx = spawn.x; vh.gy = spawn.y; vh.px = spawn.x; vh.py = spawn.y; vh.tx = spawn.x; vh.ty = spawn.y; vh.prog = 1;
+        }
+        vh.prog += trikeSpeed * dt;
+        if (vh.prog >= 1) {
+          vh.px = vh.tx;
+          vh.py = vh.ty;
+          vh.gx = vh.tx;
+          vh.gy = vh.ty;
+          vh.prog = 0;
+          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+          const opts = [];
+          for (const [dx, dy] of dirs) {
+            const nx = vh.gx + dx;
+            const ny = vh.gy + dy;
+            if (nx > 0 && nx < W - 1 && ny > 0 && ny < H - 1 && cachedRoadSet.has(ny * W + nx)) {
+              opts.push({ x: nx, y: ny, dx, dy, score: dx * vh.headingX + dy * vh.headingY });
+            }
+          }
+          if (opts.length) {
+            opts.sort((a, b) => b.score - a.score);
+            const pick = opts[0].score > -0.5 ? opts[0] : opts[Math.floor(Math.random() * opts.length)];
+            vh.tx = pick.x; vh.ty = pick.y;
+            vh.headingX = pick.dx; vh.headingY = pick.dy;
+          }
+        }
+        const curX = vh.px + (vh.tx - vh.px) * Math.min(1, vh.prog);
+        const curY = vh.py + (vh.ty - vh.py) * Math.min(1, vh.prog);
+        const wx = curX - W / 2 + 0.5;
+        const wz = curY - H / 2 + 0.5;
+        vh.mesh.position.set(wx, Math.max(SEA_LEVEL + 0.08, elevAtW(wx, wz)), wz);
+        if (vh.tx !== vh.px || vh.ty !== vh.py) {
+          vh.mesh.rotation.y = Math.atan2(vh.tx - vh.px, vh.ty - vh.py);
+        }
+      }
+
+      // Raycaster tracking: Brush Ring, Spline Preview & Ghost Placement Preview
       const activeTool = toolRef.current;
       const isSelectOrPan = activeTool === "select" || activeTool === "view" || activeTool === "pan";
       const isPlaceTool = activeTool.startsWith("build:") || activeTool.startsWith("elem:");
+      const isSpline = brushModeRef.current === "spline";
       raycasterRef.current.setFromCamera(mouseRef.current, camera);
 
       const terrainHits = raycasterRef.current.intersectObject(terrainMesh);
@@ -3905,7 +4182,7 @@ export default function ThreeCanvas({
           else if (activeTool === "clear") ringMat.color.setHex(0xe05252);
           else ringMat.color.setHex(0xd9442b);
 
-          if (isMouseDownRef.current && onPaintRef.current && !draggingItemRef.current) {
+          if (!isSpline && isMouseDownRef.current && onPaintRef.current && !draggingItemRef.current) {
             onPaintRef.current(gridX, gridY, { targetElev: flattenTargetRef.current });
           }
         } else {
@@ -3948,6 +4225,40 @@ export default function ThreeCanvas({
         ghostGroup.visible = false;
       }
 
+      // Live Spline Preview Beads & Start/End Rings
+      const sd = splineDragRef.current;
+      if (sd && sd.active && isSpline && !isSelectOrPan && !isPlaceTool) {
+        const hexCol =
+          activeTool === "road" || activeTool === "plaza" ? 0xe9b44c :
+          activeTool === "mangrove" || activeTool === "bioswale" ? 0x74a878 :
+          activeTool === "water" || activeTool === "lower" || activeTool === "drain" ? 0x5aa8a4 :
+          activeTool === "clear" ? 0xd9533d : 0xe06d53;
+        splineBeadMat.color.setHex(hexCol);
+        const pts = sampleSpline(sd, 1.05);
+        const brScale = Math.max(0.55, Math.min(2.2, (brushRadiusRef.current || 3) * 0.38));
+        for (let i = 0; i < splineBeads.length; i++) {
+          const bm = splineBeads[i];
+          if (i < pts.length) {
+            const wx = pts[i].x - W / 2 + 0.5;
+            const wz = pts[i].y - H / 2 + 0.5;
+            bm.position.set(wx, Math.max(SEA_LEVEL + 0.16, elevAtW(wx, wz) + 0.16), wz);
+            bm.scale.set(brScale, 1, brScale);
+            bm.visible = true;
+          } else {
+            bm.visible = false;
+          }
+        }
+        const swx = sd.startX - W / 2 + 0.5;
+        const swz = sd.startY - H / 2 + 0.5;
+        const ewx = sd.endX - W / 2 + 0.5;
+        const ewz = sd.endY - H / 2 + 0.5;
+        splineStartRing.position.set(swx, Math.max(SEA_LEVEL + 0.2, elevAtW(swx, swz) + 0.2), swz);
+        splineEndRing.position.set(ewx, Math.max(SEA_LEVEL + 0.2, elevAtW(ewx, ewz) + 0.2), ewz);
+        splineGroup.visible = true;
+      } else {
+        splineGroup.visible = false;
+      }
+
       controls.update();
       composer.render();
     };
@@ -3985,6 +4296,17 @@ export default function ThreeCanvas({
         const s = simRef.current;
         if (!s) return 0;
         return s.elev[Math.max(0, Math.min(H - 1, gy)) * W + Math.max(0, Math.min(W - 1, gx))];
+      },
+      commitSpline: (sd) => {
+        const pts = sampleSpline(sd, 0.75);
+        const s = simRef.current;
+        for (let k = 0; k < pts.length; k += Math.max(1, Math.floor(pts.length / 4))) {
+          const pwx = pts[k].x - W / 2 + 0.5;
+          const pwz = pts[k].y - H / 2 + 0.5;
+          const pe = s ? s.elev[pts[k].y * W + pts[k].x] : 0;
+          spawnPuffBurst(pwx, Math.max(SEA_LEVEL, pe), pwz, 0xfaf5ec);
+        }
+        if (onCommitPathRef.current) onCommitPathRef.current(pts, { targetElev: sd.targetElev });
       },
     };
 
@@ -4044,6 +4366,52 @@ export default function ThreeCanvas({
       const dist = Math.hypot(e.clientX - downScreenRef.current.x, e.clientY - downScreenRef.current.y);
       if (dist > 5) downScreenRef.current.moved = true;
     }
+    if (splineDragRef.current?.active && scenePickRef.current) {
+      const hit = scenePickRef.current.raycastTerrain();
+      if (hit) {
+        const sd = splineDragRef.current;
+        sd.endX = hit.gridX;
+        sd.endY = hit.gridY;
+        const lastPt = sd.trail[sd.trail.length - 1];
+        if (!lastPt || lastPt.x !== hit.gridX || lastPt.y !== hit.gridY) {
+          sd.trail.push({ x: hit.gridX, y: hit.gridY });
+          if (sd.trail.length > 200) {
+            sd.trail = sd.trail.filter((_, idx) => idx === 0 || idx === sd.trail.length - 1 || idx % 2 === 0);
+          }
+        }
+        const chordX = sd.endX - sd.startX;
+        const chordY = sd.endY - sd.startY;
+        const chordLen = Math.hypot(chordX, chordY);
+        const chordMidX = (sd.startX + sd.endX) / 2;
+        const chordMidY = (sd.startY + sd.endY) / 2;
+        if (chordLen > 2) {
+          let bestDev = 0;
+          let bestPt = null;
+          for (let i = 1; i < sd.trail.length - 1; i++) {
+            const tp = sd.trail[i];
+            const dev = Math.abs((tp.x - sd.startX) * -chordY + (tp.y - sd.startY) * chordX) / chordLen;
+            if (dev > bestDev) {
+              bestDev = dev;
+              bestPt = tp;
+            }
+          }
+          sd.maxDev = bestDev;
+          if (bestDev >= 1.8 && bestPt) {
+            // Pull quadratic Bezier control point so the arc passes close to the swept apex
+            sd.midX = Math.max(-8, Math.min(W + 7, chordMidX + (bestPt.x - chordMidX) * 1.85));
+            sd.midY = Math.max(-8, Math.min(H + 7, chordMidY + (bestPt.y - chordMidY) * 1.85));
+          } else {
+            sd.midX = chordMidX;
+            sd.midY = chordMidY;
+          }
+        } else {
+          sd.maxDev = 0;
+          sd.midX = chordMidX;
+          sd.midY = chordMidY;
+        }
+      }
+      return;
+    }
     if (draggingItemRef.current && scenePickRef.current && onMoveSelectedRef.current) {
       const hit = scenePickRef.current.raycastTerrain();
       if (hit) {
@@ -4053,6 +4421,12 @@ export default function ThreeCanvas({
   };
 
   const handlePointerDown = (e) => {
+    if (e.button === 2 && splineDragRef.current?.active) {
+      splineDragRef.current = null;
+      isMouseDownRef.current = false;
+      if (controlsRef.current) controlsRef.current.enabled = true;
+      return;
+    }
     if (e.button !== 0) return;
     updateMouseNDC(e);
     isMouseDownRef.current = true;
@@ -4085,6 +4459,29 @@ export default function ThreeCanvas({
       return;
     }
 
+    // Spline preview drag mode: hold to sweep path, release to commit in one undo step
+    if (brushModeRef.current === "spline") {
+      if (controlsRef.current) controlsRef.current.enabled = false;
+      const hit = scenePickRef.current?.raycastTerrain();
+      if (hit) {
+        const te = scenePickRef.current.getElevAt(hit.gridX, hit.gridY);
+        flattenTargetRef.current = te;
+        splineDragRef.current = {
+          active: true,
+          startX: hit.gridX,
+          startY: hit.gridY,
+          endX: hit.gridX,
+          endY: hit.gridY,
+          midX: hit.gridX,
+          midY: hit.gridY,
+          maxDev: 0,
+          targetElev: te,
+          trail: [{ x: hit.gridX, y: hit.gridY }],
+        };
+      }
+      return;
+    }
+
     // Terrain / Street / Flood paint tools: disable OrbitControls during stroke so dragging paints smoothly
     onStrokeStartRef.current?.();
     if (controlsRef.current) controlsRef.current.enabled = false;
@@ -4096,6 +4493,11 @@ export default function ThreeCanvas({
 
   const handlePointerUp = () => {
     const t = toolRef.current;
+    if (splineDragRef.current?.active && scenePickRef.current?.commitSpline) {
+      const sd = splineDragRef.current;
+      splineDragRef.current = null;
+      scenePickRef.current.commitSpline(sd);
+    }
     if (isMouseDownRef.current && t === "select" && !draggingItemRef.current && !downScreenRef.current.moved) {
       // Quick click on empty terrain clears selection
       onSelectRef.current?.(null);
@@ -4130,6 +4532,9 @@ export default function ThreeCanvas({
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
+      onContextMenu={(e) => {
+        if (brushModeRef.current === "spline") e.preventDefault();
+      }}
     />
   );
 }
