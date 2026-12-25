@@ -10,7 +10,9 @@ import {
   ROOF_STYLES,
   STILT_OPTIONS,
   BUILDING_ADDONS,
+  COLOR_PRESETS,
 } from "../barangayData";
+import { sound } from "../audio";
 
 // ── Color Conversion Helpers for the Paralives Color Wheel ───
 function hexToHsl(hex) {
@@ -521,6 +523,48 @@ export default function ParamakerPanel({
 
           {pmTab === "colors" && (
             <>
+              <div className="pm-preset-row">
+                {COLOR_PRESETS.map((pr) => (
+                  <button
+                    key={pr.id}
+                    id={`pm-preset-${pr.id}`}
+                    type="button"
+                    className="pm-preset-pill"
+                    onClick={() => {
+                      onUpdate({
+                        wallColor: pr.wallColor,
+                        roofColor: pr.roofColor,
+                        accentColor: pr.accentColor,
+                      });
+                      sound.playUiTick();
+                    }}
+                    title={`Apply ${pr.label} color theme`}
+                  >
+                    <span className="pm-preset-dots">
+                      <i style={{ background: pr.wallColor }} />
+                      <i style={{ background: pr.roofColor }} />
+                      <i style={{ background: pr.accentColor }} />
+                    </span>
+                    {pr.label}
+                  </button>
+                ))}
+                <button
+                  id="pm-shuffle-colors"
+                  type="button"
+                  className="pm-icon-btn sm"
+                  title="Shuffle harmonious pastel palette"
+                  onClick={() => {
+                    const w = WALL_SWATCHES[Math.floor(Math.random() * WALL_SWATCHES.length)].hex;
+                    const r = ROOF_SWATCHES[Math.floor(Math.random() * ROOF_SWATCHES.length)].hex;
+                    const a = ACCENT_SWATCHES[Math.floor(Math.random() * ACCENT_SWATCHES.length)].hex;
+                    onUpdate({ wallColor: w, roofColor: r, accentColor: a });
+                    sound.playUiTick();
+                  }}
+                >
+                  <Icons.Shuffle style={{ width: 12, height: 12 }} />
+                </button>
+              </div>
+
               <div className="pm-grid-3">
                 <button
                   id="pm-chan-wall"
@@ -649,6 +693,22 @@ export default function ParamakerPanel({
       )}
 
       <div className="pm-scroll">
+        {item.kind === "floodgate" && (
+          <button
+            id="pm-gate-toggle"
+            type="button"
+            className={`pm-gate-btn ${item.gateOpen ? "open" : ""}`}
+            onClick={() => {
+              const nextOpen = !item.gateOpen;
+              onUpdate({ gateOpen: nextOpen });
+              sound.playGateToggle(nextOpen);
+            }}
+          >
+            {item.gateOpen ? <Icons.Unlock style={{ width: 14, height: 14 }} /> : <Icons.Lock style={{ width: 14, height: 14 }} />}
+            {item.gateOpen ? "OPEN — Draining Canal" : "CLOSED — Blocking Surge"}
+          </button>
+        )}
+
         <div className="pm-field">
           <span className="pm-label">Reinforcement Tier</span>
           <div className="pm-grid-3">
@@ -666,7 +726,12 @@ export default function ParamakerPanel({
           </div>
         </div>
 
-        {(item.kind === "seawall" || item.kind === "footbridge" || item.kind === "rain_garden") && (
+        {(item.kind === "seawall" ||
+          item.kind === "footbridge" ||
+          item.kind === "rain_garden" ||
+          item.kind === "floodgate" ||
+          item.kind === "fiesta_arch" ||
+          item.kind === "rescue_dock") && (
           <div className="pm-field">
             <span className="pm-label">Span / Width</span>
             <div className="pm-grid-3">

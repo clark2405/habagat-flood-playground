@@ -97,7 +97,73 @@ class SoundEngine {
   }
 
   playBuild() {
-    this.playPop(340, "square");
+    if (this.muted) return;
+    this.init();
+    this.resume();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const notes = [360, 480];
+    notes.forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.055);
+      gain.gain.linearRampToValueAtTime(0.14, now + idx * 0.055 + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.14);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + idx * 0.055);
+      osc.stop(now + idx * 0.055 + 0.16);
+    });
+  }
+
+  playUiTick() {
+    this.playPop(580, "sine");
+  }
+
+  playGateToggle(isOpen) {
+    if (this.muted) return;
+    this.init();
+    this.resume();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(isOpen ? 190 : 280, now);
+    osc.frequency.linearRampToValueAtTime(isOpen ? 310 : 150, now + 0.18);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
+
+  playFanfare() {
+    if (this.muted) return;
+    this.init();
+    this.resume();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      const t = now + i * 0.09;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.13, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.45);
+    });
   }
 
   playWaterSplash() {
@@ -180,6 +246,19 @@ class SoundEngine {
     this.rainGain.connect(this.ctx.destination);
 
     this.rainSource.start();
+  }
+
+  setRainLevel(rain = 0, isStorm = false) {
+    this.isStorm = isStorm;
+    if (rain <= 0 && !isStorm && !this.initialized) return;
+    this.init();
+    this.resume();
+    if (this.rainGain && this.ctx) {
+      const normalized = Math.max(0, Math.min(1, rain / 14));
+      const base = isStorm ? Math.max(0.08, normalized * 0.15) : normalized * 0.11;
+      const targetGain = this.muted ? 0 : base;
+      this.rainGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.35);
+    }
   }
 
   setStorm(isStorm) {

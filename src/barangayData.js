@@ -4,6 +4,8 @@
    3D parametric building factory, and the district manager.
    ───────────────────────────────────────────────────────────── */
 
+import { W, H } from "./sim";
+
 export const BARANGAYS = {
   coastal: {
     id: "coastal",
@@ -79,6 +81,13 @@ export const ACCENT_SWATCHES = [
   { hex: "#F5F2EB", name: "White Trim" },
   { hex: "#2D4A68", name: "Deep Navy" },
   { hex: "#4B6E3B", name: "Palm Forest" },
+];
+
+export const COLOR_PRESETS = [
+  { id: "vigan", label: "Vigan", wallColor: "#F3E8D6", roofColor: "#C45C3B", accentColor: "#6B4423" },
+  { id: "siargao", label: "Siargao", wallColor: "#F7F1E5", roofColor: "#5AA8A4", accentColor: "#E9B44C" },
+  { id: "batanes", label: "Batanes", wallColor: "#CFC5B4", roofColor: "#3E434C", accentColor: "#74A878" },
+  { id: "fiesta", label: "Fiesta", wallColor: "#E8B45A", roofColor: "#A94432", accentColor: "#3BA99C" },
 ];
 
 export const COURT_SWATCHES = [
@@ -271,6 +280,46 @@ export const BUILDING_CATALOG = {
       addons: ["garden"],
     },
   },
+  bahay_bato: {
+    id: "bahay_bato",
+    label: "Bahay na Bato",
+    short: "Heritage",
+    cost: 1900,
+    residents: 6,
+    shelterCapacity: 0,
+    happiness: 7,
+    isShelter: false,
+    defaults: {
+      stilts: 1,
+      floors: 2,
+      widthScale: 1.12,
+      roofStyle: "hipped",
+      wallColor: "#F3E8D6",
+      roofColor: "#C45C3B",
+      accentColor: "#6B4423",
+      addons: ["awning"],
+    },
+  },
+  evac_gym: {
+    id: "evac_gym",
+    label: "Covered Evac Gym",
+    short: "Evac Gym",
+    cost: 3800,
+    residents: 0,
+    shelterCapacity: 75,
+    happiness: 11,
+    isShelter: true,
+    defaults: {
+      stilts: 1,
+      floors: 1,
+      widthScale: 1.3,
+      roofStyle: "gable",
+      wallColor: "#E8DFD0",
+      roofColor: "#3B6FA0",
+      accentColor: "#E06D53",
+      addons: ["solar"],
+    },
+  },
 };
 
 export const ELEMENT_CATALOG = {
@@ -390,6 +439,69 @@ export const ELEMENT_CATALOG = {
       return `3×3 sponge absorption (${rate}/tick) · +4 morale`;
     },
   },
+  floodgate: {
+    id: "floodgate",
+    label: "Canal Sluice Gate",
+    short: "Floodgate",
+    cost: 1100,
+    allowWater: true,
+    happiness: 1,
+    variants: [
+      { id: "steel", label: "Steel Gate" },
+      { id: "brass", label: "Heritage" },
+    ],
+    defaults: { tier: 1, lengthScale: 2, variant: "steel", color: "#3B6FA0", gateOpen: false },
+    readout: (el) =>
+      el.gateOpen
+        ? "OPEN · Free canal outflow"
+        : `CLOSED · Blocks +${(1.0 + (el.tier || 1) * 0.5).toFixed(2)}m surge`,
+  },
+  fiesta_arch: {
+    id: "fiesta_arch",
+    label: "Fiesta Banderitas",
+    short: "Fiesta",
+    cost: 350,
+    allowWater: false,
+    happiness: 8,
+    variants: [
+      { id: "fiesta", label: "Bright" },
+      { id: "pastel", label: "Pastel" },
+    ],
+    defaults: { tier: 1, lengthScale: 2, variant: "fiesta", color: "#E06D53" },
+    readout: () => "Festive street bunting · +8 morale · Night fairy lights",
+  },
+  tree_cluster: {
+    id: "tree_cluster",
+    label: "Acacia & Palm Grove",
+    short: "Grove",
+    cost: 300,
+    allowWater: false,
+    happiness: 5,
+    variants: [
+      { id: "tropical", label: "Acacia & Palm" },
+      { id: "flowering", label: "Fire Tree" },
+    ],
+    defaults: { tier: 1, lengthScale: 1, variant: "tropical", color: "#5D8F54" },
+    readout: (el) => {
+      const rate = (0.014 + ((el.tier || 1) - 1) * 0.008).toFixed(3);
+      return `3×3 shade sponge (${rate}/tick) · +5 morale`;
+    },
+  },
+  rescue_dock: {
+    id: "rescue_dock",
+    label: "Rescue Bangka Pier",
+    short: "Pier",
+    cost: 850,
+    allowWater: true,
+    happiness: 4,
+    shelterBonus: 12,
+    variants: [
+      { id: "timber", label: "Timber Pier" },
+      { id: "concrete", label: "Concrete" },
+    ],
+    defaults: { tier: 1, lengthScale: 2, variant: "timber", color: "#D9442B" },
+    readout: (el) => `Emergency boat evac (+${12 * (el.tier || 1)} shelter) · Night pier lamp`,
+  },
 };
 
 export const TYPHOON_SIGNALS = [
@@ -445,6 +557,10 @@ export function normalizeHouse(h, idx = 0) {
       ? "Barangay Health Center"
       : style === "chapel"
       ? "Kapilya ng Sitio"
+      : style === "bahay_bato"
+      ? "Casa Heritage"
+      : style === "evac_gym"
+      ? "Barangay Covered Gym"
       : style === "store"
       ? idx % 2 === 0
         ? "Aling Nena's Sari-Sari"
@@ -507,6 +623,7 @@ export function createDefaultElement(kind, x, y, id, template) {
     lengthScale: Math.max(1, Math.min(3, base.lengthScale || spec.defaults.lengthScale || 1)),
     variant: base.variant || spec.defaults.variant || "concrete",
     color: base.color || spec.defaults.color || "#3BA99C",
+    gateOpen: typeof base.gateOpen === "boolean" ? base.gateOpen : Boolean(spec.defaults.gateOpen ?? false),
   };
 }
 
@@ -516,7 +633,108 @@ export function houseSignature(h) {
 }
 
 export function elementSignature(el) {
-  return `${el.kind}|t${el.tier || 1}|l${el.lengthScale || 1}|v${el.variant || "concrete"}|c${el.color || ""}`;
+  return `${el.kind}|t${el.tier || 1}|l${el.lengthScale || 1}|v${el.variant || "concrete"}|c${el.color || ""}|g${el.gateOpen ? 1 : 0}`;
+}
+
+/**
+ * Stamps extended defense/nature elements (`floodgate`, `tree_cluster`) onto
+ * the sim's auxiliary `wall` and `elemAbsorb` buffers without altering `sim.js`.
+ * Must be called immediately after `syncElementsToSim(sim, elements, houses)`.
+ */
+export function applyExtendedElementsToSim(sim, elements = []) {
+  if (!sim || !elements.length) return;
+  if (!sim.wall) sim.wall = new Float32Array(W * H);
+  if (!sim.elemAbsorb) sim.elemAbsorb = new Float32Array(W * H);
+
+  for (let eIdx = 0; eIdx < elements.length; eIdx++) {
+    const el = elements[eIdx];
+    const tier = Math.max(1, Math.min(3, el.tier || 1));
+    const lenScale = Math.max(1, Math.min(3, el.lengthScale || 1));
+
+    if (el.kind === "floodgate" && !el.gateOpen) {
+      const height = 1.0 + tier * 0.5;
+      const totalCells = 1 + lenScale * 2;
+      const halfSpan = (totalCells - 1) * 0.5;
+      const rad = ((el.rotation || 0) * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+      for (let t = -halfSpan; t <= halfSpan + 0.001; t += 0.4) {
+        const px = Math.round(el.x + cosR * t);
+        const py = Math.round(el.y + sinR * t);
+        if (px < 0 || px >= W || py < 0 || py >= H) continue;
+        const i = py * W + px;
+        if (height > sim.wall[i]) sim.wall[i] = height;
+        if (tier >= 2) {
+          const ox = Math.round(el.x + cosR * t - sinR * 0.6);
+          const oy = Math.round(el.y + sinR * t + cosR * 0.6);
+          if (ox >= 0 && ox < W && oy >= 0 && oy < H) {
+            const oi = oy * W + ox;
+            if (height * 0.9 > sim.wall[oi]) sim.wall[oi] = height * 0.9;
+          }
+        }
+      }
+    } else if (el.kind === "tree_cluster") {
+      const rate = 0.014 + (tier - 1) * 0.008;
+      const cx = Math.floor(el.x);
+      const cy = Math.floor(el.y);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = cx + dx;
+          const py = cy + dy;
+          if (px < 0 || px >= W || py < 0 || py >= H) continue;
+          sim.elemAbsorb[py * W + px] += rate;
+        }
+      }
+    }
+  }
+}
+
+export function gradeTyphoonRun({
+  floodedHouses = 0,
+  totalHouses = 1,
+  stiltProtected = 0,
+  population = 0,
+  shelterCapacity = 0,
+  morale = 70,
+  peakWater = 0,
+}) {
+  const safeTotal = Math.max(1, totalHouses);
+  const floodRatio = floodedHouses / safeTotal;
+  const shelterRatio = population > 0 ? Math.min(1, shelterCapacity / population) : 1;
+  let score = 100 - floodRatio * 75 + Math.min(8, stiltProtected * 2) + shelterRatio * 10 + (morale - 60) * 0.15;
+  score = Math.max(0, Math.min(100, score));
+
+  let grade = "D";
+  let title = "Overwhelmed — Time to Fortify";
+  if (floodRatio === 0 && score >= 94) {
+    grade = "S";
+    title = "Bayanihan Champion";
+  } else if (floodRatio <= 0.1 && score >= 82) {
+    grade = "A";
+    title = "Resilient Barangay";
+  } else if (floodRatio <= 0.25 && score >= 68) {
+    grade = "B";
+    title = "Weathered the Storm";
+  } else if (floodRatio <= 0.45 && score >= 48) {
+    grade = "C";
+    title = "Needs Drainage Upgrades";
+  }
+
+  const tips = [];
+  if (floodedHouses > 0) {
+    tips.push("Inspect the Elevation Lens to spot low-lying homes and raise their stilts or place a seawall.");
+  }
+  if (shelterRatio < 0.7) {
+    tips.push("Add an Elevated Evac School, Covered Evac Gym, or Rescue Bangka Pier to cover every resident.");
+  }
+  if (peakWater > 180) {
+    tips.push("Pair Heavy Pump Stations with closed Canal Sluice Gates during surges, then open gates afterward to drain.");
+  }
+  if (tips.length === 0) {
+    tips.push("Your defenses kept the barangay high and dry! Try stepping up to the next Typhoon Signal.");
+  }
+
+  return { grade, title, tips: tips.slice(0, 2) };
 }
 
 export function computeBarangayMetrics(houses, elements, stats) {
@@ -539,7 +757,10 @@ export function computeBarangayMetrics(houses, elements, stats) {
 
   for (const el of elements) {
     const spec = ELEMENT_CATALOG[el.kind];
-    if (spec) happinessPoints += spec.happiness || 0;
+    if (spec) {
+      happinessPoints += spec.happiness || 0;
+      if (spec.shelterBonus) shelterCapacity += spec.shelterBonus * (el.tier || 1);
+    }
   }
 
   happinessPoints += Math.min(8, Math.floor((stats?.mangroveCount || 0) / 8));
