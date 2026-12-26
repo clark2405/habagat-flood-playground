@@ -54,34 +54,116 @@ export const BARANGAYS = {
     id: "river",
     name: "Brgy. Ilog Luntian",
     shortName: "Ilog Luntian",
-    subtitle: "Highland river valley · Flash swell",
+    subtitle: "Highland river terraces · Winding river & creek",
     startBudget: 18000,
+    starterHouses: [
+      { id: 1, x: 18, y: 14, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["garden"] },
+      { id: 2, x: 27, y: 15, style: "house", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#E9B85C", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 3, x: 37, y: 15, style: "bahay_bato", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#6B4423", balconyStyle: "wrap", rotation: 0, addons: ["awning"] },
+      { id: 4, x: 16, y: 24, style: "nipa", floors: 1, stilts: 2, roofStyle: "hipped", wallColor: "#9E6B43", roofColor: "#B58E52", accentColor: "#F5F2EB", rotation: 0, addons: ["garden"] },
+      { id: 5, x: 26, y: 24, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#88B899", roofColor: "#D16A42", accentColor: "#E9B85C", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 6, x: 37, y: 24, style: "hall", name: "Brgy. Ilog Luntian Hall", floors: 2, stilts: 1, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: -90, addons: ["solar"] },
+      { id: 7, x: 17, y: 43, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#DF7E6B", roofColor: "#D16A42", accentColor: "#F5F2EB", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 8, x: 27, y: 43, style: "chapel", name: "Kapilya ng Ilog", floors: 1, stilts: 0, roofStyle: "gable", wallColor: "#F6F0E4", roofColor: "#D16A42", accentColor: "#E9B85C", rotation: 0, addons: ["garden"] },
+      { id: 9, x: 35, y: 45, style: "store", floors: 2, stilts: 1, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: -90, addons: ["awning"] },
+      { id: 10, x: 22, y: 52, style: "nipa", floors: 1, stilts: 2, roofStyle: "hipped", wallColor: "#9E6B43", roofColor: "#B58E52", accentColor: "#F5F2EB", rotation: -90, addons: ["boat"] },
+      { id: 11, x: 69, y: 14, style: "school", name: "Luntian Highland School", floors: 2, stilts: 1, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["solar", "tank"] },
+      { id: 12, x: 79, y: 15, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#88B899", roofColor: "#D16A42", accentColor: "#F5F2EB", balconyStyle: "front", rotation: 0, addons: ["garden"] },
+      { id: 13, x: 68, y: 25, style: "palengke", name: "Pamilihan sa Ilog", floors: 1, stilts: 1, roofStyle: "gable", wallColor: "#FAF2E3", roofColor: "#4B9B96", accentColor: "#D16A42", rotation: 90, addons: ["awning"] },
+      { id: 14, x: 79, y: 25, style: "house", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 90, addons: ["awning"] },
+      { id: 15, x: 67, y: 37, style: "bahay_villa", floors: 2, stilts: 1, roofStyle: "dutch", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "wrap", rotation: 90, addons: ["garden", "parol"] },
+      { id: 16, x: 78, y: 38, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F1DFAC", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 17, x: 69, y: 48, style: "house", floors: 2, stilts: 1, roofStyle: "gable", wallColor: "#DF7E6B", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 90, addons: ["garden"] },
+    ],
     starterElements: [
-      { id: 2001, kind: "footbridge", x: 48, y: 32, rotation: 0, tier: 1, lengthScale: 2, variant: "concrete", color: "#A94432" },
-      { id: 2002, kind: "siren", x: 34, y: 42, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#3BA99C" },
+      { id: 2001, kind: "footbridge", x: 56.5, y: 19, rotation: 0, tier: 1, lengthScale: 3, variant: "bamboo", color: "#A8784C" },
+      { id: 2002, kind: "footbridge", x: 43.7, y: 47, rotation: 0, tier: 1, lengthScale: 3, variant: "bamboo", color: "#A8784C" },
+      { id: 2003, kind: "footbridge", x: 27, y: 33.5, rotation: 90, tier: 1, lengthScale: 2, variant: "bamboo", color: "#A8784C" },
+      { id: 2004, kind: "court", x: 80, y: 49, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#D2B28E" },
+      { id: 2005, kind: "shed", x: 42, y: 19, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
+      { id: 2006, kind: "shed", x: 61, y: 45, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
+      { id: 2007, kind: "rescue_dock", x: 44, y: 37, rotation: 0, tier: 1, lengthScale: 2, variant: "timber", color: "#4B9B96" },
+      { id: 2008, kind: "retention_pond", x: 14, y: 18, rotation: 0, tier: 1, lengthScale: 2, variant: "park", color: "#4CB5B0" },
+      { id: 2009, kind: "siren", x: 39, y: 28, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#4B9B96" },
     ],
   },
   urban: {
     id: "urban",
     name: "Brgy. Kalye Siete",
     shortName: "Kalye Siete",
-    subtitle: "Lowland estero grid · Dense district",
+    subtitle: "Heritage estero district · Plazas, bridges & canals",
     startBudget: 22000,
+    starterHouses: [
+      { id: 1, x: 13, y: 13, style: "apartment", floors: 3, stilts: 0, roofStyle: "flat", wallColor: "#F3EAD8", roofColor: "#545B66", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["tank"] },
+      { id: 2, x: 22, y: 13, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 3, x: 31, y: 13, style: "bahay_bato", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#6B4423", balconyStyle: "wrap", rotation: 0, addons: ["awning"] },
+      { id: 4, x: 39, y: 13, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#DF7E6B", roofColor: "#D16A42", accentColor: "#F5F2EB", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 5, x: 13, y: 25, style: "apartment", floors: 2, stilts: 0, roofStyle: "flat", wallColor: "#88B899", roofColor: "#545B66", accentColor: "#F5F2EB", balconyStyle: "front", rotation: -90, addons: ["garden"] },
+      { id: 6, x: 22, y: 25, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F1DFAC", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 7, x: 31, y: 25, style: "hall", name: "Brgy. Kalye Siete Hall", floors: 2, stilts: 1, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#2D4A68", balconyStyle: "front", rotation: 0, addons: ["solar"] },
+      { id: 8, x: 39, y: 25, style: "chapel", name: "Kapilya ng Kalye Siete", floors: 1, stilts: 0, roofStyle: "gable", wallColor: "#F6F0E4", roofColor: "#D16A42", accentColor: "#E9B85C", rotation: 0, addons: ["garden"] },
+      { id: 9, x: 13, y: 38, style: "house", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#A4C7CF", roofColor: "#D16A42", accentColor: "#F5F2EB", balconyStyle: "front", rotation: -90, addons: ["garden"] },
+      { id: 10, x: 22, y: 38, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 11, x: 31, y: 38, style: "apartment", floors: 2, stilts: 0, roofStyle: "flat", wallColor: "#D4C9B8", roofColor: "#545B66", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["tank"] },
+      { id: 12, x: 39, y: 38, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: -90, addons: ["awning"] },
+      { id: 13, x: 56, y: 13, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#88B899", roofColor: "#D16A42", accentColor: "#E9B85C", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 14, x: 65, y: 13, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 15, x: 74, y: 13, style: "apartment", floors: 3, stilts: 0, roofStyle: "flat", wallColor: "#E9B85C", roofColor: "#545B66", accentColor: "#2D4A68", balconyStyle: "front", rotation: 0, addons: ["solar"] },
+      { id: 16, x: 83, y: 13, style: "house", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#DF7E6B", roofColor: "#D16A42", accentColor: "#F5F2EB", balconyStyle: "front", rotation: 90, addons: ["garden"] },
+      { id: 17, x: 56, y: 23, style: "clinic", name: "Kalye Siete Health Post", floors: 1, stilts: 1, roofStyle: "flat", wallColor: "#F3EAD8", roofColor: "#9DA6AE", accentColor: "#4B9B96", rotation: 0, addons: ["solar"] },
+      { id: 18, x: 66, y: 23, style: "palengke", name: "Kalye Siete Palengke", floors: 1, stilts: 1, roofStyle: "gable", wallColor: "#FAF2E3", roofColor: "#4B9B96", accentColor: "#D16A42", rotation: 0, addons: ["awning"] },
+      { id: 19, x: 76, y: 23, style: "bahay_villa", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "wrap", rotation: 0, addons: ["garden"] },
+      { id: 20, x: 57, y: 41, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#DF7E6B", roofColor: "#4B9B96", accentColor: "#E9B85C", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 21, x: 67, y: 41, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 22, x: 77, y: 41, style: "evac_gym", name: "Kalye Siete Covered Gym", floors: 1, stilts: 1, roofStyle: "gable", wallColor: "#E8DFD0", roofColor: "#3B6FA0", accentColor: "#E06D53", rotation: 0, addons: ["solar"] },
+    ],
     starterElements: [
-      { id: 3001, kind: "pumpstation", x: 43, y: 31, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#4A90E2" },
-      { id: 3002, kind: "siren", x: 41, y: 22, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#D9442B" },
-      { id: 3003, kind: "shed", x: 35, y: 27, rotation: 90, tier: 1, lengthScale: 1, variant: "concrete", color: "#3BA99C" },
+      { id: 3001, kind: "footbridge", x: 47, y: 19, rotation: 0, tier: 1, lengthScale: 3, variant: "concrete", color: "#D2CABD" },
+      { id: 3002, kind: "footbridge", x: 47, y: 42, rotation: 0, tier: 1, lengthScale: 3, variant: "bamboo", color: "#A8784C" },
+      { id: 3003, kind: "footbridge", x: 66, y: 31, rotation: 90, tier: 1, lengthScale: 2, variant: "bamboo", color: "#A8784C" },
+      { id: 3004, kind: "floodgate", x: 47, y: 48, rotation: 0, tier: 1, lengthScale: 2, variant: "brass", color: "#3B6FA0", gateOpen: false },
+      { id: 3005, kind: "pumpstation", x: 41, y: 45, rotation: 0, tier: 1, lengthScale: 1, variant: "solar", color: "#4B9B96" },
+      { id: 3006, kind: "court", x: 22, y: 46, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#D2B28E" },
+      { id: 3007, kind: "shed", x: 34, y: 46, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
+      { id: 3008, kind: "shed", x: 61, y: 46, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
+      { id: 3009, kind: "fiesta_arch", x: 61, y: 19, rotation: 0, tier: 1, lengthScale: 2, variant: "pastel", color: "#E06D53" },
+      { id: 3010, kind: "siren", x: 41, y: 20, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#D16A42" },
     ],
   },
   island: {
     id: "island",
     name: "Brgy. Pulo Amihan",
     shortName: "Pulo Amihan",
-    subtitle: "Exposed reef island · 360° surge",
+    subtitle: "Coral lagoon atoll · Connected islet & boardwalks",
     startBudget: 20000,
+    starterHouses: [
+      { id: 1, x: 21, y: 22, style: "lighthouse", name: "Parola ng Amihan", floors: 2, stilts: 1, roofStyle: "flat", wallColor: "#FAF5EC", roofColor: "#A94432", accentColor: "#E9B44C", rotation: 0, addons: ["solar"] },
+      { id: 2, x: 29, y: 17, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["garden"] },
+      { id: 3, x: 38, y: 16, style: "hall", name: "Brgy. Pulo Amihan Hall", floors: 2, stilts: 1, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["solar"] },
+      { id: 4, x: 47, y: 18, style: "bahay_villa", floors: 2, stilts: 1, roofStyle: "dutch", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "wrap", rotation: 0, addons: ["garden", "parol"] },
+      { id: 5, x: 54, y: 24, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#88B899", roofColor: "#D16A42", accentColor: "#F5F2EB", balconyStyle: "front", rotation: 90, addons: ["awning"] },
+      { id: 6, x: 21, y: 31, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#DF7E6B", roofColor: "#4B9B96", accentColor: "#F5F2EB", balconyStyle: "front", rotation: -90, addons: ["awning"] },
+      { id: 7, x: 30, y: 27, style: "house", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F1DFAC", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 8, x: 39, y: 26, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["garden"] },
+      { id: 9, x: 48, y: 27, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 10, x: 25, y: 39, style: "nipa", floors: 1, stilts: 2, roofStyle: "hipped", wallColor: "#9E6B43", roofColor: "#B58E52", accentColor: "#F5F2EB", rotation: -90, addons: ["boat"] },
+      { id: 11, x: 34, y: 34, style: "chapel", name: "Kapilya ng Amihan", floors: 1, stilts: 0, roofStyle: "gable", wallColor: "#F6F0E4", roofColor: "#D16A42", accentColor: "#E9B85C", rotation: 0, addons: ["garden"] },
+      { id: 12, x: 46, y: 34, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#88B899", roofColor: "#D16A42", accentColor: "#E9B85C", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 13, x: 73, y: 22, style: "nipa", floors: 1, stilts: 2, roofStyle: "hipped", wallColor: "#9E6B43", roofColor: "#B58E52", accentColor: "#F5F2EB", rotation: -90, addons: ["garden"] },
+      { id: 14, x: 81, y: 25, style: "nipa", floors: 1, stilts: 2, roofStyle: "hipped", wallColor: "#9E6B43", roofColor: "#B58E52", accentColor: "#F5F2EB", rotation: 0, addons: ["boat"] },
+      { id: 15, x: 75, y: 34, style: "store", floors: 1, stilts: 1, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#4B9B96", accentColor: "#D16A42", rotation: 0, addons: ["awning"] },
+      { id: 16, x: 82, y: 33, style: "house", floors: 2, stilts: 1, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+    ],
     starterElements: [
-      { id: 4001, kind: "seawall", x: 48, y: 49, rotation: 0, tier: 1, lengthScale: 2, variant: "gabion", color: "#9DA6AE" },
-      { id: 4002, kind: "siren", x: 49, y: 30, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#F4B942" },
+      { id: 4001, kind: "footbridge", x: 63.5, y: 28, rotation: 0, tier: 1, lengthScale: 3, variant: "bamboo", color: "#A8784C" },
+      { id: 4002, kind: "rescue_dock", x: 35, y: 40.5, rotation: 90, tier: 1, lengthScale: 2, variant: "timber", color: "#D16A42" },
+      { id: 4003, kind: "rescue_dock", x: 45, y: 40.5, rotation: 90, tier: 1, lengthScale: 2, variant: "timber", color: "#4B9B96" },
+      { id: 4004, kind: "boardwalk_pier", x: 78, y: 40, rotation: 0, tier: 1, lengthScale: 2, variant: "cabana", color: "#E06D53" },
+      { id: 4005, kind: "court", x: 30, y: 22, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#D2B28E" },
+      { id: 4006, kind: "shed", x: 28, y: 36, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
+      { id: 4007, kind: "shed", x: 77, y: 29, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
+      { id: 4008, kind: "seawall", x: 25, y: 15, rotation: -25, tier: 1, lengthScale: 2, variant: "gabion", color: "#9DA6AE" },
+      { id: 4009, kind: "siren", x: 43, y: 31, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#E9B85C" },
     ],
   },
 };
@@ -1446,19 +1528,19 @@ export function applyBarangayStarterLayout(sim, key = "coastal") {
           // Blend smoothly near x=26.5 (west quay junction) & x=82.5 (east quay junction)
           if (isWestBeach && x > 24.2) {
             const blend = smooth01(24.2, 26.5, x);
-            const steepT = smooth01(-0.85, 1.55, signedBay);
+            const steepT = smooth01(-0.42, 0.78, signedBay);
             const quayE = landE * (1 - steepT) + (-1.45 - smooth01(0, 22, signedBay) * 1.0) * steepT;
             e = e * (1 - blend) + quayE * blend;
           }
           if (isEastBeach && x < 84.8) {
             const blend = smooth01(84.8, 82.5, x);
-            const steepT = smooth01(-0.85, 1.55, signedBay);
+            const steepT = smooth01(-0.42, 0.78, signedBay);
             const quayE = landE * (1 - steepT) + (-1.45 - smooth01(0, 22, signedBay) * 1.0) * steepT;
             e = e * (1 - blend) + quayE * blend;
           }
         } else {
           // Crisp steep harbor drop so cut-stone quay walls hug crystal water cleanly
-          const bayDrop = smooth01(-0.85, 1.55, signedBay);
+          const bayDrop = smooth01(-0.42, 0.78, signedBay);
           const seaDepth = -1.45 - smooth01(0, 24, signedBay) * 0.85 - smooth01(50, 95, x) * 0.3;
           e = landE * (1 - bayDrop) + seaDepth * bayDrop;
         }
@@ -1473,8 +1555,8 @@ export function applyBarangayStarterLayout(sim, key = "coastal") {
         const cx = canalCenterAt(y);
         const cd = Math.abs(x - cx);
         const halfCanal = 4.25;
-        if (y <= 46 && cd < halfCanal + 1.8) {
-          const bankT = smooth01(halfCanal + 1.4, halfCanal - 1.05, cd);
+        if (y <= 46 && cd < halfCanal + 1.4) {
+          const bankT = smooth01(halfCanal + 0.75, halfCanal - 0.65, cd);
           const bedE = -1.65 - smooth01(0, 44, y) * 0.25;
           e = Math.min(e, e * (1 - bankT) + bedE * bankT);
         }
@@ -1504,58 +1586,201 @@ export function applyBarangayStarterLayout(sim, key = "coastal") {
     }
 
     // Connected warm cobblestone streets & waterfront plazas (pave = 3)
-    // West Waterfront Quay Promenade (around Kapilya & West Pier)
-    paintLane(sim, [[24, 43], [33, 44], [42, 42], [44, 37]], 1.85, 3);
-    paintPlazaRect(sim, 34, 39, 44, 43, 3);
+    // West Waterfront Quay Promenade (reaches water brink with minElev 0.20)
+    paintLane(sim, [[24, 43], [33, 44], [42, 42], [44, 37]], 2.15, 3, 0.20);
+    paintPlazaRect(sim, 34, 38, 45, 44, 3, 0.20);
     // West Poblacion Main Street (houses, court, park pavilion, hall plaza, upper bridge)
-    paintLane(sim, [[24, 43], [17, 36], [17, 23], [24, 18], [36, 19], [46, 19]], 1.45, 3);
+    paintLane(sim, [[24, 43], [17, 36], [17, 23], [24, 18], [36, 19], [46, 19]], 1.45, 3, 0.20);
     // West inner peninsula cross-lane linking houses #6/#7/#8 to Lower Bridge
-    paintLane(sim, [[33, 19], [33, 30], [38, 36], [44, 37]], 1.35, 3);
+    paintLane(sim, [[33, 19], [33, 30], [38, 36], [44, 37]], 1.35, 3, 0.20);
     // North Upland Garden Loop connecting hilltop house #10
-    paintLane(sim, [[23, 18], [26, 11], [38, 10], [43, 10]], 1.15, 3);
+    paintLane(sim, [[23, 18], [26, 11], [38, 10], [43, 10]], 1.15, 3, 0.20);
     // Central & East Waterfront Quay Promenade (bridges → store → East Pier → East Gazebo)
-    paintPlazaRect(sim, 52, 31, 66, 38, 3);
-    paintLane(sim, [[52, 37], [60, 37], [71, 37], [81, 34]], 1.85, 3);
+    paintPlazaRect(sim, 52, 31, 66, 40, 3, 0.20);
+    paintLane(sim, [[52, 37], [60, 37], [71, 37], [81, 34]], 2.15, 3, 0.20);
     // East Seaside Barrio Street linking Villa, East rowhouses, and East Promenade
-    paintLane(sim, [[57, 19], [68, 19], [80, 20], [82, 33]], 1.45, 3);
+    paintLane(sim, [[57, 19], [68, 19], [80, 20], [82, 33]], 1.45, 3, 0.20);
     // East cross-lane between headland plaza and upper street
-    paintLane(sim, [[62, 19], [61, 31]], 1.25, 3);
+    paintLane(sim, [[62, 19], [61, 31]], 1.25, 3, 0.20);
     // Approach plazas to both bridges
-    paintPlazaRect(sim, 43, 17, 48, 21, 3);
-    paintPlazaRect(sim, 55, 17, 60, 21, 3);
-    paintPlazaRect(sim, 41, 35, 45, 39, 3);
-    paintPlazaRect(sim, 51, 35, 56, 39, 3);
+    paintPlazaRect(sim, 43, 17, 48, 21, 3, 0.20);
+    paintPlazaRect(sim, 55, 17, 60, 21, 3, 0.20);
+    paintPlazaRect(sim, 41, 35, 45, 39, 3, 0.20);
+    paintPlazaRect(sim, 51, 35, 56, 40, 3, 0.20);
     return;
   }
 
   if (key === "river") {
-    paintLane(sim, [[22, 16], [27, 24], [30, 34], [33, 45]], 1.5, 3, 0.25);
-    paintLane(sim, [[30, 32], [41, 32]], 1.4, 3, 0.25);
-    paintLane(sim, [[55, 32], [68, 32]], 1.4, 3, 0.25);
-    paintLane(sim, [[66, 18], [69, 30], [72, 42], [75, 50]], 1.5, 3, 0.25);
-    paintLane(sim, [[16, 30], [27, 30]], 1.2, 3, 0.25);
-    paintLane(sim, [[18, 42], [31, 42]], 1.2, 3, 0.25);
-    paintLane(sim, [[70, 22], [80, 22]], 1.2, 3, 0.25);
-    paintLane(sim, [[71, 38], [82, 38]], 1.2, 3, 0.25);
+    // Serpentine highland river valley + west mountain creek tributary
+    const riverXAt = (y) => 48.0 + Math.sin(y * 0.085 - 0.35) * 9.0;
+    for (let y = 0; y < H; y++) {
+      const rx = riverXAt(y);
+      for (let x = 0; x < W; x++) {
+        const wave = Math.sin(x * 0.08 + 0.4) * Math.cos(y * 0.09 - 0.2) * 0.07;
+        const d = Math.abs(x - rx);
+        const upland = smooth01(14, 34, d) * 1.18 + smooth01(54, 4, y) * 0.24;
+        let e = 1.48 + upland + wave;
+        const coveWiden = Math.exp(-(((y - 35) / 7.5) ** 2)) * 2.2 + smooth01(48, 63, y) * 5.5;
+        const halfRiver = 5.4 + coveWiden;
+        const bankT = smooth01(halfRiver + 0.6, halfRiver - 0.6, d);
+        const bedE = -1.75 - smooth01(0, 63, y) * 0.35;
+        e = e * (1 - bankT) + bedE * bankT;
+        if (x < rx + 2) {
+          const creekY = 33.5 + Math.sin(x * 0.12) * 1.8;
+          const cd = Math.abs(y - creekY);
+          const halfCreek = 3.1;
+          if (cd < halfCreek + 1.2) {
+            const ct = smooth01(halfCreek + 0.55, halfCreek - 0.55, cd);
+            e = Math.min(e, e * (1 - ct) + (-1.45) * ct);
+          }
+        }
+        sim.elev[y * W + x] = e;
+      }
+    }
+    sim.mang.fill(0);
+    sim.absorb.fill(0);
+    for (const [mx, my] of [
+      [30, 56], [31, 58], [32, 59],
+      [54, 57], [55, 59], [56, 56],
+    ]) {
+      const i = my * W + mx;
+      if (sim.elev[i] > 0.05 && sim.elev[i] < 1.8) {
+        sim.mang[i] = 1;
+        sim.absorb[i] = 0.008;
+      }
+    }
+    // Connected cobblestone riverside promenades, bridge approaches & highland terrace lanes
+    paintLane(sim, [[18, 19], [27, 19], [42, 19], [49, 19]], 1.55, 3, 0.20);
+    paintLane(sim, [[43, 19], [45, 29], [44, 37], [38, 47]], 1.95, 3, 0.20);
+    paintLane(sim, [[27, 19], [27, 29]], 1.35, 3, 0.20);
+    paintLane(sim, [[17, 48], [27, 48], [38, 47]], 1.45, 3, 0.20);
+    paintLane(sim, [[27, 38], [27, 48]], 1.35, 3, 0.20);
+    paintPlazaRect(sim, 39, 32, 46, 38, 3, 0.20);
+    // East bank promenade & school/market avenues
+    paintLane(sim, [[63, 19], [72, 19], [79, 20]], 1.5, 3, 0.20);
+    paintLane(sim, [[64, 19], [61, 31], [60, 44], [51, 47]], 1.95, 3, 0.20);
+    paintLane(sim, [[61, 31], [73, 31], [79, 33]], 1.4, 3, 0.20);
+    paintLane(sim, [[60, 44], [74, 44], [80, 49]], 1.45, 3, 0.20);
+    paintPlazaRect(sim, 61, 22, 68, 28, 3, 0.20);
+    // Upper orchard green bioswale strips
+    paintLane(sim, [[12, 10], [24, 10], [36, 10]], 1.0, 2, 0.40);
+    paintLane(sim, [[69, 9], [81, 9], [86, 19]], 1.0, 2, 0.40);
     return;
   }
 
   if (key === "urban") {
-    for (const ry of [20, 30, 40]) {
-      paintLane(sim, [[20, ry + 3], [43, ry + 3]], 1.4, 1, 0.15);
-      paintLane(sim, [[52, ry + 3], [70, ry + 3]], 1.4, 1, 0.15);
+    // Heritage Manila estero canal town + southern tidal harbor basin
+    const canalX = 47.0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const wave = Math.sin(x * 0.07) * Math.cos(y * 0.08) * 0.035;
+        let e = 1.40 + smooth01(50, 4, y) * 0.36 + wave;
+        const cd = Math.abs(x - canalX);
+        const halfMain = 4.2;
+        if (cd < halfMain + 1.2) {
+          const t = smooth01(halfMain + 0.55, halfMain - 0.55, cd);
+          e = e * (1 - t) + (-1.65) * t;
+        }
+        if (x >= canalX - 1) {
+          const ed = Math.abs(y - 31.0);
+          const halfEast = 3.2;
+          if (ed < halfEast + 1.2) {
+            const t = smooth01(halfEast + 0.55, halfEast - 0.55, ed);
+            e = Math.min(e, e * (1 - t) + (-1.50) * t);
+          }
+        }
+        if (x >= 20) {
+          const shoreY = 49.5 - Math.sin(smooth01(20, 90, x) * Math.PI) * 2.0;
+          const sd = y - shoreY;
+          const blendX = smooth01(20, 25, x);
+          if (sd > -1.2) {
+            const t = smooth01(-0.5, 0.65, sd) * blendX;
+            e = Math.min(e, e * (1 - t) + (-1.85 - smooth01(49, 63, y) * 0.35) * t);
+          }
+        }
+        sim.elev[y * W + x] = e;
+      }
     }
-    paintLane(sim, [[36, 17], [36, 46]], 1.35, 1, 0.15);
-    paintLane(sim, [[60, 17], [60, 46]], 1.35, 1, 0.15);
-    paintPlazaRect(sim, 39, 18, 44, 24, 3, 0.15);
+    sim.mang.fill(0);
+    sim.absorb.fill(0);
+    sim.drn.fill(0);
+    sim.drain.fill(0);
+    for (const [dx, dy] of [[42, 24], [42, 37], [52, 24], [52, 37]]) {
+      const i = dy * W + dx;
+      if (sim.elev[i] > 0.2) {
+        sim.drn[i] = 1;
+        sim.drain[i] = 0.03;
+      }
+    }
+    // Paved town avenues (pave = 1)
+    paintLane(sim, [[10, 19], [42, 19]], 1.45, 1, 0.20);
+    paintLane(sim, [[10, 31], [42, 31]], 1.45, 1, 0.20);
+    paintLane(sim, [[10, 44], [42, 44]], 1.45, 1, 0.20);
+    paintLane(sim, [[52, 18], [86, 18]], 1.45, 1, 0.20);
+    paintLane(sim, [[52, 37], [86, 37]], 1.45, 1, 0.20);
+    paintLane(sim, [[17, 10], [17, 47]], 1.35, 1, 0.20);
+    paintLane(sim, [[35, 10], [35, 47]], 1.35, 1, 0.20);
+    paintLane(sim, [[61, 10], [61, 46]], 1.35, 1, 0.20);
+    paintLane(sim, [[80, 10], [80, 45]], 1.35, 1, 0.20);
+    // Warm cobblestone canal quays, waterfront esplanade & Plaza Mayor (pave = 3)
+    paintLane(sim, [[41, 14], [41, 48]], 1.85, 3, 0.20);
+    paintLane(sim, [[53, 14], [53, 47]], 1.85, 3, 0.20);
+    paintLane(sim, [[53, 27], [84, 27]], 1.55, 3, 0.20);
+    paintLane(sim, [[53, 35], [84, 35]], 1.55, 3, 0.20);
+    paintLane(sim, [[24, 48], [41, 48]], 2.05, 3, 0.20);
+    paintLane(sim, [[53, 46], [85, 46]], 2.05, 3, 0.20);
+    paintPlazaRect(sim, 30, 21, 41, 29, 3, 0.20);
+    paintPlazaRect(sim, 59, 20, 72, 26, 3, 0.20);
     return;
   }
 
   if (key === "island") {
-    paintLane(sim, [[34, 32], [39, 25], [48, 23], [58, 25], [63, 32], [60, 41], [48, 45], [37, 42], [34, 32]], 1.35, 3, 0.25);
-    paintLane(sim, [[48, 23], [48, 45]], 1.3, 3, 0.25);
-    paintLane(sim, [[34, 32], [63, 32]], 1.3, 3, 0.25);
-    paintPlazaRect(sim, 45, 29, 51, 35, 3, 0.25);
+    // Main crescent coral island + sheltered southern turquoise lagoon + east coral islet
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const wave = Math.sin(x * 0.10 + 0.5) * Math.cos(y * 0.11 - 0.4) * 0.07;
+        const dx1 = (x - 36.5) / 26.5, dy1 = (y - 29.0) / 19.5;
+        let r1 = Math.hypot(dx1, dy1) - 0.06 * Math.sin(Math.atan2(dy1, dx1) * 3 + 0.5);
+        const lagoonD = Math.hypot((x - 39.5) / 10.5, (y - 43.5) / 8.5);
+        if (lagoonD < 1.15) r1 += (1.15 - lagoonD) * 0.62;
+        const dx2 = (x - 77.5) / 12.0, dy2 = (y - 29.0) / 12.5;
+        const r2 = Math.hypot(dx2, dy2);
+        const mainLand = 1.55 + smooth01(0.68, 0.0, r1) * 0.92 + wave;
+        const isletLand = 1.48 + smooth01(0.68, 0.0, r2) * 0.48 + wave;
+        const inLagoonQuay = x >= 28 && x <= 51 && y >= 31 && y <= 41 && lagoonD < 1.38;
+        const t1 = inLagoonQuay ? smooth01(0.84, 0.93, r1) : smooth01(0.76, 1.04, r1);
+        const t2 = smooth01(0.76, 1.04, r2);
+        const seaDepth = -1.75 - smooth01(1.0, 1.55, Math.min(r1, r2)) * 0.55;
+        let e = Math.max(mainLand * (1 - t1) + seaDepth * t1, isletLand * (1 - t2) + seaDepth * t2);
+        const straitD = Math.abs(x - 63.5);
+        if (straitD < 4.5) {
+          const st = smooth01(4.1, 2.5, straitD);
+          e = Math.min(e, e * (1 - st) + (-1.55) * st);
+        }
+        sim.elev[y * W + x] = e;
+      }
+    }
+    sim.mang.fill(0);
+    sim.absorb.fill(0);
+    for (const [mx, my] of [
+      [15, 36], [16, 38], [18, 40],
+      [71, 18], [73, 17], [86, 20],
+    ]) {
+      const i = my * W + mx;
+      if (sim.elev[i] > 0.05 && sim.elev[i] < 1.4) {
+        sim.mang[i] = 1;
+        sim.absorb[i] = 0.008;
+      }
+    }
+    // Connected coastal sandstone ring boardwalk, lagoon quay & strait bridge lanes
+    paintLane(sim, [[23, 25], [27, 21], [38, 20], [49, 22], [56, 28]], 1.45, 3, 0.20);
+    paintLane(sim, [[24, 34], [33, 35], [46, 35], [53, 31], [58, 28]], 1.85, 3, 0.20);
+    paintLane(sim, [[35, 20], [35, 35]], 1.3, 3, 0.20);
+    paintLane(sim, [[44, 21], [44, 35]], 1.3, 3, 0.20);
+    paintPlazaRect(sim, 31, 32, 48, 39, 3, 0.20);
+    // East coral islet loop connected to arched strait bridge
+    paintLane(sim, [[68, 28], [75, 27], [82, 29], [77, 37]], 1.45, 3, 0.20);
+    paintPlazaRect(sim, 72, 27, 81, 33, 3, 0.20);
   }
 }
 

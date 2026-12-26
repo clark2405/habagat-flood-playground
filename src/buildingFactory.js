@@ -133,7 +133,7 @@ function addChimney(group, W, D, roofBaseY, peakH, wallMat, stoneMat, trimMat) {
   addBox(group, 0.26, 0.08, 0.26, wallMat, cx, roofBaseY + chH + 0.18, cz, false, false);
 }
 
-function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat, mats, floors = 1, buildingStyle = "house") {
+function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat, mats, floors = 1, buildingStyle = "house", ridgeMat = null, lv = 1, ws = 1.0) {
   const overhang = 0.40;
   const RW = W + overhang * 2;
   const RD = D + overhang * 2;
@@ -246,13 +246,15 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
 
     addBox(group, RW + 0.1, 0.14, slopeLen + 0.12, roofMat, 0, roofBaseY + peakH / 2, RD / 4).rotation.x = angle;
     addBox(group, RW + 0.1, 0.14, slopeLen + 0.12, roofMat, 0, roofBaseY + peakH / 2, -RD / 4).rotation.x = -angle;
-    // Crisp terracotta/cream ridge cap tiles
-    addBox(group, RW + 0.16, 0.15, 0.2, trimMat, 0, roofBaseY + peakH + 0.04, 0);
+    // Roof-matched ceramic ridge cap tiles (no bright white stripe!)
+    addBox(group, RW + 0.14, 0.16, 0.22, ridgeMat || roofMat, 0, roofBaseY + peakH + 0.04, 0);
+    // Subtle cream under-eave fascia soffit visible from below
+    addBox(group, RW - 0.06, 0.11, RD - 0.04, trimMat, 0, roofBaseY + 0.03, 0);
 
-    // Cream bargeboard trim framing both gable ends
-    for (const sx of [-RW / 2 - 0.03, RW / 2 + 0.03]) {
-      addBox(group, 0.1, 0.18, slopeLen + 0.14, trimMat, sx, roofBaseY + peakH / 2, RD / 4, false).rotation.x = angle;
-      addBox(group, 0.1, 0.18, slopeLen + 0.14, trimMat, sx, roofBaseY + peakH / 2, -RD / 4, false).rotation.x = -angle;
+    // Slim roof-matched verge tile trims flush along both gable ends
+    for (const sx of [-RW / 2 - 0.01, RW / 2 + 0.01]) {
+      addBox(group, 0.07, 0.13, slopeLen + 0.12, ridgeMat || roofMat, sx, roofBaseY + peakH / 2, RD / 4, false).rotation.x = angle;
+      addBox(group, 0.07, 0.13, slopeLen + 0.12, ridgeMat || roofMat, sx, roofBaseY + peakH / 2, -RD / 4, false).rotation.x = -angle;
     }
 
     const tri = new THREE.Shape();
@@ -268,7 +270,7 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
     gableWall.receiveShadow = true;
     group.add(gableWall);
 
-    if (W >= 3.2 && floors >= 2 && buildingStyle !== "chapel") {
+    if ((lv >= 3 || ws >= 1.24) && floors >= 2 && buildingStyle !== "chapel") {
       addBox(group, 0.88, 0.62, 0.68, wallMat, 0, roofBaseY + peakH * 0.4, RD * 0.25);
       addBox(group, 0.54, 0.38, 0.09, mats.windowLitMat, 0, roofBaseY + peakH * 0.4, RD * 0.25 + 0.33, false, false);
       addBox(group, 1.06, 0.12, 0.82, roofMat, 0, roofBaseY + peakH * 0.4 + 0.34, RD * 0.25);
@@ -313,7 +315,7 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
     return ridgeY + 0.16;
   }
 
-  // Default: TRUE ridge-capped hipped roof with thick overhanging fascia + optional chimney
+  // Default: TRUE ridge-capped hipped roof with roof-matched ceramic ridge & subtle soffit
   const peakH = Math.min(2.05, Math.max(1.22, Math.min(W, D) * 0.48));
   const { geo, alongX, ridgeLen } = buildTruncatedHipRoofGeo(RW, RD, peakH);
   const roof = new THREE.Mesh(geo, roofMat);
@@ -321,15 +323,15 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
   roof.castShadow = true;
   roof.receiveShadow = true;
   group.add(roof);
-  // Crisp overhanging fascia eaves lip
-  addBox(group, RW + 0.06, 0.15, RD + 0.06, trimMat, 0, roofBaseY + 0.04, 0);
-  // Horizontal ridge beam cap
-  addBox(group, alongX ? ridgeLen + 0.2 : 0.2, 0.15, alongX ? 0.2 : ridgeLen + 0.2, trimMat, 0, roofBaseY + peakH + 0.11, 0, false, false);
+  // Subtle cream under-eave fascia eaves lip
+  addBox(group, RW - 0.06, 0.11, RD - 0.04, trimMat, 0, roofBaseY + 0.03, 0);
+  // Horizontal ceramic ridge beam cap
+  addBox(group, alongX ? ridgeLen + 0.2 : 0.22, 0.16, alongX ? 0.22 : ridgeLen + 0.2, ridgeMat || roofMat, 0, roofBaseY + peakH + 0.11, 0, false, false);
 
   if (buildingStyle === "house" || buildingStyle === "bahay_bato" || buildingStyle === "bahay_villa") {
     addChimney(group, W, D, roofBaseY, peakH, wallMat, stoneMat, trimMat);
   }
-  if (W >= 3.2 && floors >= 2) {
+  if ((lv >= 3 || ws >= 1.24) && floors >= 2 && buildingStyle !== "chapel") {
     addBox(group, 0.86, 0.58, 0.66, wallMat, 0.2, roofBaseY + peakH * 0.4, RD * 0.24);
     addBox(group, 0.52, 0.36, 0.09, mats.windowLitMat, 0.2, roofBaseY + peakH * 0.4, RD * 0.24 + 0.33, false, false);
     addBox(group, 1.04, 0.12, 0.8, roofMat, 0.2, roofBaseY + peakH * 0.4 + 0.32, RD * 0.24);
@@ -408,6 +410,16 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     metalness: style === "nipa" ? 0.02 : 0.04,
     tex: roofTex,
   });
+  const ridgeMat =
+    roofTex === "tile"
+      ? getMat(
+          "#" +
+            new THREE.Color(h.roofColor || "#D16A42")
+              .lerp(new THREE.Color("#F5E6D3"), 0.22)
+              .getHexString(),
+          { roughness: 0.76, tex: "plaster" }
+        )
+      : mats.trimMat;
   const accentMat = getMat(h.accentColor || "#4B9B96", { roughness: 0.85, tex: "plaster" });
   const stonePlinthMat = getMat("#D2CABD", { roughness: 0.92, tex: "stone" });
   const timberDeckMat = getMat("#9B724E", { roughness: 0.86, tex: "timber" });
@@ -920,7 +932,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
   } else {
     const roofW = style === "bahay_bato" && floors > 1 ? W + 0.34 : W;
     const roofD = style === "bahay_bato" && floors > 1 ? D + 0.34 : D;
-    roofTopY = buildRoof(g, h.roofStyle || "hipped", roofW, roofD, roofBaseY, roofMat, trim, wallMat, mats, floors, style);
+    roofTopY = buildRoof(g, h.roofStyle || "hipped", roofW, roofD, roofBaseY, roofMat, trim, wallMat, mats, floors, style, ridgeMat, lv, ws);
   }
 
   const addons = h.addons || [];
@@ -1016,6 +1028,87 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     addBox(g, signW - 0.14, 0.24, 0.11, goldMat, 0, signY + 0.14, D * 0.36, false, false);
     addBox(g, 0.12, 0.08, 0.12, mats.lampGlowMat, -signW * 0.3, signY - 0.07, D * 0.36 + 0.12, false, false);
     addBox(g, 0.12, 0.08, 0.12, mats.lampGlowMat, signW * 0.3, signY - 0.07, D * 0.36 + 0.12, false, false);
+  }
+
+  // Handcrafted Townscaper House Variations (wing, timber shed, exterior stairs, archway arcade, stoop bench & barrel)
+  if ((style === "house" || style === "store") && stilts === 0) {
+    const vHash =
+      ((Math.round((h.x || 0) * 13) * 73856093) ^
+        (Math.round((h.y || 0) * 17) * 19349663) ^
+        ((h.id || 1) * 83492791)) >>>
+      0;
+    const sideSgn = (vHash & 8) ? 1 : -1;
+    const vKind = vHash % 5;
+    const barrelMat = getMat("#4A89B8", { roughness: 0.56, metalness: 0.14 });
+    const altRoofHex = (h.roofColor || "").toUpperCase() === "#4B9B96" ? "#D16A42" : "#4B9B96";
+    const altRoofMat = getMat(altRoofHex, { roughness: 0.72, metalness: 0.04, tex: "tile" });
+
+    if (vKind === 0) {
+      // 1-Story Plastered Side Annex Wing
+      const wingW = 1.18;
+      const wingH = floorH * 0.88;
+      const wingD = D * 0.72;
+      const wx = sideSgn * (W / 2 + wingW / 2 - 0.06);
+      const wz = -0.08;
+      addBox(g, wingW + 0.24, stiltH + 0.48, wingD + 0.24, stonePlinthMat, wx, (stiltH - 0.48) / 2, wz, false, true);
+      addBox(g, wingW, wingH, wingD, wallMat, wx, baseY + wingH / 2, wz);
+      const wRoof = addBox(g, wingW + 0.44, 0.12, wingD + 0.36, altRoofMat, wx + sideSgn * 0.08, baseY + wingH + 0.12, wz);
+      wRoof.rotation.z = sideSgn * -0.34;
+      // Framed small side window
+      addBox(g, 0.09, 0.42, 0.44, trim, wx + sideSgn * (wingW / 2 + 0.02), baseY + wingH * 0.56, wz, false, false);
+      addBox(g, 0.11, 0.32, 0.32, winMat, wx + sideSgn * (wingW / 2 + 0.03), baseY + wingH * 0.56, wz, false, false);
+    } else if (vKind === 1) {
+      // Open Timber Lean-To Veranda & Work Porch with blue rainwater barrel
+      const wingW = 1.08;
+      const wingD = D * 0.74;
+      const wx = sideSgn * (W / 2 + wingW / 2 - 0.04);
+      addBox(g, wingW + 0.18, stiltH + 0.42, wingD + 0.2, stonePlinthMat, wx, (stiltH - 0.42) / 2, 0, false, true);
+      const postX = wx + sideSgn * (wingW * 0.38);
+      for (const pz of [-wingD * 0.38, wingD * 0.38]) {
+        addBox(g, 0.1, floorH * 0.86, 0.1, timberDeckMat, postX, baseY + floorH * 0.43, pz);
+      }
+      const pRoof = addBox(g, wingW + 0.36, 0.1, wingD + 0.3, roofMat, wx + sideSgn * 0.06, baseY + floorH * 0.88, 0);
+      pRoof.rotation.z = sideSgn * -0.32;
+      addBox(g, 0.34, 0.08, 0.86, timberDeckMat, wx + sideSgn * 0.1, baseY + 0.32, -0.2);
+      addCyl(g, 0.17, 0.17, 0.46, 8, barrelMat, wx + sideSgn * 0.08, baseY + 0.23, wingD * 0.24);
+    } else if (vKind === 2 && floors >= 2) {
+      // Exterior Masonry Side Stairway climbing to a 2nd-floor timber landing door
+      const sx = sideSgn * (W / 2 + 0.30);
+      const steps = 5;
+      for (let s = 0; s < steps; s++) {
+        const t = s / (steps - 1);
+        const topY = baseY + 0.22 + t * (floorH - 0.16);
+        const sz = D * 0.34 - t * (D * 0.56);
+        const sh = topY - (-0.42);
+        addBox(g, 0.56, sh, 0.42, stonePlinthMat, sx, -0.42 + sh / 2, sz, true, true);
+      }
+      // Solid plastered outer parapet wall alongside the staircase
+      const par = addBox(g, 0.12, 0.52, D * 0.72, wallMat, sx + sideSgn * 0.28, baseY + floorH * 0.62, D * 0.04, true, true);
+      par.rotation.x = 0.52;
+      // Upper side landing door
+      addBox(g, 0.09, 0.84, 0.48, trim, sideSgn * (W / 2 + 0.02), baseY + floorH + 0.42, -D * 0.2, false, false);
+      addBox(g, 0.11, 0.78, 0.42, timberDeckMat, sideSgn * (W / 2 + 0.03), baseY + floorH + 0.39, -D * 0.2, false, false);
+    } else if (vKind === 3 && style === "house" && floors >= 2) {
+      // Ground-Floor Twin Plastered Archway Arcade across front facade
+      const arcZ = D / 2 + 0.17;
+      for (const px of [-W * 0.34, 0, W * 0.34]) {
+        addBox(g, 0.24, floorH * 0.92, 0.34, wallMat, px, baseY + floorH * 0.46, arcZ);
+      }
+      addBox(g, W * 0.76, 0.24, 0.36, wallMat, 0, baseY + floorH * 0.84, arcZ);
+      addBox(g, W * 0.82, 0.09, 0.42, trim, 0, baseY + floorH * 0.97, arcZ, false, true);
+      for (const ax of [-W * 0.17, W * 0.17]) {
+        for (const cx of [-0.26, 0.26]) {
+          addBox(g, 0.18, 0.18, 0.32, wallMat, ax + cx, baseY + floorH * 0.66, arcZ, false, false).rotation.z = Math.PI / 4;
+        }
+      }
+    } else {
+      // Cozy Front Stoop Bench & Rain Barrel / terracotta pots
+      addBox(g, 0.78, 0.08, 0.28, timberDeckMat, sideSgn * 0.72, baseY + 0.32, D / 2 + 0.26);
+      for (const lx of [-0.28, 0.28]) {
+        addBox(g, 0.08, 0.32, 0.22, timberDeckMat, sideSgn * 0.72 + lx, baseY + 0.16, D / 2 + 0.26, false);
+      }
+      addCyl(g, 0.17, 0.17, 0.46, 8, barrelMat, -sideSgn * (W * 0.38), baseY + 0.23, D / 2 + 0.26);
+    }
   }
 
   // SimCity BuildIt-style Upgrade Level Visuals (Lv.2–5)

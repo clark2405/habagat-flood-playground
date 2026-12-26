@@ -333,10 +333,10 @@ const ENV = {
     dir: { color: 0xfff5e0, intensity: 1.46 },
     sun: false,
     colors: {
-      sea: [0.22, 0.26, 0.26], deep: [0.10, 0.20, 0.24], beach: 0.40,
-      low: [0.38, 0.36, 0.31], mid: [0.44, 0.41, 0.35], high: [0.24, 0.42, 0.14],
+      sea: [0.34, 0.34, 0.28], deep: [0.14, 0.28, 0.30], beach: 0.34,
+      low: [0.24, 0.45, 0.085], mid: [0.20, 0.39, 0.065], high: [0.28, 0.49, 0.11],
     },
-    water: { shallow: [0.14, 0.48, 0.48], deep: [0.05, 0.26, 0.34] },
+    water: { shallow: [0.16, 0.68, 0.72], deep: [0.04, 0.35, 0.48] },
     outer: { sea: false, reach: 430, rings: 64, step0: 1.0, amp: 0.6, rise: 0.8, freq: 0.02 },
     backdrop: { kind: "city", color: 0x626c74, count: 190, radius: 200, spread: 150 },
   },
@@ -397,6 +397,7 @@ export default function ThreeCanvas({
   snapshotRef = null,
   presetType = "coastal",
   mapEpoch = 0,
+  fiestaActive = false,
 }) {
   const containerRef = useRef(null);
   const raycasterRef = useRef(new THREE.Raycaster());
@@ -422,6 +423,7 @@ export default function ThreeCanvas({
   const focusTargetRef = useRef(focusTarget);
   const selectedRef = useRef(selectedItem);
   const ghostSpecRef = useRef(ghostSpec);
+  const fiestaActiveRef = useRef(fiestaActive);
   const onPaintRef = useRef(onPaint);
   const onCommitPathRef = useRef(onCommitPath);
   const onHoverCellRef = useRef(onHoverCell);
@@ -464,6 +466,7 @@ export default function ThreeCanvas({
   focusTargetRef.current = focusTarget;
   selectedRef.current = selectedItem;
   ghostSpecRef.current = ghostSpec;
+  fiestaActiveRef.current = fiestaActive;
   onPaintRef.current = onPaint;
   onCommitPathRef.current = onCommitPath;
   onHoverCellRef.current = onHoverCell;
@@ -1164,8 +1167,8 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     const waterWallMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
-      roughness: 0.14,
-      metalness: 0.04,
+      roughness: 0.08,
+      metalness: 0.05,
       depthWrite: false,
       side: THREE.FrontSide,
     });
@@ -2625,6 +2628,92 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       return g;
     };
 
+    const createFishingLaunch = (rnd = Math.random) => {
+      const g = new THREE.Group();
+      const whiteHull = new THREE.MeshStandardMaterial({ color: 0xfaf7f2, roughness: 0.7 });
+      const stripeCols = [0x2f546e, 0x4b9b96];
+      const stripeMat = new THREE.MeshStandardMaterial({
+        color: stripeCols[Math.floor(rnd() * stripeCols.length)], roughness: 0.68,
+      });
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0xb58a5e, roughness: 0.86 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x355866, roughness: 0.25, metalness: 0.2 });
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0xd96643, roughness: 0.65 });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.56, 1.08), whiteHull);
+      hull.position.y = 0.22;
+      hull.castShadow = true;
+      g.add(hull);
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(0.68, 0.96, 4), whiteHull);
+      bow.rotation.z = -Math.PI / 2;
+      bow.rotation.y = Math.PI / 4;
+      bow.position.set(1.66, 0.24, 0);
+      g.add(bow);
+      const sheer = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.16, 1.14), stripeMat);
+      sheer.position.y = 0.36;
+      g.add(sheer);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.08, 0.98), deckMat);
+      deck.position.y = 0.52;
+      g.add(deck);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.78, 0.86), whiteHull);
+      cabin.position.set(-0.22, 0.94, 0);
+      cabin.castShadow = true;
+      g.add(cabin);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.1, 0.98), stripeMat);
+      roof.position.set(-0.22, 1.36, 0);
+      roof.castShadow = true;
+      g.add(roof);
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.64), glassMat);
+      windshield.position.set(0.31, 1.04, 0);
+      g.add(windshield);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 1.45, 6), woodMat);
+      mast.position.set(0.42, 1.24, 0);
+      g.add(mast);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.045, 5, 12), ringMat);
+      ring.position.set(-0.22, 0.92, 0.46);
+      g.add(ring);
+      g.scale.setScalar(1.22);
+      return g;
+    };
+
+    const createRowSkiff = (rnd = Math.random) => {
+      const g = new THREE.Group();
+      const bodyCols = [0xd46b42, 0x5a9ec4, 0xe9b85c];
+      const hullMat = new THREE.MeshStandardMaterial({
+        color: bodyCols[Math.floor(rnd() * bodyCols.length)], roughness: 0.72,
+      });
+      const gunMat = new THREE.MeshStandardMaterial({ color: 0xfaf5ec, roughness: 0.78 });
+      const soleMat = new THREE.MeshStandardMaterial({ color: 0x8b6239, roughness: 0.92 });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.3, 0.74), hullMat);
+      hull.position.y = 0.12;
+      hull.castShadow = true;
+      g.add(hull);
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.62, 4), hullMat);
+      bow.rotation.z = -Math.PI / 2;
+      bow.rotation.y = Math.PI / 4;
+      bow.position.set(1.06, 0.14, 0);
+      g.add(bow);
+      const stern = new THREE.Mesh(new THREE.ConeGeometry(0.37, 0.48, 4), hullMat);
+      stern.rotation.z = Math.PI / 2;
+      stern.rotation.y = Math.PI / 4;
+      stern.position.set(-0.98, 0.14, 0);
+      g.add(stern);
+      // Inner wood sole and slim side gunwales so the painted hull reads from above
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.05, 0.56), soleMat);
+      sole.position.y = 0.255;
+      g.add(sole);
+      for (const gz of [-0.35, 0.35]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.09), gunMat);
+        rail.position.set(0, 0.3, gz);
+        g.add(rail);
+      }
+      for (const tx of [-0.35, 0.35]) {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.66), woodMat);
+        seat.position.set(tx, 0.3, 0);
+        g.add(seat);
+      }
+      g.scale.setScalar(1.28);
+      return g;
+    };
+
     const createMangroveTree = () => createSculptedMangrove(foliageMats);
 
     const createDrain = () => {
@@ -3067,6 +3156,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       });
     }
     let lastResidentReport = 0;
+    let lastFiestaBurst = 0;
     let lastFrameTime = 0;
 
     // ── Calm Velvety Meadow (Curved grass ribbons + yard-edge blooms) ────────
@@ -3885,7 +3975,7 @@ transformed.x += mBend;`
         // Seeded: props must land in the same spots every rebuild
         const prnd = seededRng(strSeed("props:" + presetType));
 
-        // ── Automatic Cut-Stone Harbor Quays, Coping Caps, Connected Oak Railings & Recessed Steps ──
+        // ── Automatic Cut-Stone Harbor Quays, Coping Caps, Connected Oak Railings & Grand Stairs ──
         {
           const qStoneGeos = [];
           const qCapGeos = [];
@@ -3902,15 +3992,27 @@ transformed.x += mBend;`
               if (el.kind === "rescue_dock" || el.kind === "boardwalk_pier") return Math.hypot(el.x - gx, el.y - gy) < 4.5;
               return false;
             });
-          const coastalStairs =
+          const sceneStairs =
             presetType === "coastal"
               ? [
-                  { gx: 59.5, gy: 36.4, steps: 5 },
-                  { gx: 36.5, gy: 42.2, steps: 4 },
+                  { gx: 59.5, gy: 36.2, steps: 6, width: 4.4, dir: [0, 1] },
+                  { gx: 36.5, gy: 42.2, steps: 4, width: 2.6, dir: [0, 1] },
                 ]
-              : [];
+              : presetType === "river"
+              ? [{ gx: 45.2, gy: 34.5, steps: 5, width: 3.2, dir: [1, 0] }]
+              : presetType === "urban"
+              ? [
+                  { gx: 37.5, gy: 48.2, steps: 5, width: 3.8, dir: [0, 1] },
+                  { gx: 63.5, gy: 47.8, steps: 5, width: 3.8, dir: [0, 1] },
+                ]
+              : [{ gx: 40.0, gy: 34.8, steps: 5, width: 3.4, dir: [0, 1] }];
           const nearStair = (gx, gy) =>
-            coastalStairs.some((st) => Math.hypot(st.gx - gx, st.gy - gy) < 2.4);
+            sceneStairs.some((st) => {
+              const alongX = st.dir[0] !== 0;
+              const rx = alongX ? 1.8 : st.width * 0.48 + 0.35;
+              const ry = alongX ? st.width * 0.48 + 0.35 : 1.8;
+              return Math.abs(st.gx - gx) < rx && Math.abs(st.gy - gy) < ry;
+            });
 
           const paveBuf = sim.pave;
           const quayMap = new Map();
@@ -3920,10 +4022,16 @@ transformed.x += mBend;`
               for (let gx = 1; gx < W - 1; gx++) {
                 const idx = gy * W + gx;
                 const e = elev[idx];
-                if (e < 0.85 || paveBuf[idx] !== 3 || nearStair(gx, gy)) continue;
+                if (e < 0.40 || (paveBuf[idx] !== 3 && paveBuf[idx] !== 1) || nearStair(gx, gy)) continue;
                 const waterDirs = [];
                 for (const [dx, dy] of dirs) {
-                  if (elev[(gy + dy) * W + (gx + dx)] < 0.45) waterDirs.push([dx, dy]);
+                  const nx1 = gx + dx, ny1 = gy + dy;
+                  const nx2 = gx + 2 * dx, ny2 = gy + 2 * dy;
+                  const nearDrop = elev[ny1 * W + nx1] < 0.35;
+                  const bankDrop =
+                    nx2 >= 0 && nx2 < W && ny2 >= 0 && ny2 < H &&
+                    elev[ny2 * W + nx2] < 0.15 && paveBuf[ny1 * W + nx1] === 0;
+                  if (nearDrop || bankDrop) waterDirs.push([dx, dy]);
                 }
                 if (!waterDirs.length) continue;
                 quayMap.set(idx, {
@@ -3938,13 +4046,15 @@ transformed.x += mBend;`
             }
             for (const q of quayMap.values()) {
               const { gx, gy, wx, wz, e, waterDirs } = q;
-              const wallH = e + 0.12 - (-1.45);
-              pushBox(qStoneGeos, 1.10, wallH, 1.10, wx, -1.45 + wallH / 2, wz);
-              pushBox(qCapGeos, 1.16, 0.14, 1.16, wx, e + 0.15, wz);
+              const [dx, dy] = waterDirs[0];
+              const qx = wx + dx * 0.18;
+              const qz = wz + dy * 0.18;
+              const wallH = Math.max(1.2, e + 0.12 - (-1.45));
+              pushBox(qStoneGeos, 1.22, wallH, 1.22, qx, -1.45 + wallH / 2, qz);
+              pushBox(qCapGeos, 1.28, 0.14, 1.28, qx, e + 0.15, qz);
               if (!nearBridgeOrPier(gx, gy)) {
-                const [dx, dy] = waterDirs[0];
-                const px = wx + dx * 0.42;
-                const pz = wz + dy * 0.42;
+                const px = qx + dx * 0.46;
+                const pz = qz + dy * 0.46;
                 pushBox(qWoodGeos, 0.13, 0.62, 0.13, px, e + 0.46, pz);
                 const nk = (gy + (dx !== 0 ? 1 : 0)) * W + (gx + (dy !== 0 ? 1 : 0));
                 const nq = quayMap.get(nk);
@@ -3960,32 +4070,37 @@ transformed.x += mBend;`
             }
           }
 
-          if (presetType === "coastal") {
-            // 2 recessed cut-stone waterfront stairways hugging the headland shore edge cleanly
-            const addStoneStairs = (gx, gy, steps = 5) => {
-              const baseE = Math.max(1.15, elev[Math.floor(gy) * W + Math.floor(gx)] || 1.42);
-              const wx = gx - W / 2 + 0.5;
-              const wz = gy - H / 2 + 0.5;
-              const pitch = 0.42;
-              for (let s = 0; s < steps; s++) {
-                const t = steps > 1 ? s / (steps - 1) : 0;
-                const topY = baseE + 0.08 - t * (baseE + 0.20);
-                const sh = topY - (-1.45);
-                pushBox(qStoneGeos, 2.5, sh, 0.48, wx, -1.45 + sh / 2, wz + s * pitch);
-                pushBox(qCapGeos, 2.56, 0.08, 0.50, wx, topY + 0.01, wz + s * pitch);
-              }
-              // Low sloped stone cheek walls seated snugly along the stairs
-              const totalLen = (steps - 1) * pitch + 0.48;
-              const wallMidZ = wz + ((steps - 1) * pitch) / 2;
-              for (const ox of [-1.34, 1.34]) {
-                const ch = baseE * 0.65 + 1.45;
-                pushBox(qStoneGeos, 0.24, ch, totalLen, wx + ox, -1.45 + ch / 2, wallMidZ);
-                pushBox(qCapGeos, 0.28, 0.10, totalLen + 0.04, wx + ox, -1.45 + ch + 0.03, wallMidZ);
-              }
-            };
-            for (const st of coastalStairs) {
-              addStoneStairs(st.gx, st.gy, st.steps);
+          // Grand recessed cut-stone waterfront stairways hugging the shore edge flush
+          const addStoneStairs = (st) => {
+            const { gx, gy, steps = 5, width = 3.2, dir = [0, 1] } = st;
+            const alongX = dir[0] !== 0;
+            const baseE = Math.max(1.15, elev[Math.floor(gy) * W + Math.floor(gx)] || 1.42);
+            const wx = gx - W / 2 + 0.5;
+            const wz = gy - H / 2 + 0.5;
+            const pitch = 0.42;
+            for (let s = 0; s < steps; s++) {
+              const t = steps > 1 ? s / (steps - 1) : 0;
+              const topY = baseE + 0.08 - t * (baseE + 0.20);
+              const sh = topY - (-1.45);
+              const sx = wx + (alongX ? s * pitch * dir[0] : 0);
+              const sz = wz + (alongX ? 0 : s * pitch * dir[1]);
+              pushBox(qStoneGeos, alongX ? 0.48 : width, sh, alongX ? width : 0.48, sx, -1.45 + sh / 2, sz);
+              pushBox(qCapGeos, alongX ? 0.50 : width + 0.06, 0.08, alongX ? width + 0.06 : 0.50, sx, topY + 0.01, sz);
             }
+            const totalLen = (steps - 1) * pitch + 0.48;
+            const midOff = ((steps - 1) * pitch) / 2;
+            const offSide = width / 2 + 0.14;
+            for (const sgn of [-1, 1]) {
+              const ch = baseE * 0.65 + 1.45;
+              const cx = wx + (alongX ? midOff * dir[0] : sgn * offSide);
+              const cz = wz + (alongX ? sgn * offSide : midOff * dir[1]);
+              pushBox(qStoneGeos, alongX ? totalLen : 0.24, ch, alongX ? 0.24 : totalLen, cx, -1.45 + ch / 2, cz);
+              pushBox(qCapGeos, alongX ? totalLen + 0.04 : 0.28, 0.10, alongX ? 0.28 : totalLen + 0.04, cx, -1.45 + ch + 0.03, cz);
+            }
+          };
+          for (const st of sceneStairs) addStoneStairs(st);
+
+          if (presetType === "coastal") {
             // Low stone garden retaining wall beside the East pocket beach
             for (let gx = 83; gx <= 88; gx += 1.0) {
               const e = elev[35 * W + Math.floor(gx)] || 1.35;
@@ -4192,169 +4307,68 @@ transformed.x += mBend;`
           addScatter("rock", () => createSmoothCoastalRock(prnd, foliageMats),
             gather(10, (e) => e > -0.15 && e < 0.55, { minS: 0.8, maxS: 1.25 }), { shadow: false });
 
-          if (presetType !== "coastal") {
-            const fenceSpots = [];
-            const laundrySpots = [];
-            housesRef.current.forEach((h, hi) => {
-              const e = elev[Math.floor(h.y) * W + Math.floor(h.x)];
-              if (e < 0.45) return;
-              const bx = h.x - W / 2 + 0.5, bz = h.y - H / 2 + 0.5;
-              if (hi % 2 === 0) {
-                const a = prnd() * Math.PI * 2;
-                fenceSpots.push({ x: bx + Math.cos(a) * 2.3, y: e, z: bz + Math.sin(a) * 2.3, ry: a + Math.PI / 2, s: 1 });
-              }
-              if (hi % 3 === 1) {
-                const a = prnd() * Math.PI * 2;
-                laundrySpots.push({ x: bx + Math.cos(a) * 2.6, y: e, z: bz + Math.sin(a) * 2.6, ry: prnd() * Math.PI, s: 1 });
-              }
-            });
-            addScatter("fence", () => createFence(), fenceSpots, { shadow: false });
-            addScatter("laundry", () => createLaundryLine(prnd), laundrySpots, { shadow: false });
-          }
+          // Curated waterfront market stalls on dry paved plazas
+          const villageStalls =
+            presetType === "coastal"
+              ? [[35.2, 41.2, 0.2], [63.5, 33.8, -0.35]]
+              : presetType === "river"
+              ? [[64.5, 25.0, Math.PI * 0.5], [40.5, 22.0, 0.15]]
+              : [[43.0, 34.5, -0.25]];
+          const stallSpots = villageStalls
+            .filter(([gx, gy]) => elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.35)
+            .map(([gx, gy, ry]) => ({
+              x: gx - W / 2 + 0.5,
+              y: elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5),
+              z: gy - H / 2 + 0.5,
+              ry,
+              s: 1.0,
+            }));
+          addScatter("stall", () => createMarketStall(prnd), stallSpots);
         } else {
-          // ── Urban: streets, poles and street furniture ──────────────────────
-          // The city preset was the worst offender — a flat grey plane with dark
-          // specks on it. What a barangay street actually has is asphalt, a
-          // forest of utility poles, and clutter along the kerb.
-          const roadMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4d, roughness: 0.95 });
-          const markMat = new THREE.MeshStandardMaterial({ color: 0xe8e2cf, roughness: 0.9 });
-          const canalX = W * 0.48;
-
-          // Ribbon geometry that samples the heightmap, so the road drapes over
-          // the ground instead of guillotining it.
-          const buildRoad = (pts, halfW, y0) => {
-            const pos = [], idx = [];
-            for (let s = 0; s < pts.length; s++) {
-              const p = pts[s];
-              const q = pts[Math.min(s + 1, pts.length - 1)];
-              const r = pts[Math.max(s - 1, 0)];
-              let dx = q.x - r.x, dz = q.z - r.z;
-              const l = Math.hypot(dx, dz) || 1;
-              dx /= l; dz /= l;
-              const nx = -dz, nz = dx;
-              for (const sgn of [-1, 1]) {
-                const wx = p.x + nx * halfW * sgn;
-                const wz = p.z + nz * halfW * sgn;
-                pos.push(wx, elevAt(wx, wz) + y0, wz);
-              }
-            }
-            for (let s = 0; s < pts.length - 1; s++) {
-              const a = s * 2, b = s * 2 + 1, c = s * 2 + 2, d = s * 2 + 3;
-              // Winding matters: wound the other way (a,c,b / b,c,d) the geometric
-              // normal of an east-west carriageway points DOWN, so every road on
-              // the map was back-face culled and the urban preset rendered as bare
-              // ground with lamps standing on it. The cross streets survived only
-              // because a ribbon running north-south winds the opposite way.
-              idx.push(a, b, c, b, d, c);
-            }
-            const geo = new THREE.BufferGeometry();
-            geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-            geo.setIndex(idx);
-            geo.computeVertexNormals();
-            return geo;
-          };
-
-          const roadRows = [15, 25, 35, 45, 55];
-          const roadParts = [], markParts = [];
-          for (const gy of roadRows) {
-            // Two carriageways so the canal is spanned by a gap, not paved over.
-            for (const [x0, x1] of [[6, canalX - 3.2], [canalX + 3.2, W - 6]]) {
-              const pts = [];
-              for (let x = x0; x <= x1; x += 2) pts.push({ x: x - W / 2, z: gy - H / 2 });
-              if (pts.length < 2) continue;
-              roadParts.push(buildRoad(pts, 1.5, 0.07));
-              // Dashed centre line.
-              for (let x = x0 + 1; x < x1 - 1; x += 5) {
-                const seg = [{ x: x - W / 2, z: gy - H / 2 }, { x: x + 2 - W / 2, z: gy - H / 2 }];
-                markParts.push(buildRoad(seg, 0.09, 0.1));
-              }
-            }
-          }
-          // One cross street on the dry side of the canal.
-          {
-            const pts = [];
-            for (let y = 8; y <= H - 8; y += 2) pts.push({ x: 20 - W / 2, z: y - H / 2 });
-            roadParts.push(buildRoad(pts, 1.4, 0.07));
-            const pts2 = [];
-            for (let y = 8; y <= H - 8; y += 2) pts2.push({ x: 72 - W / 2, z: y - H / 2 });
-            roadParts.push(buildRoad(pts2, 1.4, 0.07));
-          }
-          if (roadParts.length) {
-            const rm = new THREE.Mesh(mergeGeometries(roadParts, false), roadMat);
-            rm.receiveShadow = true;
-            rm.renderOrder = 0;
-            propsGroup.add(rm);
-          }
-          if (markParts.length) {
-            propsGroup.add(new THREE.Mesh(mergeGeometries(markParts, false), markMat));
-          }
-
-          // Footbridges over the canal on every road line.
-          {
-            const bridgeParts = [];
-            for (const gy of roadRows) {
-              const bx = canalX - W / 2;
-              const bz = gy - H / 2;
-              const deck = new THREE.BoxGeometry(8.0, 0.22, 3.0);
-              deck.translate(bx, Math.max(elevAt(bx, bz), 0) + 0.75, bz);
-              bridgeParts.push(deck);
-              for (const rz of [-1.4, 1.4]) {
-                const rail = new THREE.BoxGeometry(8.0, 0.5, 0.14);
-                rail.translate(bx, Math.max(elevAt(bx, bz), 0) + 1.1, bz + rz);
-                bridgeParts.push(rail);
-              }
-            }
-            const bm = new THREE.Mesh(mergeGeometries(bridgeParts, false), concreteMat);
-            bm.castShadow = true;
-            bm.receiveShadow = true;
-            propsGroup.add(bm);
-          }
-
-          // Utility poles marching down both sides of every street. These are the
-          // verticals the flat city was completely missing.
+          // ── Urban (Kalye Siete): pave-aligned lamps, parked tricycles, market stalls & manicured trees ──
           const lampSpots = [];
-          for (const gy of roadRows) {
-            for (let x = 8; x < W - 8; x += 7) {
-              if (Math.abs(x - canalX) < 5) continue;
-              const side = (x / 7) % 2 < 1 ? -1 : 1;
-              const wx = x - W / 2, wz = gy - H / 2 + side * 2.4;
-              lampSpots.push({ x: wx, y: elevAt(wx, wz), z: wz, ry: side > 0 ? Math.PI : 0, s: 0.95 + prnd() * 0.2 });
+          const trikeSpots = [];
+          const paveBuf = sim.pave;
+          if (paveBuf) {
+            for (let gy = 10; gy < H - 10; gy += 8) {
+              for (let gx = 10; gx < W - 10; gx += 11) {
+                const idx = gy * W + gx;
+                if (paveBuf[idx] !== 1 || elev[idx] < 0.8) continue;
+                if (housesRef.current.some((h) => Math.hypot(h.x - gx, h.y - gy) < 3.6)) continue;
+                const wx = gx - W / 2 + 0.5;
+                const wz = gy - H / 2 + 0.5;
+                lampSpots.push({ x: wx + 1.1, y: elevAt(wx + 1.1, wz), z: wz + 1.1, ry: (gx + gy) % 2 === 0 ? 0 : Math.PI, s: 0.96 });
+                if (trikeSpots.length < 6 && prnd() > 0.35) {
+                  trikeSpots.push({ x: wx - 0.6, y: elevAt(wx - 0.6, wz), z: wz - 0.6, ry: prnd() * Math.PI * 2, s: 1.0 });
+                }
+              }
             }
           }
           addScatter("lamp", () => createStreetLamp(), lampSpots);
-
-          // Kerbside life: stalls, parked tricycles, planters.
-          const stallSpots = [], trikeSpots = [];
-          for (const gy of roadRows) {
-            for (let x = 12; x < W - 12; x += 9) {
-              if (Math.abs(x - canalX) < 6) continue;
-              if (prnd() > 0.55) {
-                const wx = x - W / 2 + prnd() * 2, wz = gy - H / 2 + (prnd() > 0.5 ? 2.7 : -2.7);
-                stallSpots.push({ x: wx, y: elevAt(wx, wz), z: wz, ry: prnd() * Math.PI * 2, s: 1 });
-              }
-              if (prnd() > 0.45) {
-                const wx = x - W / 2 + prnd() * 3, wz = gy - H / 2 + (prnd() > 0.5 ? 1.9 : -1.9);
-                trikeSpots.push({ x: wx, y: elevAt(wx, wz), z: wz, ry: prnd() * 0.5 + (prnd() > 0.5 ? 0 : Math.PI), s: 1 });
-              }
-            }
-          }
-          addScatter("stall", () => createMarketStall(prnd), stallSpots);
           addScatter("trike", () => createTricycle(prnd), trikeSpots);
 
-          // Clean urban greenery: sculpted bushes, cloud trees, canal palms & boulders
+          const urbanStalls = [[63.0, 23.0, 0.1], [70.0, 23.0, -0.15], [35.0, 22.0, 0.25]];
+          const stallSpots = urbanStalls
+            .filter(([gx, gy]) => elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.35)
+            .map(([gx, gy, ry]) => ({
+              x: gx - W / 2 + 0.5,
+              y: elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5),
+              z: gy - H / 2 + 0.5,
+              ry,
+              s: 1.0,
+            }));
+          addScatter("stall", () => createMarketStall(prnd), stallSpots);
+
+          // Clean manicured park/perimeter greenery respecting paved avenues & buildings
           addScatter("bush", () => createSculptedBush(prnd, foliageMats, false),
-            gather(18, dryLand, { minS: 0.78, maxS: 1.15 }), { shadow: false });
+            gather(22, dryLand, { minS: 0.80, maxS: 1.12 }), { shadow: false });
           addScatter("ctree", () => createCloudTree(prnd, foliageMats),
-            gather(12, dryLand, { minS: 0.82, maxS: 1.12, reserveR: 2 }));
-          addScatter("rock", () => createSmoothCoastalRock(prnd, foliageMats),
-            gather(10, (e, px) => e > -0.15 && e < 0.75 && Math.abs(px - canalX) < 10,
-              { minS: 0.75, maxS: 1.15 }), { shadow: false });
+            gather(16, dryLand, { minS: 0.86, maxS: 1.14, reserveR: 2 }));
           addScatter("palm", () => createSculptedPalm(prnd, foliageMats),
-            gather(12, (e, px) => e > 0.45 && e < 2.4 && Math.abs(px - canalX) < 14,
-              { minS: 0.82, maxS: 1.08, reserveR: 1 }));
+            gather(16, (e) => e > 0.5 && e < 2.6, { minS: 0.86, maxS: 1.12, reserveR: 2 }));
         }
 
-        // Boats belong in deep clear water, well clear of piers and bridge arches.
+        // Boats (3 distinct classes: bangka, fishing launch, wooden row skiff) in clear deep water
         {
           const liveElemsNow = elementsRef.current || [];
           const clearOfDocks = (px, py) =>
@@ -4365,28 +4379,59 @@ transformed.x += mBend;`
               return true;
             });
           const taken = [];
-          const spawnBoatAt = (px, py, yaw = null) => {
+          const spawnBoatAt = (px, py, yaw = null, kind = "bangka") => {
             taken.push({ x: px, y: py });
-            const bproto = getProto("boat" + (taken.length % 3), () => createBangkaBoat(prnd));
+            const key = `${kind}${taken.length % 3}`;
+            const bproto = getProto(key, () =>
+              kind === "launch"
+                ? createFishingLaunch(prnd)
+                : kind === "skiff"
+                ? createRowSkiff(prnd)
+                : createBangkaBoat(prnd)
+            );
             const boat = new THREE.Mesh(bproto.geometry, bproto.material);
             boat.rotation.y = yaw !== null ? yaw : prnd() * Math.PI * 2;
             boat.castShadow = true;
-            boat.position.set(px - W / 2, SEA_LEVEL, py - H / 2);
+            boat.position.set(px - W / 2, SEA_LEVEL + 0.05, py - H / 2);
             propsGroup.add(boat);
             boatAnchors.push({ obj: boat, x: px - W / 2, z: py - H / 2 });
           };
-          if (presetType === "coastal") {
-            const curatedBoats = [
-              [48, 28, Math.PI * 0.48],   // upper canal between the two arched bridges
-              [54, 48, -0.35],            // central harbor mouth
-              [60, 56, 0.25],             // mid turquoise bay
-              [31, 56, 0.52],             // west harbor approach
-              [78, 52, -0.45],            // east turquoise bay
-              [84, 59, 0.12],             // front-right cutaway corner bay
-            ];
-            for (const [bx, by, yaw] of curatedBoats) {
+          const fleets = {
+            coastal: [
+              [49, 28, Math.PI * 0.48, "skiff"],
+              [45, 45, -0.55, "launch"],
+              [55, 50, -0.30, "bangka"],
+              [32, 55, 0.50, "bangka"],
+              [73, 47, -0.65, "skiff"],
+              [81, 56, 0.18, "bangka"],
+            ],
+            river: [
+              [54, 27, Math.PI * 0.42, "skiff"],
+              [52, 39, -0.25, "bangka"],
+              [43, 55, 0.35, "launch"],
+              [47, 60, -0.45, "skiff"],
+            ],
+            urban: [
+              [47, 34, Math.PI * 0.5, "skiff"],
+              [47, 56, 0.2, "launch"],
+              [62, 56, -0.35, "bangka"],
+              [76, 55, 0.4, "skiff"],
+              [34, 57, -0.15, "bangka"],
+            ],
+            island: [
+              [40, 46, -0.3, "launch"],
+              [31, 52, 0.45, "bangka"],
+              [52, 50, -0.45, "bangka"],
+              [63.5, 38, Math.PI * 0.5, "skiff"],
+              [78, 49, 0.25, "skiff"],
+              [86, 46, -0.55, "bangka"],
+            ],
+          };
+          const curatedBoats = fleets[presetType];
+          if (curatedBoats) {
+            for (const [bx, by, yaw, kind] of curatedBoats) {
               const e = elev[Math.floor(by) * W + Math.floor(bx)];
-              if (e < -0.9) spawnBoatAt(bx, by, yaw);
+              if (e < -0.6) spawnBoatAt(bx, by, yaw, kind);
             }
           } else {
             const want = isVillage ? 6 : 3;
@@ -4396,7 +4441,7 @@ transformed.x += mBend;`
               const e = elev[py * W + px];
               const clear = taken.every((t) => Math.hypot(t.x - px, t.y - py) > 8) && clearOfDocks(px, py);
               if (e > -2.8 && e < -0.9 && clear) {
-                spawnBoatAt(px, py);
+                spawnBoatAt(px, py, null, attempt % 3 === 0 ? "skiff" : "bangka");
               }
             }
           }
@@ -4661,6 +4706,19 @@ transformed.x += mBend;`
           }
           elemGroup.remove(entry.group);
           elemEntries.delete(id);
+        }
+      }
+
+      // Festive Barangay Fiesta gold & coral sparkles over village plazas
+      if (fiestaActiveRef.current && time - lastFiestaBurst > 0.45) {
+        lastFiestaBurst = time;
+        const pool = housesRef.current || [];
+        if (pool.length) {
+          const hp = pool[Math.floor(Math.random() * pool.length)];
+          const fwx = hp.x - W / 2 + 0.5;
+          const fwz = hp.y - H / 2 + 0.5;
+          const fwy = Math.max(SEA_LEVEL + 0.5, elevAtW(fwx, fwz)) + 2.6;
+          spawnPuffBurst(fwx, fwy, fwz, Math.random() > 0.45 ? 0xf6cf69 : 0xf0a899);
         }
       }
 
@@ -5011,7 +5069,7 @@ transformed.x += mBend;`
             r.dot.visible = true;
             r.dot.material.color.setHex(0xe06d53);
             r.dot.position.y = 1.12 + Math.sin(time * 8 + r.phase) * 0.08;
-          } else if (nearLandmark === "fiesta_arch" || nearLandmark === "court") {
+          } else if (fiestaActiveRef.current || nearLandmark === "fiesta_arch" || nearLandmark === "court") {
             r.dot.visible = true;
             r.dot.material.color.setHex(0xe9b44c);
             r.dot.position.y = 1.06 + Math.sin(time * 4 + r.phase) * 0.06;
