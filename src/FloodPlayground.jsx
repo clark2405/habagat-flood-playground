@@ -24,7 +24,9 @@ import {
   createDefaultHouse,
   createDefaultElement,
   computeBarangayMetrics,
+  computeHouseBoost,
   applyExtendedElementsToSim,
+  applyBarangayStarterLayout,
   gradeTyphoonRun,
   computeRoadFacingAngle,
   findMostAtRiskHouse,
@@ -34,7 +36,7 @@ import {
   decodeUint8Array,
 } from "./barangayData";
 import { createBarangayResidents } from "./residentData";
-import { evaluateQuests } from "./questData";
+import { evaluateQuests, QUEST_CHAPTERS } from "./questData";
 import {
   STARTER_BLUEPRINTS,
   loadUserBlueprints,
@@ -42,12 +44,13 @@ import {
   createBlueprintFromHouse,
 } from "./blueprintData";
 
-const STORAGE_KEY = "habagat_cluster_v2";
+const STORAGE_KEY = "habagat_cluster_v4";
 
 const VISUAL_STYLES = [
+  { id: "toycraft", label: "Townscaper Crisp" },
+  { id: "diorama", label: "Diorama Tilt" },
   { id: "ink", label: "Paralives Ink" },
   { id: "pastel", label: "Soft Pastel" },
-  { id: "clean", label: "Clean 3D" },
 ];
 
 const LENS_MODES = [
@@ -116,13 +119,16 @@ function saveClusterStore(store) {
 function buildInitialBarangay(key) {
   const preset = PRESETS[key] || PRESETS.coastal;
   const meta = BARANGAYS[key] || BARANGAYS.coastal;
+  const sim = createSim(key);
+  applyBarangayStarterLayout(sim, key);
+  const starter = meta.starterHouses || preset.houses;
   return {
-    houses: preset.houses.map((h, i) => normalizeHouse(h, i)),
+    houses: starter.map((h, i) => normalizeHouse(h, i)),
     elements: (meta.starterElements || []).map((el) => ({ ...el })),
     budget: meta.startBudget,
     completedSignals: [],
     claimedQuests: [],
-    sim: createSim(key),
+    sim,
   };
 }
 
@@ -250,7 +256,7 @@ export default function FloodPlayground() {
   const [sandboxMode, setSandboxMode] = useState(true);
 
   const [uiMode, setUiMode] = useState("build"); // "live" | "build"
-  const [visualStyle, setVisualStyle] = useState("ink"); // "ink" | "pastel" | "clean"
+  const [visualStyle, setVisualStyle] = useState("toycraft"); // "toycraft" | "diorama" | "ink" | "pastel"
   const [overlayMode, setOverlayMode] = useState("none"); // "none" | "elevation" | "defense" | "flow"
   const [photoMode, setPhotoMode] = useState(false);
   const [simSpeed, setSimSpeed] = useState(1); // 1 | 2
@@ -258,6 +264,12 @@ export default function FloodPlayground() {
 
   const [activeTab, setActiveTab] = useState("select"); // select | terrain | build | defense
   const [buildSubTab, setBuildSubTab] = useState("catalog"); // catalog | blueprints
+  const [buildCategory, setBuildCategory] = useState("all"); // all | homes | civic | landmarks
+  const [defenseCategory, setDefenseCategory] = useState("all"); // all | flood | parks | coastal
+  const [sunAzimuth, setSunAzimuth] = useState(122);
+  const [cameraFov, setCameraFov] = useState(27);
+  const [tiltShift, setTiltShift] = useState(false);
+  const [postcardFrame, setPostcardFrame] = useState(true);
   const [autoFaceStreet, setAutoFaceStreet] = useState(true);
   const [questsModalTab, setQuestsModalTab] = useState("goals"); // goals | advisor
   const [userBlueprints, setUserBlueprints] = useState(() => loadUserBlueprints());
@@ -286,6 +298,9 @@ export default function FloodPlayground() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [showClusterModal, setShowClusterModal] = useState(false);
   const [showQuestsModal, setShowQuestsModal] = useState(false);
+  const [clipboardOpen, setClipboardOpen] = useState(true);
+  const [fiestaActive, setFiestaActive] = useState(false);
+  const [hoverInfo, setHoverInfo] = useState(null);
   const [reportCard, setReportCard] = useState(null);
   const [shareUrl, setShareUrl] = useState("");
   const [copied, setCopied] = useState(false);
@@ -311,6 +326,8 @@ export default function FloodPlayground() {
   const completedRef = useRef(completedSignals);
   const claimedQuestsRef = useRef(claimedQuests);
   const notifiedQuestsRef = useRef(new Set());
+  const fiestaTimerRef = useRef(null);
+  const lastHoverRef = useRef(0);
   const brushRadiusRef = useRef(brushRadius);
   const brushStrengthRef = useRef(brushStrength);
   const activeKeyRef = useRef(activePresetKey);
@@ -345,6 +362,12 @@ export default function FloodPlayground() {
     const id = setTimeout(() => setToast(null), 3200);
     return () => clearTimeout(id);
   }, [toast]);
+
+  useEffect(() => {
+    return () => {
+      if (fiestaTimerRef.current) clearTimeout(fiestaTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     syncAllToSim(sim.current, elements, houses);
@@ -748,6 +771,11 @@ export default function FloodPlayground() {
     return sim.current.water[gy * W + gx] || 0;
   }, [selectedHouseObj, stats.tick]);
 
+  const selectedHouseBoost = useMemo(
+    () => (selectedHouseObj ? computeHouseBoost(selectedHouseObj, houses, elements) : null),
+    [selectedHouseObj, houses, elements]
+  );
+
   const handlePanelUpdate = useCallback(
     (patch, costDelta = 0) => {
       if (!panelState) return;
@@ -884,6 +912,48 @@ export default function FloodPlayground() {
     showToast(`Spotted at-risk home: ${risk.house.name} (${reason})`);
   }, [showToast]);
 
+  const handleUpgradeHouse = useCallback(
+    (houseId, cost) => {
+      const target = housesRef.current.find((h) => h.id === houseId);
+      if (!target) return;
+      const curLv = Math.max(1, Math.min(5, target.upgradeLevel || 1));
+      if (curLv >= 5) return;
+      if (!sandboxMode && budgetRef.current < cost) {
+        showToast(`Need ₱${cost.toLocaleString()} to upgrade to Lv.${curLv + 1}`);
+        return;
+      }
+      pushUndo();
+      const nextLv = curLv + 1;
+      setHouses((prev) =>
+        prev.map((h) => (h.id === houseId ? normalizeHouse({ ...h, upgradeLevel: nextLv }) : h))
+      );
+      if (!sandboxMode) setBudget((b) => Math.max(0, b - cost));
+      if (nextLv >= 5) {
+        sound.playFanfare();
+        showToast(`${target.name} reached Lv.5 EPIC Bayanihan Crown!`);
+      } else {
+        sound.playBuild();
+        showToast(`Upgraded ${target.name} to Lv.${nextLv}/5!`);
+      }
+    },
+    [pushUndo, sandboxMode, showToast]
+  );
+
+  const handlePetFauna = useCallback(
+    (animal) => {
+      if (!animal) return;
+      sound.playPop(680);
+      const reaction =
+        animal.species === "duck"
+          ? "Quack! Happy waddle!"
+          : animal.species === "carabao"
+          ? "Gentle rumble! Loves the ear scratch!"
+          : "Happy wagging tail!";
+      showToast(`You petted ${animal.name}! ${reaction}`);
+    },
+    [showToast]
+  );
+
   const enterLiveMode = () => {
     setUiMode("live");
     setTool("select");
@@ -934,14 +1004,48 @@ export default function FloodPlayground() {
 
   const takePostcardSnapshot = () => {
     if (!snapshotRef.current) return;
-    try {
-      const dataUrl = snapshotRef.current();
+    const downloadUrl = (href) => {
       const a = document.createElement("a");
-      a.href = dataUrl;
+      a.href = href;
       a.download = `habagat-${activePresetKey}-${timeOfDay}.png`;
       a.click();
       sound.playPop(620);
-      showToast("Saved barangay postcard!");
+      showToast(postcardFrame ? "Saved polaroid barangay postcard!" : "Saved barangay postcard!");
+    };
+    try {
+      const rawUrl = snapshotRef.current();
+      if (!postcardFrame) {
+        downloadUrl(rawUrl);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const pad = 28;
+        const bot = 68;
+        const c = document.createElement("canvas");
+        c.width = img.width + pad * 2;
+        c.height = img.height + pad + bot;
+        const ctx = c.getContext("2d");
+        if (!ctx) {
+          downloadUrl(rawUrl);
+          return;
+        }
+        ctx.fillStyle = "#FAF5EC";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, pad, pad);
+        ctx.strokeStyle = "#DED3C1";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pad, pad, img.width, img.height);
+        const brgyName = BARANGAYS[activePresetKey]?.name || "Barangay";
+        const moodLbl = timeOfDay.charAt(0).toUpperCase() + timeOfDay.slice(1);
+        const liveM = computeBarangayMetrics(housesRef.current, elementsRef.current, statsRef.current);
+        ctx.fillStyle = "#4A3C34";
+        ctx.font = "700 22px Georgia, serif";
+        ctx.fillText(`${brgyName}  ·  ${moodLbl}  ·  Pop ${liveM.population}  ·  Morale ${liveM.morale}%`, pad + 6, c.height - 26);
+        downloadUrl(c.toDataURL("image/png"));
+      };
+      img.onerror = () => downloadUrl(rawUrl);
+      img.src = rawUrl;
     } catch {
       showToast("Could not export snapshot in this browser.");
     }
@@ -1165,17 +1269,62 @@ export default function FloodPlayground() {
         metrics,
         completedSignals,
         claimedQuests,
+        presetKey: activePresetKey,
       }),
-    [houses, elements, stats, metrics, completedSignals, claimedQuests]
+    [houses, elements, stats, metrics, completedSignals, claimedQuests, activePresetKey]
   );
   const readyQuestCount = quests.filter((q) => q.done && !q.claimed).length;
   const claimedCount = quests.filter((q) => q.claimed).length;
+
+  const activeChapter = useMemo(() => {
+    for (const ch of [1, 2, 3]) {
+      if (quests.some((q) => !q.isDirective && q.chapter === ch && !q.claimed)) return ch;
+    }
+    return 3;
+  }, [quests]);
+
+  const visibleTasks = useMemo(() => {
+    const unclaimed = quests.filter((q) => !q.claimed);
+    const ready = unclaimed.filter((q) => q.done);
+    const directives = unclaimed.filter((q) => q.isDirective && !q.done);
+    const chapterTasks = unclaimed.filter((q) => !q.isDirective && !q.done && q.chapter === activeChapter);
+    const laterTasks = unclaimed.filter((q) => !q.isDirective && !q.done && q.chapter > activeChapter);
+    return [...ready, ...directives, ...chapterTasks, ...laterTasks].slice(0, 3);
+  }, [quests, activeChapter]);
+
+  const displayMorale = Math.min(100, metrics.morale + (fiestaActive ? 8 : 0));
+
+  const startFiesta = useCallback(
+    (msg) => {
+      if (fiestaTimerRef.current) clearTimeout(fiestaTimerRef.current);
+      setFiestaActive(true);
+      sound.playFanfare();
+      showToast(msg || "Barangay Fiesta! Confetti bursts & +8% morale for 25s!");
+      fiestaTimerRef.current = window.setTimeout(() => {
+        setFiestaActive(false);
+        fiestaTimerRef.current = null;
+      }, 25000);
+    },
+    [showToast]
+  );
+
+  const toggleFiesta = useCallback(() => {
+    if (fiestaActive) {
+      if (fiestaTimerRef.current) clearTimeout(fiestaTimerRef.current);
+      fiestaTimerRef.current = null;
+      setFiestaActive(false);
+      sound.playUiTick();
+      showToast("Fiesta wrapped up — back to quiet coastal calm.");
+    } else {
+      startFiesta();
+    }
+  }, [fiestaActive, showToast, startFiesta]);
 
   useEffect(() => {
     for (const q of quests) {
       if (q.done && !q.claimed && !notifiedQuestsRef.current.has(q.id)) {
         notifiedQuestsRef.current.add(q.id);
-        showToast(`Goal ready: "${q.title}" — click Trophy to claim ₱${q.reward.toLocaleString()}!`);
+        showToast(`Goal ready: "${q.title}" — click Claim for +₱${q.reward.toLocaleString()}!`);
         break;
       }
     }
@@ -1186,10 +1335,14 @@ export default function FloodPlayground() {
       if (!q || !q.done || q.claimed) return;
       setClaimedQuests((prev) => (prev.includes(q.id) ? prev : [...prev, q.id]));
       setBudget((b) => b + q.reward);
-      sound.playFanfare();
-      showToast(`Claimed "${q.title}" · +₱${q.reward.toLocaleString()}!`);
+      if (q.isDirective) {
+        startFiesta(`Directive complete: "${q.title}" · +₱${q.reward.toLocaleString()} & Barangay Fiesta!`);
+      } else {
+        sound.playFanfare();
+        showToast(`Claimed "${q.title}" · +₱${q.reward.toLocaleString()}!`);
+      }
     },
-    [showToast]
+    [showToast, startFiesta]
   );
 
   const readiness = useMemo(
@@ -1203,6 +1356,77 @@ export default function FloodPlayground() {
       }),
     [houses, elements, stats, metrics]
   );
+
+  const handleQuestAction = useCallback(
+    (q) => {
+      const act = q?.action;
+      if (!act) return;
+      sound.playUiTick();
+      if (act.type === "equip_elem") {
+        setUiMode("build");
+        setActiveTab("defense");
+        setDefenseCategory(act.category || "all");
+        setSelectedItem(null);
+        setTemplateElement(createDefaultElement(act.kind, 0, 0, 0));
+        setTool(`elem:${act.kind}`);
+        showToast(`Equipped ${ELEMENT_CATALOG[act.kind]?.label || act.kind} — click map to place!`);
+      } else if (act.type === "equip_build") {
+        setUiMode("build");
+        setActiveTab("build");
+        setBuildSubTab("catalog");
+        setBuildCategory(act.category || "all");
+        setSelectedItem(null);
+        setTemplateHouse(createDefaultHouse(act.style, 0, 0, 0));
+        setTool(`build:${act.style}`);
+        showToast(`Equipped ${BUILDING_CATALOG[act.style]?.label || act.style} — click land to place!`);
+      } else if (act.type === "equip_terrain") {
+        setUiMode("build");
+        setActiveTab("terrain");
+        setSelectedItem(null);
+        if (act.spline) setBrushMode("spline");
+        setTool(act.tool);
+        showToast(`Equipped ${act.tool} (${act.spline ? "Spline" : "Brush"}) — drag across land!`);
+      } else if (act.type === "spot_risk") {
+        handleSpotRisk();
+      } else if (act.type === "start_signal") {
+        if (readiness.overallScore < 55) {
+          setQuestsModalTab("advisor");
+          setShowQuestsModal(true);
+          showToast("Tip: Review Readiness Check or click S1/S2 below to test storm defenses!");
+        } else {
+          const sig = TYPHOON_SIGNALS.find((s) => s.id === act.signalId);
+          if (sig) triggerSignal(sig);
+        }
+      }
+    },
+    [handleSpotRisk, readiness.overallScore, showToast]
+  );
+
+  const handleHoverCell = useCallback((gx, gy) => {
+    const now = performance.now();
+    if (now - lastHoverRef.current < 90) return;
+    lastHoverRef.current = now;
+    const S = sim.current;
+    if (!S || gx < 0 || gx >= W || gy < 0 || gy >= H) {
+      setHoverInfo(null);
+      return;
+    }
+    const idx = gy * W + gx;
+    const elev = S.elev[idx] || 0;
+    const water = S.water[idx] || 0;
+    const pave = S.pave[idx] || 0;
+    const mang = S.mang[idx] || 0;
+    const drn = S.drn[idx] || 0;
+    let label = "Meadow";
+    if (elev < -0.15) label = water > 0.05 || elev < SEA_LEVEL ? "Waterway" : "Shoreline";
+    else if (mang) label = "Mangrove";
+    else if (drn) label = "Drain";
+    else if (pave === 3) label = "Cobble Plaza";
+    else if (pave === 2) label = "Bioswale";
+    else if (pave === 1) label = "Asphalt Lane";
+    else if (elev < 0.25) label = "Beach";
+    setHoverInfo({ gx, gy, elev, water, label });
+  }, []);
 
   useEffect(() => {
     if (!storm) return undefined;
@@ -1226,7 +1450,7 @@ export default function FloodPlayground() {
       ? "#C98718"
       : "#558B58";
 
-  const currentStyleLabel = VISUAL_STYLES.find((s) => s.id === visualStyle)?.label || "Paralives Ink";
+  const currentStyleLabel = VISUAL_STYLES.find((s) => s.id === visualStyle)?.label || "Townscaper Crisp";
   const currentLensLabel = LENS_MODES.find((l) => l.id === overlayMode)?.label || "Lens";
   const hasFloodgates = elements.some((el) => el.kind === "floodgate");
   const activeSigSpec = signalRemaining > 0 && activeSignalId !== "calm"
@@ -1257,11 +1481,16 @@ export default function FloodPlayground() {
         timeOfDay={timeOfDay}
         visualStyle={visualStyle}
         overlayMode={overlayMode}
+        sunAzimuth={sunAzimuth}
+        cameraFov={cameraFov}
+        tiltShift={tiltShift}
+        fiestaActive={fiestaActive}
         brushRadius={brushRadius}
         brushMode={brushMode}
         autoFaceStreet={autoFaceStreet}
         cameraPreset={cameraPreset}
         onPaint={handlePaint}
+        onHoverCell={handleHoverCell}
         onCommitPath={handleCommitPath}
         onSelect={(item) => {
           setSelectedItem(item);
@@ -1271,6 +1500,7 @@ export default function FloodPlayground() {
         onPlaceItem={handlePlaceItem}
         onResidentStats={setResidentStats}
         onResidentInspect={setResidentInspect}
+        onPetFauna={handlePetFauna}
         onStrokeStart={pushUndo}
         onDragStart={pushUndo}
         onStopFollow={() => setFollowResidentId(null)}
@@ -1295,23 +1525,108 @@ export default function FloodPlayground() {
 
       {photoMode && (
         <div id="photo-mode-bar" className="para-card hud-interactive photo-mode-bar">
+          <div className="photo-studio-group">
+            <button
+              id="photo-mood-day"
+              type="button"
+              className={`paper-pill ${timeOfDay === "day" ? "active" : ""}`}
+              style={{ padding: "3px 7px", fontSize: 10.5 }}
+              onClick={() => setTimeOfDay("day")}
+              title="Daylight"
+            >
+              <Icons.Sun style={{ width: 12, height: 12 }} />
+            </button>
+            <button
+              id="photo-mood-sunset"
+              type="button"
+              className={`paper-pill ${timeOfDay === "sunset" ? "active" : ""}`}
+              style={{ padding: "3px 7px", fontSize: 10.5 }}
+              onClick={() => setTimeOfDay("sunset")}
+              title="Golden Sunset"
+            >
+              <Icons.Sunset style={{ width: 12, height: 12 }} />
+            </button>
+            <button
+              id="photo-mood-night"
+              type="button"
+              className={`paper-pill ${timeOfDay === "night" ? "active" : ""}`}
+              style={{ padding: "3px 7px", fontSize: 10.5 }}
+              onClick={() => setTimeOfDay("night")}
+              title="Night Lights"
+            >
+              <Icons.Moon style={{ width: 12, height: 12 }} />
+            </button>
+          </div>
+          <span className="photo-studio-sep" />
+          <label className="photo-studio-group" htmlFor="photo-sun-slider">
+            <span>Sun</span>
+            <input
+              id="photo-sun-slider"
+              type="range"
+              min="0"
+              max="360"
+              step="5"
+              value={sunAzimuth}
+              onChange={(e) => setSunAzimuth(+e.target.value)}
+              className="para-slider"
+              style={{ width: 70 }}
+            />
+          </label>
+          <label className="photo-studio-group" htmlFor="photo-fov-slider">
+            <span>FOV {cameraFov}°</span>
+            <input
+              id="photo-fov-slider"
+              type="range"
+              min="26"
+              max="58"
+              step="1"
+              value={cameraFov}
+              onChange={(e) => setCameraFov(+e.target.value)}
+              className="para-slider"
+              style={{ width: 64 }}
+            />
+          </label>
+          <span className="photo-studio-sep" />
+          <button
+            id="photo-tilt-btn"
+            type="button"
+            className={`paper-pill ${tiltShift ? "active" : ""}`}
+            style={{ padding: "4px 9px", fontSize: 10.5 }}
+            onClick={() => setTiltShift((v) => !v)}
+            title="Toggle miniature diorama tilt-shift blur"
+          >
+            <Icons.Aperture style={{ width: 12, height: 12 }} />
+            Tilt-Shift
+          </button>
+          <button
+            id="photo-frame-btn"
+            type="button"
+            className={`paper-pill ${postcardFrame ? "active" : ""}`}
+            style={{ padding: "4px 9px", fontSize: 10.5 }}
+            onClick={() => setPostcardFrame((v) => !v)}
+            title="Stamp warm oat-paper Polaroid frame on export"
+          >
+            Frame
+          </button>
+          <span className="photo-studio-sep" />
           <button
             id="photo-export-btn"
             type="button"
             className="paper-pill active"
+            style={{ padding: "4px 10px", fontSize: 10.5 }}
             onClick={takePostcardSnapshot}
           >
-            <Icons.Camera style={{ width: 13, height: 13 }} />
+            <Icons.Camera style={{ width: 12, height: 12 }} />
             Save Postcard
           </button>
           <button
             id="photo-exit-btn"
             type="button"
             className="paper-pill"
+            style={{ padding: "4px 9px", fontSize: 10.5 }}
             onClick={() => setPhotoMode(false)}
           >
-            <Icons.Eye style={{ width: 13, height: 13 }} />
-            Show HUD (H)
+            Exit (H)
           </button>
         </div>
       )}
@@ -1435,14 +1750,125 @@ export default function FloodPlayground() {
               {residentStats.evacuating > 0 && ` · evac ${residentStats.sheltered}/${residentStats.evacuating}`}
             </button>
             <span className="vital-chip">
-              <Icons.Smile style={{ width: 12, height: 12, color: "#C98718" }} />
-              <strong>{metrics.morale}%</strong>
+              <Icons.Smile style={{ width: 12, height: 12, color: fiestaActive ? "#E06D53" : "#C98718" }} />
+              <strong>{displayMorale}%</strong>{fiestaActive ? " 🎉" : ""}
             </span>
             <span className="vital-chip">
               <Icons.Droplet style={{ width: 12, height: 12, color: "#5AA8A4" }} />
               <strong>{stats.water.toFixed(0)}</strong>m³
             </span>
           </div>
+
+          {!activeSigSpec && (
+            <div id="task-tracker-card" className="para-card task-tracker-card">
+              <div className="task-tracker-head">
+                <span className="task-chapter-label">
+                  <Icons.ClipboardCheck style={{ width: 13, height: 13, color: "var(--accent-teal-deep)", flexShrink: 0 }} />
+                  <span>{QUEST_CHAPTERS[activeChapter] || "Barangay Tasks"}</span>
+                </span>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                  <button
+                    id="task-open-all-btn"
+                    type="button"
+                    className="paper-pill"
+                    style={{ padding: "2px 6px", fontSize: 9.5 }}
+                    onClick={() => {
+                      setQuestsModalTab("goals");
+                      setShowQuestsModal(true);
+                      sound.playUiTick();
+                    }}
+                    title="View all Bayanihan Goals & Readiness Check"
+                  >
+                    All ({claimedCount}/{quests.length})
+                  </button>
+                  <button
+                    id="task-tracker-toggle"
+                    type="button"
+                    className="paper-pill"
+                    style={{ padding: "2px 5px" }}
+                    onClick={() => {
+                      setClipboardOpen((o) => !o);
+                      sound.playUiTick();
+                    }}
+                    title={clipboardOpen ? "Collapse Captain's Clipboard" : "Expand Captain's Clipboard"}
+                  >
+                    <Icons.ChevronLeft
+                      style={{
+                        width: 11,
+                        height: 11,
+                        transform: clipboardOpen ? "rotate(90deg)" : "rotate(-90deg)",
+                        transition: "transform 160ms ease",
+                      }}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {clipboardOpen && (
+                <div className="task-tracker-list">
+                  {visibleTasks.length === 0 ? (
+                    <div className="task-item ready">
+                      <div className="task-item-top">
+                        <span className="task-item-title">All Tasks Complete!</span>
+                      </div>
+                      <span className="task-item-desc">Celebrate with Barangay Fiesta or test Typhoon Signal #4.</span>
+                    </div>
+                  ) : (
+                    visibleTasks.map((q) => (
+                      <div
+                        key={q.id}
+                        id={`task-item-${q.id}`}
+                        className={`task-item ${q.done ? "ready" : q.isDirective ? "directive" : ""}`}
+                      >
+                        <div className="task-item-top">
+                          <span className="task-item-title">
+                            {q.isDirective ? "★ " : ""}{q.title}
+                          </span>
+                          <span className="res-trait-pill" style={{ fontSize: 9, padding: "1px 5px", flexShrink: 0 }}>
+                            +₱{q.reward.toLocaleString()}
+                          </span>
+                        </div>
+                        <span className="task-item-desc">{q.desc}</span>
+                        <div className="task-item-foot">
+                          <div className="quest-progress" style={{ flex: 1, marginTop: 0, height: 5 }}>
+                            <div
+                              className="quest-progress-fill"
+                              style={{
+                                width: `${q.pct}%`,
+                                background: q.done ? "var(--accent-sage)" : q.isDirective ? "var(--accent-teal)" : "var(--accent-honey)",
+                              }}
+                            />
+                          </div>
+                          {q.done ? (
+                            <button
+                              id={`task-claim-${q.id}`}
+                              type="button"
+                              className="quest-claim-btn"
+                              style={{ padding: "2px 7px", fontSize: 9.5 }}
+                              onClick={() => claimQuest(q)}
+                            >
+                              Claim
+                            </button>
+                          ) : q.action ? (
+                            <button
+                              id={`task-action-${q.id}`}
+                              type="button"
+                              className="task-action-btn"
+                              onClick={() => handleQuestAction(q)}
+                            >
+                              {q.action.label}
+                            </button>
+                          ) : (
+                            <span className="pm-hint" style={{ fontSize: 9 }}>{q.current}/{q.target}</span>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {activeSigSpec && (
             <div id="typhoon-banner" className="para-card typhoon-banner">
@@ -1540,6 +1966,14 @@ export default function FloodPlayground() {
               title="Cozy Night Lights"
             >
               <Icons.Moon style={{ width: 12, height: 12 }} />
+            </button>
+            <button
+              id="btn-fiesta"
+              className={`bubble-btn ${fiestaActive ? "fiesta-active" : ""}`}
+              onClick={toggleFiesta}
+              title={fiestaActive ? "End Barangay Fiesta" : "Launch Barangay Fiesta (25s celebration)"}
+            >
+              <Icons.Sparkles style={{ width: 12, height: 12 }} />
             </button>
 
             <span className="cluster-sep" />
@@ -1880,18 +2314,27 @@ export default function FloodPlayground() {
                   <Icons.Magnet style={{ width: 10, height: 10 }} /> Auto-Face
                 </button>
                 <span className="cluster-sep" style={{ height: 14 }} />
-                <button
-                  id="btn-build-catalog"
-                  type="button"
-                  className={`paper-pill ${buildSubTab === "catalog" ? "active" : ""}`}
-                  style={{ padding: "2px 7px", fontSize: 10 }}
-                  onClick={() => {
-                    setBuildSubTab("catalog");
-                    sound.playUiTick();
-                  }}
-                >
-                  Catalog
-                </button>
+                {[
+                  { id: "all", label: "All" },
+                  { id: "homes", label: "Homes" },
+                  { id: "civic", label: "Civic" },
+                  { id: "landmarks", label: "Landmarks" },
+                ].map((cat) => (
+                  <button
+                    key={cat.id}
+                    id={`build-cat-${cat.id}`}
+                    type="button"
+                    className={`paper-pill ${buildSubTab === "catalog" && buildCategory === cat.id ? "active" : ""}`}
+                    style={{ padding: "2px 7px", fontSize: 10 }}
+                    onClick={() => {
+                      setBuildSubTab("catalog");
+                      setBuildCategory(cat.id);
+                      sound.playUiTick();
+                    }}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
                 <button
                   id="btn-build-blueprints"
                   type="button"
@@ -1922,6 +2365,41 @@ export default function FloodPlayground() {
                 >
                   <Icons.Magnet style={{ width: 10, height: 10 }} /> Auto-Face
                 </button>
+                <span className="cluster-sep" style={{ height: 14 }} />
+                {[
+                  { id: "all", label: "All" },
+                  { id: "flood", label: "Flood" },
+                  { id: "parks", label: "Parks" },
+                  { id: "coastal", label: "Coastal" },
+                ].map((cat) => (
+                  <button
+                    key={cat.id}
+                    id={`def-cat-${cat.id}`}
+                    type="button"
+                    className={`paper-pill ${defenseCategory === cat.id ? "active" : ""}`}
+                    style={{ padding: "2px 7px", fontSize: 10 }}
+                    onClick={() => {
+                      setDefenseCategory(cat.id);
+                      sound.playUiTick();
+                    }}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {hoverInfo && (
+              <div id="hover-cell-readout" className="hover-cell-pill">
+                <span>
+                  {hoverInfo.label} · Elev{" "}
+                  <strong>{hoverInfo.elev >= 0 ? "+" : ""}{hoverInfo.elev.toFixed(1)}m</strong>
+                </span>
+                {hoverInfo.water > 0.04 && (
+                  <span style={{ color: "#2E6F6B" }}>
+                    · {hoverInfo.water.toFixed(1)}m water
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -1931,7 +2409,7 @@ export default function FloodPlayground() {
               <div className="select-hint-card">
                 <Icons.Cursor style={{ width: 18, height: 18, color: "var(--accent-apricot)", flexShrink: 0 }} />
                 <span>
-                  Click residents, homes, or floodgates · Drag to move ·
+                  Click residents, homes, animals, or floodgates · Drag to move ·
                   <span className="key-cap">WASD</span> pan ·
                   <span className="key-cap">L</span> lens ·
                   <span className="key-cap">G</span> face road ·
@@ -1964,7 +2442,9 @@ export default function FloodPlayground() {
 
             {activeTab === "build" && buildSubTab === "catalog" && (
               <div className="catalog-cards-strip">
-                {Object.values(BUILDING_CATALOG).map((b) => {
+                {Object.values(BUILDING_CATALOG)
+                  .filter((b) => buildCategory === "all" || b.category === buildCategory)
+                  .map((b) => {
                   const cantAfford = !sandboxMode && budget < b.cost;
                   return (
                     <button
@@ -1972,7 +2452,7 @@ export default function FloodPlayground() {
                       id={`build-${b.id}`}
                       className={`cat-card ${tool === `build:${b.id}` ? "active" : ""}`}
                       disabled={cantAfford}
-                      title={`${b.label} · ${b.residents ? `${b.residents} residents` : `Shelter ${b.shelterCapacity}`}`}
+                      title={`${b.label} · ${b.residents ? `${b.residents} residents` : `Shelter ${b.shelterCapacity}`}${b.boostPct ? ` · +${b.boostPct}% ${b.specCategory} boost` : ""}`}
                       onClick={() => {
                         setSelectedItem(null);
                         setTemplateHouse(createDefaultHouse(b.id, 0, 0, 0));
@@ -2036,7 +2516,9 @@ export default function FloodPlayground() {
 
             {activeTab === "defense" && (
               <div className="catalog-cards-strip">
-                {Object.values(ELEMENT_CATALOG).map((el) => {
+                {Object.values(ELEMENT_CATALOG)
+                  .filter((el) => defenseCategory === "all" || el.category === defenseCategory)
+                  .map((el) => {
                   const cantAfford = !sandboxMode && budget < el.cost;
                   return (
                     <button
@@ -2058,32 +2540,36 @@ export default function FloodPlayground() {
                     </button>
                   );
                 })}
-                <button
-                  id="tool-mangrove"
-                  className={`cat-card ${tool === "mangrove" ? "active" : ""}`}
-                  onClick={() => {
-                    setSelectedItem(null);
-                    setTool("mangrove");
-                    sound.playPop(500);
-                  }}
-                  title="Paint coastal mangrove buffers"
-                >
-                  <CatalogIllustration id="mangrove" />
-                  <span className="cat-card-label">Mangroves</span>
-                </button>
-                <button
-                  id="tool-drain"
-                  className={`cat-card ${tool === "drain" ? "active" : ""}`}
-                  onClick={() => {
-                    setSelectedItem(null);
-                    setTool("drain");
-                    sound.playPop(500);
-                  }}
-                  title="Paint kerbside drain grates"
-                >
-                  <CatalogIllustration id="drain" />
-                  <span className="cat-card-label">Drain</span>
-                </button>
+                {(defenseCategory === "all" || defenseCategory === "coastal" || defenseCategory === "parks") && (
+                  <button
+                    id="tool-mangrove"
+                    className={`cat-card ${tool === "mangrove" ? "active" : ""}`}
+                    onClick={() => {
+                      setSelectedItem(null);
+                      setTool("mangrove");
+                      sound.playPop(500);
+                    }}
+                    title="Paint coastal mangrove buffers"
+                  >
+                    <CatalogIllustration id="mangrove" />
+                    <span className="cat-card-label">Mangroves</span>
+                  </button>
+                )}
+                {(defenseCategory === "all" || defenseCategory === "flood") && (
+                  <button
+                    id="tool-drain"
+                    className={`cat-card ${tool === "drain" ? "active" : ""}`}
+                    onClick={() => {
+                      setSelectedItem(null);
+                      setTool("drain");
+                      sound.playPop(500);
+                    }}
+                    title="Paint kerbside drain grates"
+                  >
+                    <CatalogIllustration id="drain" />
+                    <span className="cat-card-label">Drain</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -2100,6 +2586,8 @@ export default function FloodPlayground() {
           waterDepth={selectedWaterDepth}
           sandboxMode={sandboxMode}
           budget={budget}
+          houseBoost={selectedHouseBoost}
+          onUpgrade={handleUpgradeHouse}
           onUpdate={handlePanelUpdate}
           onRotate={handlePanelRotate}
           onClone={handlePanelClone}
@@ -2384,7 +2872,18 @@ export default function FloodPlayground() {
                       className={`quest-card ${q.claimed ? "claimed" : q.done ? "ready" : ""}`}
                     >
                       <div className="quest-card-main">
-                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <span
+                            className="res-trait-pill"
+                            style={{
+                              fontSize: 9,
+                              background: q.isDirective ? "#E2F2F0" : undefined,
+                              color: q.isDirective ? "#2E6F6B" : undefined,
+                              borderColor: q.isDirective ? "#B9DFDC" : undefined,
+                            }}
+                          >
+                            {q.isDirective ? "★ Directive" : `Ch. ${q.chapter || 1}`}
+                          </span>
                           <span className="pm-label" style={{ fontSize: 12.5 }}>{q.title}</span>
                           <span className="res-trait-pill" style={{ fontSize: 9.5 }}>+₱{q.reward.toLocaleString()}</span>
                         </div>
@@ -2415,6 +2914,18 @@ export default function FloodPlayground() {
                           onClick={() => claimQuest(q)}
                         >
                           Claim +₱{q.reward.toLocaleString()}
+                        </button>
+                      ) : q.action ? (
+                        <button
+                          id={`quest-action-${q.id}`}
+                          type="button"
+                          className="task-action-btn"
+                          onClick={() => {
+                            setShowQuestsModal(false);
+                            handleQuestAction(q);
+                          }}
+                        >
+                          {q.action.label}
                         </button>
                       ) : (
                         <span className="res-trait-pill">{q.pct}%</span>
@@ -2454,6 +2965,13 @@ export default function FloodPlayground() {
                           : "var(--accent-apricot)",
                     }}
                   />
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  <span className="pm-boost-chip">
+                    <Icons.Star style={{ width: 10, height: 10 }} />
+                    Avg Boost +{metrics.avgBoostPct || 0}% · {metrics.landmarkCount || 0} Landmarks · {metrics.epicCount || 0} Epic
+                  </span>
                 </div>
 
                 <div className="advisor-grid">

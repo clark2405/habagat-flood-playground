@@ -1,45 +1,164 @@
-# Habagat — Flood CA Playground
+# Habagat 3D — Living Barangay Flood-Defense Builder
 
-Interactive prototype of the flood cellular automata that powers **Habagat**
-(see the project's `AGENTS.md`, Phase 1: "the water is the game").
+A cozy, Filipino-inspired 3D barangay builder and deterministic flood cellular-automata simulator. Shape coastlines and canals, customize every home and landmark with a Paralives-inspired Paramaker and SimCity BuildIt-style specialization upgrades, then test your defenses against Typhoon Signals #1–#4.
 
-This is the reference implementation the Godot port (`src/core/grid/flood_ca.gd`)
-should be validated against — same algorithm, same constants.
+![Habagat 3D — Sunset Diorama Showcase](docs/screenshots/after-showcase.png)
 
-## Run it
+## Before vs. After Graphics Overhaul (Townscaper Crisp)
+
+Inspired by **Townscaper**, **Paralives**, **Tiny Glade**, **Timberborn**, and **SimCity BuildIt**, the Three.js rendering pipeline defaults to **Townscaper Crisp** — a floating **96 × 64** cutaway coastal diorama slab over a soft studio backdrop, with clean tactile architecture, continuous cut-stone quays and oak railings, recessed waterfront stairs, arched oak bridges, sculptural cloud trees, curved coconut palms, and translucent turquoise cutaway water walls (zero ink outlines by default; cycle between **Townscaper Crisp**, **Diorama Tilt**, **Paralives Ink**, and **Soft Pastel** anytime):
+
+| Before | After (Option C — Townscaper Crisp) |
+| :---: | :---: |
+| ![Before graphics overhaul](docs/screenshots/before-graphics.png) | ![After graphics overhaul](docs/screenshots/after-graphics.png) |
+
+**What changed under the hood:**
+- **Floating Cutaway Diorama Slab (`src/ThreeCanvas.jsx`)**: full `96 × 64` playable block floating cleanly over a warm cream studio backdrop (`#fbf5ea`) with a soft studio drop shadow and shadow catcher, warm sandstone earth cutaway walls with a turf/sand lip, translucent turquoise glass water walls with bright aqua meniscus, and outer infinite terrain/trees hidden for a crisp tabletop miniature silhouette.
+- **4 Coherent Handcrafted Barangay Communities (`src/barangayData.js`)**: `applyBarangayStarterLayout` sculpts custom terrain, waterways, bridges, quays, plazas, and street networks across **all 4 scenarios** (`Brgy. Dalampasigan`, `Brgy. Ilog Luntian`, `Brgy. Kalye Siete`, and `Brgy. Pulo Amihan`). Every barangay launches `N/N dry` with connected cobblestone/asphalt streets, arched oak bridges, waterfront piers, curated plaza market stalls, and 3 distinct harbor vessel classes (white outrigger bangkas, wheelhouse fishing launches, and painted wooden row skiffs with gunwales & thwarts).
+- **Watertight Stone Quays, Railings & Stairs (`src/ThreeCanvas.jsx`)**: two-pass `quayMap` auto-generates tight limestone quay embankments along paved waterfront banks with neighbor-connected oak railings (zero orphan posts/bars) and recessed stone stairways seated flush to the shoreline across all 4 maps.
+- **Procedural Tactile Texture Atlas (`src/proceduralTextures.js`)**: cached tileable `<canvas>` albedo and bump maps for troweled plaster, barrel clay roof tiles, corrugated GI sheets, layered nipa thatch, woven sawali matting, warm limestone stone quays, golden-oak timber planks, and sky-tinted reflective window glass with muntins.
+- **Architectural Redesign & 5 Townscaper House Variations (`src/buildingFactory.js`)**: bold ~1.42× toycraft footprints, ceramic roof-matched ridge caps & slim verge trims (no harsh white stripes), selective attic dormers (`Lv.3+` / wide 2F+ non-chapel roofs), and 5 deterministic house variations (**side annex wing**, **open timber lean-to porch + rain barrel**, **exterior masonry side stairway**, **twin archway arcade**, and **front stoop bench**), plus cedar balconies with flower boxes, striped awnings, a whitewashed Kapilya bell tower, deep seabed pier pilings, and a sandstone basketball court (`#D2B28E`).
+- **Sculptural Foliage & Water (`src/foliageFactory.js`, `src/ThreeCanvas.jsx`)**: `CatmullRomCurve3` curved coconut palms with arched broad fronds, puff-normal pillowy cloud trees and mangroves with warm backlit lift, smooth shoreline boulders, saturated turquoise shallow-to-deep water with delicate beach surf curls and caustics, and dry-land/bridge-constrained residents.
+- **Selective GBuffer & Photo Studio**: excludes water, mangroves, scatter props, and cutaway water walls from GTAO/ink edge detection, paired with **Diorama Tilt** 5-tap focus blur and pettable Askal dogs, Itik ducks, and Carabao.
+
+## All 4 Handcrafted Barangay Scenes
+
+| Brgy. Dalampasigan (Coastal Harbor) | Brgy. Ilog Luntian (River Watershed) |
+| :---: | :---: |
+| ![Brgy. Dalampasigan](docs/screenshots/after-graphics.png) | ![Brgy. Ilog Luntian](docs/screenshots/scene-ilog-luntian.png) |
+| **Brgy. Kalye Siete (Heritage Estero)** | **Brgy. Pulo Amihan (Twin Coral Atoll)** |
+| ![Brgy. Kalye Siete](docs/screenshots/scene-kalye-siete.png) | ![Brgy. Pulo Amihan](docs/screenshots/scene-pulo-amihan.png) |
+
+## Photo Studio
+
+![Habagat 3D — Tiny Glade Photo Studio](docs/screenshots/photo-studio.png)
+
+Press **`H`** (or click the camera icon) to enter the **Photo Studio** with live Day / Sunset / Night toggles, **Sun Angle** azimuth (`0–360°`), **FOV** lens zoom (`26–58°`), **Tilt-Shift** focus blur, and an optional warm oat-paper **Polaroid Frame** stamp with barangay caption on PNG export.
+
+---
+
+## Features
+
+### 4 Filipino Barangay Scenarios & Cluster Saves
+- **Brgy. Dalampasigan** — Coastal harbor village with winding canal, stone quays, recessed stairs, 2 arched oak bridges, 2 piers, 3 pavilions, sandstone court, and **18** street-facing homes (`18/18 dry`).
+- **Brgy. Ilog Luntian** — Highland serpentine river & west creek tributary with bioswale terraces, mangroves, 3 oak bridges, retention pond, dock, and **17** riverside homes (`17/17 dry`).
+- **Brgy. Kalye Siete** — Heritage urban estero district with twin perpendicular canals, brass floodgate, solar pump station, cobblestone quays, Plaza Mayor, 3 bridges, and **22** townhomes & civic buildings (`22/22 dry`).
+- **Brgy. Pulo Amihan** — Twin coral lagoon island & east islet linked by a curving strait footbridge, lighthouse tip, stilts over turquoise shallows, 2 docks, cabana boardwalk, seawall, and **16** homes (`16/16 dry`).
+- Persistent browser saves across all 4 barangays via the **Cluster Overview** modal, plus `.json` export/import (including saved user blueprints) and shareable `#map=` links.
+
+### Captain's Clipboard, Directives & Barangay Fiesta
+- **Captain's Clipboard (Collapsible Task Tracker)**: live guided checklist pinned cleanly on the left displaying up to 3 active objectives organized across 3 progression chapters (**`Ch. 1 · Cozy Community`**, **`Ch. 2 · Sponge & Surge Defense`**, **`Ch. 3 · Typhoon Mastery`**).
+- **4 Barangay Signature Directives**: each scenario features its own unique `★` directive (`Dalampasigan Harbor Shield`, `Luntian Watershed Terraces`, `Kalye Siete Estero Network`, `Pulo Amihan Atoll Sanctuary`) awarding **+₱2,500** and triggering an automatic celebration.
+- **1-Click Quick-Equip Shortcuts**: click any task's action button (`Equip Gate →`, `Spot Home →`, `Spline Bio →`, `Build Civic →`, `Test Sig 2 →`) to immediately open the right tab, filter category, and equip the exact tool or camera focus.
+- **Barangay Fiesta Mode**: press the sparkles icon next to Night mood (or claim a Barangay Signature Directive) to launch a 25-second celebration with periodic gold/coral confetti bursts, glowing resident markers, and a **+8% morale boost**.
+- **Live Hover Terrain & Water Readout**: hover anywhere over the diorama to read surface class (`Meadow`, `Cobble Plaza`, `Asphalt Lane`, `Bioswale`, `Mangrove`, `Drain`, `Beach`, `Waterway`), elevation (`m`), and live water depth (`m`).
+
+### Paralives-Inspired Paramaker & Blueprints
+- Click any home or civic building to rename it live, rotate, clone (`I`), demolish (`Delete`), or save as a reusable **Blueprint**.
+- **Shape**: 1–4 stories, 0–3 flood stilt tiers (`Slab` → `High Piers`), 6 roofs (`Hipped`, `Gable`, `Dutch Gable`, `Shed`, `Flat Deck`, `Roof Grdn`), 4 balconies (`None`, `Front`, `Wrap`, `Juliet`), footprint width slider.
+- **Colors**: Continuous HSL color wheel, shade/lightness slider, hex input/copy, recent shades, and Filipino heritage presets (`Vigan`, `Siargao`, `Batanes`, `Fiesta`).
+- **Details (8 add-ons)**: Solar Roof, Water Tank, Veranda Awning, Yard Garden, floating Rescue Bangka, glowing Capiz Parol Lanterns, Sampayan & Clay Pots, and painted Barangay Signboard.
+- **Auto-Face Street (`G`)** snaps placed buildings and props toward the nearest paved lane or plaza.
+- **Draggable Spline Path Tool** previews curved roads, canals, dikes, and bioswales before committing in one undo step (`Brush` / `Spline`).
+
+### SimCity BuildIt-Style Customization & Upgrades
+- **Categorized Catalogs**: single-row filters for **Homes & Civic** (`All`, `Homes`, `Civic`, `Landmarks`, `Blueprints`) and **Defense & Yard** (`All`, `Flood`, `Parks`, `Coastal`).
+- **Lv.1–5 Building Upgrades**: upgrade placed buildings right in Paramaker for population/shelter multipliers and visual flourishes — terracotta window flower boxes (`Lv.2+`), warm corner cornice uplights (`Lv.4+`), and a gilded **Lv.5 EPIC Bayanihan Crown** cupola & golden eaves trim.
+- **Specialization Boost Radii**: **Parks**, **Civic**, **Coastal**, and **Landmarks** project visible coverage rings (in the **Defenses** lens and during placement) that stack up to **+40% per category / +120% total** population boost around nearby homes.
+- **Bespoke Animated Landmarks & Props**:
+  - *Homes & Civic*: `Bahay Kubo`, `Townhouse`, `Barangay Apartment`, `Sari-Sari & Carinderia`, `Bahay na Bato`, **`Capiz Courtyard Villa`**, `Barangay Hall`, `Elevated Evac School`, `Health & Rescue Post`, `Barangay Kapilya`, `Covered Evac Gym`, `Barangay Palengke`.
+  - *Landmarks*: **`Cape Bojeador Lighthouse`** (rotating lantern beam at sunset/night/storm), **`Rizal Kiosko & Monument`**, **`Perya Fiesta Wheel`** (spinning rotor with upright pastel gondolas).
+  - *Flood, Parks & Coastal*: `Seawall / Levee`, `Sandbag Barricade`, `Heavy Pump Station`, `Warning Siren & Lamp`, `Canal Sluice Gate` (open/close toggle), **`Spillway Weir`** (Timberborn-style calibrated crest that holds canals and spills excess surge), `Canal Footbridge`, `Waiting Shed & Trike`, `Basketball Court`, `Bioswale Rain Planter`, `Fiesta Banderitas`, `Acacia & Palm Grove`, `Rescue Bangka Pier`, `Retention Basin`, **`Parol Lamp & PAGASA Flood Gauge`**, and **`Seaside Boardwalk`**.
+
+### Flood Simulation, Data Lenses & Living World
+- **3 Data Lenses (`L`)**: `Elevation` (risk heatmap + contours), `Defenses` (pumps, drains, sponge, barriers, and specialization boost rings), and `Flood Flow` (48 animated runoff chevrons + house vulnerability rings + **Spot Risk** camera glide).
+- **Readiness Check Advisor**: live flood preparedness score covering elevation, shelters, defenses, drainage, and specialization summary (`Avg Boost`, `Landmarks`, `Epic`).
+- **13 Active Tasks per Barangay**: 1 bespoke Barangay Signature Directive + 12 Bayanihan Goals across 3 chapters awarding bonus pesos (including *SimCity Barangay Pride* and *Bayanihan Epic Home*).
+- **Typhoon Signals #1–#4**: live countdown banner, rolling thunder/rain audio, sheet lightning, and graded **S–D Report Cards** with actionable engineering tips.
+- **Living Atmosphere**: named **Kapitbahay** residents with umbrellas and landmark thoughts, follow-camera, cruising barangay tricycles, mixed harbor fleets (bangkas, fishing launches, wooden row skiffs), drifting clouds, circling birds, dusk fireflies, and pettable animals.
+
+---
+
+## Quick Start
 
 ```bash
 npm install
 npm run dev
 ```
 
-Then open the printed localhost URL.
+Open the local URL printed by Vite (default `http://localhost:5173`).
 
-## The algorithm
+To create a production build:
 
-Per tick, in this fixed order (determinism law — never reorder):
+```bash
+npm run build
+```
 
+## Deterministic JS / Unity C# Parity Verification
+
+The core simulation (`src/sim.js`) is strictly deterministic and verified byte-for-byte against the Unity C# verifier (`unity/HabagatSim.Verify`):
+
+```bash
+# Compare live JS fingerprint against committed reference
+node scripts/fingerprint.mjs | diff -u unity/HabagatSim.Verify/fingerprint.txt -
+
+# Run the C# parity verifier
+DOTNET_ROLL_FORWARD=Major dotnet run --project unity/HabagatSim.Verify
+```
+
+> **Invariant**: `src/sim.js` and `unity/HabagatSim.Verify/fingerprint.txt` must always match across all 68 fingerprint lines. Extended barangay props (`floodgate`, `tree_cluster`, `retention_pond`, `spillway`) are stamped onto auxiliary buffers via `applyExtendedElementsToSim` in `src/barangayData.js` without modifying `src/sim.js`.
+
+## Keyboard Shortcuts
+
+| Key | Action |
+| --- | --- |
+| `WASD` / Arrow Keys | Pan camera |
+| `Q` / `E` | Orbit camera left / right |
+| `Space` | Pause / Resume simulation |
+| `B` | Toggle Live / Build mode |
+| `V` / `Esc` | Select tool / clear selection or exit Photo Studio |
+| `L` | Cycle Data Lens (`Off` → `Elevation` → `Defenses` → `Flood Flow`) |
+| `G` | Toggle Auto-Face Street |
+| `R` | Rotate selected or ghost building (+45°) |
+| `I` | Clone / eyedropper selected building or defense style |
+| `H` | Toggle Photo Studio (HUD-free view + snapshot controls) |
+| `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`) | Undo / Redo (25-step history) |
+| `Delete` / `Backspace` | Demolish selected item |
+
+## Core CA Algorithm
+
+Per tick, in fixed deterministic order (`src/sim.js`):
 1. **Rain** — uniform rate added to every land cell.
 2. **Surge** — coastal rows clamped up to surge depth while a storm is active.
-3. **Flow** — for each cell, water moves toward each lower-*head* 4-neighbor,
-   where `head = elevation + water`, at `FLOW_RATE` (0.25) of the head difference.
-   Two-buffer scheme (read `water`, write `next`, then swap) keeps it
-   order-independent enough for gameplay while staying deterministic.
-4. **Drainage + absorption** — drain tiles (pumps) and absorb tiles (mangroves,
-   green cover) subtract from depth; values below `MIN_WATER` snap to 0.
+3. **Flow** — water moves toward each lower-*head* 4-neighbor (`head = elevation + water`) at `FLOW_RATE` (`0.25`) using a two-buffer swap for stability and determinism.
+4. **Drainage + absorption** — pump drains, bioswales, mangroves, retention basins, and tree clusters subtract depth; values below `MIN_WATER` snap to `0`.
 
-## Tuning knobs
+## Project Structure
 
-| Constant | Where | Effect |
-|---|---|---|
-| `FLOW_RATE` | top of `FloodPlayground.jsx` | how fast water spreads. >0.5 goes unstable |
-| `MIN_WATER` | same | denormal cleanup threshold |
-| `SEA_LEVEL` | same | cells at/below this are infinite-reservoir sea |
-| surge depth / ticks | `step()` | storm severity and duration |
-| `drain` / `absorb` values | `paint()` | pump and mangrove strength |
-
-## Files
-
-- `src/FloodPlayground.jsx` — the whole thing: CA, canvas renderer, tools, UI
-- `src/main.jsx` — React entry
-- `src/index.css` — minimal class shims (swap for real Tailwind if you prefer)
+```text
+habagat-flood-playground/
+├── docs/screenshots/               # Before/after, 4 barangay scenes, showcase & Photo Studio PNGs
+├── scripts/fingerprint.mjs         # Deterministic JS simulation fingerprint generator
+├── src/
+│   ├── main.jsx                    # React entry point
+│   ├── index.css                   # Warm oat-paper HUD, Clipboard, Paramaker & Photo Studio styles
+│   ├── FloodPlayground.jsx         # Main app shell, CA loop, HUD, Clipboard, Fiesta, hover readout & modals
+│   ├── ThreeCanvas.jsx             # Three.js scene, post-processing, water/terrain shaders, boats, quays, fauna
+│   ├── proceduralTextures.js       # Cached procedural canvas albedo/bump maps (plaster, tile, thatch, stone, timber, glass)
+│   ├── foliageFactory.js           # Sculpted curved palms, puff-normal cloud trees, mangroves, bushes, boulders & grass
+│   ├── sim.js                      # Locked deterministic flood CA engine (matches Unity C#)
+│   ├── barangayData.js             # 4 sculpted barangay layouts, catalogs, swatches, boost calculator & readiness check
+│   ├── buildingFactory.js          # Procedural 3D buildings (5 house variants), landmarks, props, residents, vehicles, fauna
+│   ├── blueprintData.js            # Starter & user-saved building blueprint library
+│   ├── questData.js                # 3 guided chapters, 4 Barangay Signature Directives & 12 Bayanihan Goals
+│   ├── residentData.js             # Named Kapitbahay resident profiles & contextual thoughts
+│   ├── audio.js                    # Web Audio synthesized rain, thunder, build & UI sound effects
+│   └── components/
+│       ├── ParamakerPanel.jsx      # Tabbed Shape/Colors/Details inspector, HSL wheel & upgrade bar
+│       ├── ResidentCard.jsx        # Named resident inspector & follow-camera card
+│       ├── CatalogIllustrations.jsx# Pastel isometric SVG catalog cards
+│       └── Icons.jsx               # Custom inline icon set
+└── unity/
+    ├── HabagatSim.Verify/          # .NET C# parity verifier + golden fingerprint.txt (68 lines)
+    └── HabagatUnity/               # Unity project mirroring the deterministic sim
+```

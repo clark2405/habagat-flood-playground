@@ -23,7 +23,23 @@ import {
   buildPlaceableElement,
   buildResidentMesh,
   buildTricycleMesh,
+  buildFerrisWheelRotor,
+  buildLighthouseBeam,
+  buildDogMesh,
+  buildDuckMesh,
+  buildCarabaoMesh,
 } from "./buildingFactory";
+import { getTextureLibrary } from "./proceduralTextures";
+import {
+  createSculptedPalm,
+  createCloudTree,
+  createSculptedMangrove,
+  createSculptedBush,
+  createSculptedBanana,
+  createSmoothCoastalRock,
+  createCurvedGrassClumpGeo,
+  applySculptedFoliageShader,
+} from "./foliageFactory";
 
 // ── Paralives Colored-Pencil Outline & Warm Storybook Shader ─────────────────
 // Uses the second derivative of linear view-depth so flat & sloped terrain/water
@@ -37,8 +53,10 @@ const ParalivesStylizeShader = {
     resolution: { value: new THREE.Vector2(1280, 720) },
     cameraNear: { value: 0.5 },
     cameraFar: { value: 1000.0 },
-    uInkStrength: { value: 0.62 },
-    uWarmth: { value: 0.18 },
+    uInkStrength: { value: 0.0 },
+    uWarmth: { value: 0.12 },
+    uTiltShift: { value: 0.0 },
+    uVignette: { value: 0.10 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -56,6 +74,8 @@ const ParalivesStylizeShader = {
     uniform float cameraFar;
     uniform float uInkStrength;
     uniform float uWarmth;
+    uniform float uTiltShift;
+    uniform float uVignette;
     varying vec2 vUv;
 
     float linearizeDepth(float d) {
@@ -68,16 +88,32 @@ const ParalivesStylizeShader = {
     }
 
     void main() {
+      vec2 texel = 1.0 / max(resolution, vec2(1.0));
       vec4 baseCol = texture2D(tDiffuse, vUv);
+
+      // Tiny Glade-inspired diorama tilt-shift focus band blur near top & bottom
+      if (uTiltShift > 0.01) {
+        float blurBand = smoothstep(0.16, 0.50, abs(vUv.y - 0.50)) * uTiltShift;
+        if (blurBand > 0.01) {
+          float rad = blurBand * 5.2;
+          vec3 acc = baseCol.rgb * 0.28;
+          acc += texture2D(tDiffuse, clamp(vUv + vec2(0.0, texel.y * rad), 0.001, 0.999)).rgb * 0.20;
+          acc += texture2D(tDiffuse, clamp(vUv - vec2(0.0, texel.y * rad), 0.001, 0.999)).rgb * 0.20;
+          acc += texture2D(tDiffuse, clamp(vUv + vec2(texel.x * rad * 0.7, texel.y * rad * 0.7), 0.001, 0.999)).rgb * 0.16;
+          acc += texture2D(tDiffuse, clamp(vUv - vec2(texel.x * rad * 0.7, texel.y * rad * 0.7), 0.001, 0.999)).rgb * 0.16;
+          baseCol.rgb = acc;
+        }
+      }
+
       float dC = texture2D(tDepth, vUv).x;
 
-      // Sky dome untouched
+      // Sky dome untouched except gentle vignette
       if (dC >= 0.9994) {
-        gl_FragColor = baseCol;
+        float vigSky = 1.0 - smoothstep(0.45, 0.92, length(vUv - 0.5) * 1.38) * uVignette * 0.55;
+        gl_FragColor = vec4(baseCol.rgb * mix(vec3(0.95, 0.90, 0.84), vec3(1.0), vigSky), baseCol.a);
         return;
       }
 
-      vec2 texel = 1.0 / max(resolution, vec2(1.0));
       float zC = linearizeDepth(dC);
       float zL = viewZAt(vUv - vec2(texel.x, 0.0));
       float zR = viewZAt(vUv + vec2(texel.x, 0.0));
@@ -109,6 +145,10 @@ const ParalivesStylizeShader = {
       col = mix(col, col * warmTint + vec3(0.014, 0.010, 0.006) * (1.0 - smoothstep(0.0, 0.55, luma)), uWarmth);
       // Slight gentle pastel desaturation only in deep harsh hues
       col = mix(vec3(luma), col, 1.04 - uWarmth * 0.14);
+
+      // Subtle warm oat-sepia corner framing vignette
+      float vig = 1.0 - smoothstep(0.42, 0.94, length(vUv - 0.5) * 1.38) * uVignette;
+      col *= mix(vec3(0.92, 0.86, 0.79), vec3(1.0), vig);
 
       gl_FragColor = vec4(max(col, vec3(0.0)), baseCol.a);
     }
@@ -223,9 +263,10 @@ const _mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, 
 // made the landscape read as dry and bland. Big soft patches of lighter and
 // darker growth give the eye something to follow across an empty field.
 const groundTint = (wx, wz) =>
-  (_fbm(wx * 0.055 + 13.7, wz * 0.055 + 31.1) - 0.5) * 0.105 +
-  (_fbm(wx * 0.34 + 71.3, wz * 0.34 + 19.7) - 0.5) * 0.075 +
-  (_fbm(wx * 1.13 + 3.9, wz * 1.13 + 47.1) - 0.5) * 0.035;
+  ((_fbm(wx * 0.055 + 13.7, wz * 0.055 + 31.1) - 0.5) * 0.048 +
+    (_fbm(wx * 0.34 + 71.3, wz * 0.34 + 19.7) - 0.5) * 0.030 +
+    (_fbm(wx * 1.13 + 3.9, wz * 1.13 + 47.1) - 0.5) * 0.015) *
+  0.35;
 
 // Terrain color ramp, shared by the sandbox AND the surrounding land so the two
 // are literally the same material response. Underwater ground darkens with
@@ -248,73 +289,73 @@ function colorFor(e, c) {
 }
 
 const ENV = {
-  // Tropical beach village → sunlit pastel coast + sea-glass water
+  // Option C Townscaper diorama → velvety apple-olive meadow, golden pocket sand & crystal turquoise bay
   coastal: {
-    sky: { zenith: 0x5ca6d8, mid: 0xaad9ee },
-    fog: 0xefe9dd,
-    fogNear: 105,
+    sky: { zenith: 0x4ca2dc, mid: 0xb2e1f5 },
+    fog: 0xfbf5ea,
+    fogNear: 112,
     fogFar: 430,
-    ambient: { color: 0xf4eee4, intensity: 0.44 },
-    dir: { color: 0xfff0c4, intensity: 1.62 },
+    ambient: { color: 0xfbf6ee, intensity: 0.34 },
+    dir: { color: 0xfff5e0, intensity: 1.48 },
     sun: true,
     colors: {
-      sea: [0.90, 0.80, 0.62], deep: [0.10, 0.30, 0.38], beach: 0.85,
-      low: [0.56, 0.69, 0.42], mid: [0.46, 0.63, 0.36], high: [0.64, 0.60, 0.46],
+      sea: [0.76, 0.64, 0.40], deep: [0.32, 0.44, 0.42], beach: 0.36,
+      low: [0.25, 0.46, 0.085], mid: [0.21, 0.40, 0.065], high: [0.30, 0.51, 0.11],
     },
-    water: { shallow: [0.48, 0.84, 0.79], deep: [0.10, 0.32, 0.42] },
+    water: { shallow: [0.16, 0.72, 0.76], deep: [0.03, 0.36, 0.50] },
     outer: { sea: true, reach: 430, rings: 64, step0: 1.0, amp: 2.4, rise: 3.4, seabed: -6.0, freq: 0.019 },
-    backdrop: { kind: "mountains", color: 0x6b8988, count: 34, behindOnly: true, radius: 300, height: [20, 50], spread: 95 },
+    backdrop: { kind: "mountains", color: 0x6f969a, count: 34, behindOnly: true, radius: 300, height: [20, 50], spread: 95 },
   },
-  // Lush highland basin → soft sage valley opening into rolling hills
+  // Lush highland basin → emerald meadow valley with crystal teal river
   river: {
-    sky: { zenith: 0x6eb0cc, mid: 0xb9dcdd },
-    fog: 0xeaece0,
-    fogNear: 105,
+    sky: { zenith: 0x58aed8, mid: 0xbfe4ea },
+    fog: 0xfbf5ea,
+    fogNear: 112,
     fogFar: 425,
-    ambient: { color: 0xf1f0e4, intensity: 0.44 },
-    dir: { color: 0xfff2cc, intensity: 1.56 },
+    ambient: { color: 0xfbf6ee, intensity: 0.34 },
+    dir: { color: 0xfff5e0, intensity: 1.48 },
     sun: true,
     colors: {
-      sea: [0.44, 0.40, 0.30], deep: [0.16, 0.21, 0.18], beach: 1.50,
-      low: [0.44, 0.62, 0.33], mid: [0.36, 0.54, 0.28], high: [0.54, 0.52, 0.42],
+      sea: [0.36, 0.30, 0.18], deep: [0.20, 0.34, 0.32], beach: 0.60,
+      low: [0.22, 0.44, 0.075], mid: [0.16, 0.35, 0.055], high: [0.27, 0.46, 0.10],
     },
-    water: { shallow: [0.44, 0.74, 0.72], deep: [0.12, 0.32, 0.38] },
+    water: { shallow: [0.16, 0.58, 0.56], deep: [0.05, 0.34, 0.42] },
     outer: { sea: false, reach: 430, rings: 64, step0: 1.0, amp: 3.2, rise: 3.0, freq: 0.016 },
-    backdrop: { kind: "mountains", color: 0x567760, count: 42, behindOnly: false, radius: 292, height: [26, 66], spread: 96 },
+    backdrop: { kind: "mountains", color: 0x5d846c, count: 42, behindOnly: false, radius: 292, height: [26, 66], spread: 96 },
   },
-  // Metro Manila barangay → cozy warm urban concrete into a misty skyline
+  // Metro Manila barangay → warm sunlit stone & park with crisp teal canal
   urban: {
-    sky: { zenith: 0x99b0c2, mid: 0xc8d2d9 },
-    fog: 0xe2e3de,
-    fogNear: 78,
+    sky: { zenith: 0x89abc4, mid: 0xc8d8e2 },
+    fog: 0xfbf5ea,
+    fogNear: 82,
     fogFar: 360,
-    ambient: { color: 0xebe8e1, intensity: 0.46 },
-    dir: { color: 0xfaf0d7, intensity: 1.32 },
+    ambient: { color: 0xfbf6ee, intensity: 0.34 },
+    dir: { color: 0xfff5e0, intensity: 1.46 },
     sun: false,
     colors: {
-      sea: [0.32, 0.36, 0.38], deep: [0.12, 0.17, 0.20], beach: 0.60,
-      low: [0.54, 0.53, 0.50], mid: [0.60, 0.58, 0.54], high: [0.54, 0.59, 0.46],
+      sea: [0.34, 0.34, 0.28], deep: [0.14, 0.28, 0.30], beach: 0.34,
+      low: [0.24, 0.45, 0.085], mid: [0.20, 0.39, 0.065], high: [0.28, 0.49, 0.11],
     },
-    water: { shallow: [0.44, 0.68, 0.68], deep: [0.13, 0.26, 0.32] },
+    water: { shallow: [0.16, 0.68, 0.72], deep: [0.04, 0.35, 0.48] },
     outer: { sea: false, reach: 430, rings: 64, step0: 1.0, amp: 0.6, rise: 0.8, freq: 0.02 },
-    backdrop: { kind: "city", color: 0x565e66, count: 190, radius: 200, spread: 150 },
+    backdrop: { kind: "city", color: 0x626c74, count: 190, radius: 200, spread: 150 },
   },
-  // Storm-lashed island → pastel reef island & turquoise coves
+  // Sunlit coral reef island → warm golden sand & crystal turquoise coves
   island: {
-    sky: { zenith: 0x50a2d6, mid: 0xa2d7ee },
-    fog: 0xeaf0ed,
-    fogNear: 105,
+    sky: { zenith: 0x469ed8, mid: 0xa6ddf4 },
+    fog: 0xfbf5ea,
+    fogNear: 112,
     fogFar: 430,
-    ambient: { color: 0xf0eee7, intensity: 0.44 },
-    dir: { color: 0xffefc2, intensity: 1.62 },
+    ambient: { color: 0xfbf6ee, intensity: 0.34 },
+    dir: { color: 0xfff5e0, intensity: 1.48 },
     sun: true,
     colors: {
-      sea: [0.90, 0.81, 0.62], deep: [0.09, 0.30, 0.38], beach: 0.90,
-      low: [0.46, 0.65, 0.37], mid: [0.37, 0.57, 0.31], high: [0.60, 0.58, 0.46],
+      sea: [0.78, 0.66, 0.42], deep: [0.30, 0.45, 0.44], beach: 0.45,
+      low: [0.24, 0.45, 0.08], mid: [0.19, 0.38, 0.06], high: [0.29, 0.49, 0.105],
     },
-    water: { shallow: [0.48, 0.84, 0.82], deep: [0.09, 0.32, 0.42] },
+    water: { shallow: [0.22, 0.74, 0.72], deep: [0.06, 0.42, 0.52] },
     outer: { sea: true, reach: 430, rings: 64, step0: 1.0, amp: 2.0, rise: 1.2, seabed: -6.0, freq: 0.024 },
-    backdrop: { kind: "mountains", color: 0x5f8892, count: 22, behindOnly: false, radius: 300, height: [12, 30], spread: 95 },
+    backdrop: { kind: "mountains", color: 0x608f9a, count: 22, behindOnly: false, radius: 300, height: [12, 30], spread: 95 },
   },
 };
 ENV.basin = ENV.urban;
@@ -325,8 +366,11 @@ export default function ThreeCanvas({
   storm,
   rain = 0,
   timeOfDay = "day",
-  visualStyle = "ink",
+  visualStyle = "toycraft",
   overlayMode = "none",
+  sunAzimuth = 122,
+  cameraFov = 27,
+  tiltShift = false,
   brushRadius = 3,
   brushMode = "freehand",
   autoFaceStreet = true,
@@ -339,6 +383,7 @@ export default function ThreeCanvas({
   onPlaceItem,
   onResidentStats,
   onResidentInspect,
+  onPetFauna,
   onStrokeStart,
   onDragStart,
   onStopFollow,
@@ -352,6 +397,7 @@ export default function ThreeCanvas({
   snapshotRef = null,
   presetType = "coastal",
   mapEpoch = 0,
+  fiestaActive = false,
 }) {
   const containerRef = useRef(null);
   const raycasterRef = useRef(new THREE.Raycaster());
@@ -362,6 +408,9 @@ export default function ThreeCanvas({
   const timeOfDayRef = useRef(timeOfDay);
   const visualStyleRef = useRef(visualStyle);
   const overlayModeRef = useRef(overlayMode);
+  const sunAzimuthRef = useRef(sunAzimuth);
+  const cameraFovRef = useRef(cameraFov);
+  const tiltShiftRef = useRef(tiltShift);
   const brushRadiusRef = useRef(brushRadius);
   const brushModeRef = useRef(brushMode);
   const autoFaceStreetRef = useRef(autoFaceStreet);
@@ -374,6 +423,7 @@ export default function ThreeCanvas({
   const focusTargetRef = useRef(focusTarget);
   const selectedRef = useRef(selectedItem);
   const ghostSpecRef = useRef(ghostSpec);
+  const fiestaActiveRef = useRef(fiestaActive);
   const onPaintRef = useRef(onPaint);
   const onCommitPathRef = useRef(onCommitPath);
   const onHoverCellRef = useRef(onHoverCell);
@@ -382,6 +432,7 @@ export default function ThreeCanvas({
   const onPlaceItemRef = useRef(onPlaceItem);
   const onResidentStatsRef = useRef(onResidentStats);
   const onResidentInspectRef = useRef(onResidentInspect);
+  const onPetFaunaRef = useRef(onPetFauna);
   const onStrokeStartRef = useRef(onStrokeStart);
   const onDragStartRef = useRef(onDragStart);
   const onStopFollowRef = useRef(onStopFollow);
@@ -400,6 +451,9 @@ export default function ThreeCanvas({
   timeOfDayRef.current = timeOfDay;
   visualStyleRef.current = visualStyle;
   overlayModeRef.current = overlayMode;
+  sunAzimuthRef.current = sunAzimuth;
+  cameraFovRef.current = cameraFov;
+  tiltShiftRef.current = tiltShift;
   brushRadiusRef.current = brushRadius;
   brushModeRef.current = brushMode;
   autoFaceStreetRef.current = autoFaceStreet;
@@ -412,6 +466,7 @@ export default function ThreeCanvas({
   focusTargetRef.current = focusTarget;
   selectedRef.current = selectedItem;
   ghostSpecRef.current = ghostSpec;
+  fiestaActiveRef.current = fiestaActive;
   onPaintRef.current = onPaint;
   onCommitPathRef.current = onCommitPath;
   onHoverCellRef.current = onHoverCell;
@@ -420,6 +475,7 @@ export default function ThreeCanvas({
   onPlaceItemRef.current = onPlaceItem;
   onResidentStatsRef.current = onResidentStats;
   onResidentInspectRef.current = onResidentInspect;
+  onPetFaunaRef.current = onPetFauna;
   onStrokeStartRef.current = onStrokeStart;
   onDragStartRef.current = onDragStart;
   onStopFollowRef.current = onStopFollow;
@@ -440,20 +496,12 @@ export default function ThreeCanvas({
     const env = ENV[presetType] || ENV.coastal;
     const isInitialStorm = stormRef.current;
 
-    scene.fog = new THREE.Fog(
-      isInitialStorm ? STORM_ENV.fog : env.fog,
-      isInitialStorm ? STORM_ENV.fogNear : env.fogNear,
-      isInitialStorm ? STORM_ENV.fogFar : env.fogFar
-    );
+    scene.fog = null;
+    scene.background = new THREE.Color(isInitialStorm ? 0xcbd2d8 : 0xfbf5ea);
 
-    // Near plane at 0.5 rather than 0.1. Nothing can get closer than that — the
-    // orbit controls clamp the eye to 15 units from the target — and it cuts the
-    // far:near ratio from 10000:1 to 2000:1. The ambient occlusion pass below
-    // reconstructs view positions from the depth buffer, so it is the one thing
-    // in the scene that cares about depth precision; this is cheap insurance for
-    // it rather than a fix for an observed artefact.
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.5, 1000);
-    camera.position.set(0, 48, 55);
+    // Near plane at 0.5 rather than 0.1 for clean depth-buffer precision.
+    const camera = new THREE.PerspectiveCamera(cameraFovRef.current || 27, width / height, 0.5, 1000);
+    camera.position.set(140, 102, 120);
 
     // 2. WebGL Renderer (adaptive quality when running on software WebGL like SwiftShader)
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -461,10 +509,10 @@ export default function ThreeCanvas({
     try {
       const gl = renderer.getContext();
       const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-      if (dbg) {
-        const renStr = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "");
-        isSoftwareGL = /swiftshader|llvmpipe|software|angle.*swift/i.test(renStr);
-      }
+      const renStr = String(
+        dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || ""
+      );
+      isSoftwareGL = /swiftshader|llvmpipe|software|angle.*swift/i.test(renStr);
     } catch {
       isSoftwareGL = false;
     }
@@ -477,12 +525,12 @@ export default function ThreeCanvas({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.03;
+    renderer.toneMappingExposure = 1.05;
 
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
-    // 2b. Post-processing — GTAO → Paralives Colored-Pencil Outline & Grading → Soft Bloom → SMAA → Output
+    // 2b. Post-processing — GTAO → Optional Outline/Grading → Subtle Bloom → SMAA → Output
     const composer = new EffectComposer(renderer);
     composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
@@ -490,14 +538,14 @@ export default function ThreeCanvas({
 
     const gtao = new GTAOPass(scene, camera, bufW, bufH);
     gtao.updateGtaoMaterial({
-      radius: 5.0,
-      thickness: 5.0,
-      distanceExponent: 0.7,
-      scale: 1.3,
+      radius: 2.6,
+      thickness: 2.8,
+      distanceExponent: 1.0,
+      scale: 1.0,
       samples: isSoftwareGL ? 8 : 16,
       screenSpaceRadius: false,
     });
-    gtao.blendIntensity = 0.78;
+    gtao.blendIntensity = 0.42;
     composer.addPass(gtao);
 
     const stylizePass = new ShaderPass(ParalivesStylizeShader);
@@ -508,7 +556,7 @@ export default function ThreeCanvas({
     stylizePass.uniforms.cameraFar.value = camera.far;
     composer.addPass(stylizePass);
 
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(bufW, bufH), 0.14, 0.42, 0.86);
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(bufW, bufH), 0.03, 0.38, 0.88);
     composer.addPass(bloomPass);
 
     // Three.js 0.185.1 SMAAPass operates in linear-srgb, so it runs BEFORE OutputPass.
@@ -518,27 +566,22 @@ export default function ThreeCanvas({
     // OutputPass applies ACESFilmic tone mapping + sRGB conversion at the very end.
     composer.addPass(new OutputPass());
 
-    // 3. OrbitControls (Strict Camera Limits so user never dips below horizon)
+    // 3. OrbitControls (full 96x64 tabletop diorama framing limits)
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 12;
-    // Far enough out to take in the surrounding world, which is now worth
-    // looking at rather than being an empty green apron.
-    controls.maxDistance = 185;
+    controls.minDistance = 18;
+    controls.maxDistance = 220;
     controls.minPolarAngle = Math.PI / 12;
-    // Keep the eye a little higher than before: the world now continues past the
-    // sandbox in every direction, and a near-ground camera would look *through*
-    // that surrounding land instead of across it.
-    controls.maxPolarAngle = Math.PI / 2.25;
-    controls.target.set(0, 0, 0);
+    controls.maxPolarAngle = Math.PI / 2.15;
+    controls.target.set(1, -13.5, -1);
     controlsRef.current = controls;
 
     const getCameraGoal = (preset) => {
-      if (preset === "top") return { pos: [0, 92, 0.1], target: [0, 0, 0] };
-      if (preset === "close") return { pos: [-20, 15, 30], target: [-4, 1, 2] };
-      if (preset === "street") return { pos: [-16, 8.5, 22], target: [2, 1.5, -2] };
-      return { pos: [56, 52, 56], target: [0, 0, 0] };
+      if (preset === "top") return { pos: [0, 128, 0.1], target: [0, 0, 0] };
+      if (preset === "close") return { pos: [28, 22, 36], target: [2, 1, 4] };
+      if (preset === "street") return { pos: [-16, 11, 26], target: [4, 1.5, 0] };
+      return { pos: [140, 102, 120], target: [1, -13.5, -1] };
     };
 
     const initGoal = getCameraGoal(cameraPresetRef.current);
@@ -577,9 +620,7 @@ export default function ThreeCanvas({
       onStopFollowRef.current?.();
     });
 
-    // 4. Gradient Sky Dome — vertex-coloured so it goes through the exact same
-    //    tone-mapping path as the fog colour. The bottom band IS the fog colour,
-    //    which is what makes the terrain→sky transition disappear.
+    // 4. Sky Dome kept hidden in Option C tabletop studio diorama mode
     const skyGeo = new THREE.SphereGeometry(SKY_R, 32, 24);
     const skyCount = skyGeo.attributes.position.count;
     const skyColArr = new Float32Array(skyCount * 3);
@@ -590,6 +631,7 @@ export default function ThreeCanvas({
       fog: false,
     });
     const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    skyMesh.visible = false;
     scene.add(skyMesh);
 
     const skyY = skyGeo.attributes.position.array;
@@ -606,54 +648,55 @@ export default function ThreeCanvas({
       skyGeo.attributes.color.needsUpdate = true;
     };
 
-    // Live sky colours, lerped toward the current weather each frame.
     const skyHorizon = new THREE.Color(isInitialStorm ? STORM_ENV.fog : env.fog);
     const skyMid = new THREE.Color(isInitialStorm ? STORM_ENV.mid : env.sky.mid);
     const skyZenith = new THREE.Color(isInitialStorm ? STORM_ENV.zenith : env.sky.zenith);
     paintSky(skyHorizon, skyMid, skyZenith);
 
-    // Glowing Sun Disc (hidden on presets whose sky is overcast, e.g. smoggy city)
     const sunGeo = new THREE.SphereGeometry(9, 16, 16);
     const sunMat = new THREE.MeshBasicMaterial({ color: 0xffd166, fog: false });
     const sunMesh = new THREE.Mesh(sunGeo, sunMat);
     sunMesh.position.set(150, 200, -170);
-    sunMesh.visible = env.sun && !isInitialStorm;
+    sunMesh.visible = false;
     scene.add(sunMesh);
 
-    // 5. Paralives-style Lighting: Sky-to-Warm-Ground Hemisphere bounce + Key Sun + Gentle Cool Fill
+    // 5. Option C Studio Daylight Lighting: soft warm bounce + crisp sun key + cool opposite fill
     const hemiLight = new THREE.HemisphereLight(
-      isInitialStorm ? 0x6c8094 : 0xe3f2ff,
-      isInitialStorm ? 0x3b3d42 : 0xdcb08a,
-      isInitialStorm ? 0.55 : 0.68
+      isInitialStorm ? 0x6c8094 : 0xfff9f0,
+      isInitialStorm ? 0x3b3d42 : 0xc9b9a0,
+      isInitialStorm ? 0.55 : 0.82
     );
     scene.add(hemiLight);
 
     const ambientLight = new THREE.AmbientLight(
-      isInitialStorm ? 0x3d4b5c : env.ambient.color,
-      isInitialStorm ? 0.6 : env.ambient.intensity
+      isInitialStorm ? 0x3d4b5c : 0xfbf6ee,
+      isInitialStorm ? 0.56 : 0.34
     );
     scene.add(ambientLight);
 
     const dirLight = new THREE.DirectionalLight(
-      isInitialStorm ? 0x889bb0 : env.dir.color,
-      isInitialStorm ? 1.0 : env.dir.intensity
+      isInitialStorm ? 0x889bb0 : 0xfff5e0,
+      isInitialStorm ? 1.0 : 1.48
     );
-    dirLight.position.set(42, 62, 38);
+    const initAz = ((sunAzimuthRef.current ?? 122) * Math.PI) / 180;
+    dirLight.position.set(Math.sin(initAz) * 56.6, 62, Math.cos(initAz) * 56.6);
     dirLight.castShadow = true;
-    const shadowSize = isSoftwareGL ? 1024 : 2048;
+    const shadowSize = 2048;
     dirLight.shadow.mapSize.width = shadowSize;
     dirLight.shadow.mapSize.height = shadowSize;
-    dirLight.shadow.bias = -0.0004;
-    dirLight.shadow.normalBias = 0.025;
-    dirLight.shadow.camera.left = -72;
-    dirLight.shadow.camera.right = 72;
-    dirLight.shadow.camera.top = 56;
-    dirLight.shadow.camera.bottom = -56;
+    dirLight.shadow.camera.near = 10;
+    dirLight.shadow.camera.far = 220;
+    dirLight.shadow.bias = -0.00035;
+    dirLight.shadow.normalBias = 0.035;
+    dirLight.shadow.camera.left = -64;
+    dirLight.shadow.camera.right = 64;
+    dirLight.shadow.camera.top = 54;
+    dirLight.shadow.camera.bottom = -54;
     scene.add(dirLight);
 
-    // Subtle shadowless opposite fill light lifts harsh shadow troughs into soft pastel tints
-    const fillLight = new THREE.DirectionalLight(0xcfe4ff, 0.34);
-    fillLight.position.set(-48, 30, -40);
+    // Subtle shadowless opposite fill light lifts shadow walls into creamy pastel tones
+    const fillLight = new THREE.DirectionalLight(0xe3f0fa, 0.30);
+    fillLight.position.set(-55, 36, 35);
     scene.add(fillLight);
 
     // 6. (The water surface outside the sandbox is built further down, on the
@@ -745,11 +788,10 @@ export default function ThreeCanvas({
       }
     };
     buildBackdrop(backdropGroup, env.backdrop);
+    backdropGroup.visible = false;
     scene.add(backdropGroup);
 
-    // 8. (No bedrock skirt any more — the terrain no longer *ends* at the border,
-    //    so a box under the sandbox would only re-introduce the straight edges
-    //    this whole world-continuation exists to get rid of.)
+    // 8. (Option C floating diorama cutaway slab is constructed right after terrainGeo below.)
 
     // 9. Main Heightmap Terrain Mesh
     const terrainGeo = new THREE.PlaneGeometry(W, H, W - 1, H - 1);
@@ -765,15 +807,119 @@ export default function ThreeCanvas({
     const terrainColors = new Float32Array(W * H * 3);
     terrainGeo.setAttribute("color", new THREE.BufferAttribute(terrainColors, 3));
 
-    // Smooth-shaded, NOT faceted. Flat shading a heightmap makes each cell's two
-    // triangles catch the light differently, which corrugates every slope into a
-    // herringbone of ribs — very obvious on riverbanks and coasts. The low-poly
-    // character lives in the props and the coarse heightmap, not in the normals.
+    const waterShaderUniforms = {
+      uTime: { value: 0 },
+      uStorm: { value: 0 },
+      uNight: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.55, 0.72, -0.45).normalize() },
+    };
+    const applyTerrainGrainShader = (mat) => {
+      mat.customProgramCacheKey = () => "habagat-terr-grain-v2";
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace("void main() {", "varying vec3 vTerrWorldPos;\nvoid main() {")
+          .replace(
+            "#include <worldpos_vertex>",
+            "#include <worldpos_vertex>\nvTerrWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;"
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "void main() {",
+            `varying vec3 vTerrWorldPos;
+float terrHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+float terrVNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(terrHash(i + vec2(0.0, 0.0)), terrHash(i + vec2(1.0, 0.0)), u.x),
+    mix(terrHash(i + vec2(0.0, 1.0)), terrHash(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+void main() {`
+          )
+          .replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>
+float gFine = terrVNoise(vTerrWorldPos.xz * 1.1) - 0.5;
+float gBroad = terrVNoise(vTerrWorldPos.xz * 0.22 + vec2(17.3, 9.1)) - 0.5;
+diffuseColor.rgb *= (1.0 + gFine * 0.012 + gBroad * 0.010);`
+          );
+      };
+    };
+    const applyStylizedWaterShader = (mat) => {
+      mat.customProgramCacheKey = () => "habagat-water-stylized-v2";
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = waterShaderUniforms.uTime;
+        shader.uniforms.uStorm = waterShaderUniforms.uStorm;
+        shader.uniforms.uNight = waterShaderUniforms.uNight;
+        shader.uniforms.uSunDir = waterShaderUniforms.uSunDir;
+        shader.vertexShader = shader.vertexShader
+          .replace("void main() {", "varying vec3 vWaterWorldPos;\nvoid main() {")
+          .replace(
+            "#include <worldpos_vertex>",
+            "#include <worldpos_vertex>\nvWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;"
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "void main() {",
+            `uniform float uTime;
+uniform float uStorm;
+uniform float uNight;
+uniform vec3 uSunDir;
+varying vec3 vWaterWorldPos;
+float watHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+float watNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(watHash(i + vec2(0.0, 0.0)), watHash(i + vec2(1.0, 0.0)), u.x),
+    mix(watHash(i + vec2(0.0, 1.0)), watHash(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+void main() {`
+          )
+          .replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>
+// Clean smooth feathery white surf curl ONLY along shallow beach rim (zero blotchy mid-bay noise)
+float rimSurf = smoothstep(0.04, 0.24, diffuseColor.a) * (1.0 - smoothstep(0.36, 0.56, diffuseColor.a));
+float surfWave = sin(uTime * 1.6 + vWaterWorldPos.x * 0.42 + vWaterWorldPos.z * 0.36) * 0.5 + 0.5;
+float softBreak = watNoise(vWaterWorldPos.xz * 0.9 + vec2(uTime * 0.22, -uTime * 0.14));
+float foamLace = rimSurf * smoothstep(0.38, 0.78, softBreak * 0.65 + surfWave * 0.35) * (0.58 + uStorm * 0.22);
+
+// Soft luminous sea-glass caustics shimmer in shallow turquoise water
+float shallowMask = smoothstep(0.18, 0.42, diffuseColor.a) * (1.0 - smoothstep(0.68, 0.88, diffuseColor.a));
+float caust1 = watNoise(vWaterWorldPos.xz * 0.72 + vec2(uTime * 0.28, uTime * 0.18));
+float caust2 = watNoise(vWaterWorldPos.xz * 0.92 - vec2(uTime * 0.22, -uTime * 0.25));
+float caustics = pow(max(0.0, 1.0 - abs(caust1 - caust2) * 2.8), 3.0) * shallowMask * (0.18 * (1.0 - uNight * 0.6));
+
+// Subtle sky fresnel sheen & gentle sunlit sparkle
+vec3 viewDirW = normalize(cameraPosition - vWaterWorldPos);
+float fresnel = pow(1.0 - clamp(viewDirW.y, 0.0, 1.0), 3.0);
+vec3 skyTint = mix(vec3(0.66, 0.90, 0.94), vec3(0.22, 0.32, 0.46), uNight);
+skyTint = mix(skyTint, vec3(0.56, 0.64, 0.70), uStorm * 0.7);
+vec3 halfDir = normalize(uSunDir + viewDirW);
+float specSpark = pow(max(0.0, halfDir.y), 110.0) * 0.42 * (1.0 - uStorm * 0.65);
+
+diffuseColor.rgb = mix(diffuseColor.rgb, skyTint, fresnel * 0.20 * step(0.08, diffuseColor.a));
+diffuseColor.rgb += vec3(0.32, 0.68, 0.66) * caustics;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 0.96), clamp(foamLace, 0.0, 0.80));
+diffuseColor.rgb += mix(vec3(1.0, 0.98, 0.90), vec3(0.75, 0.86, 1.0), uNight) * specSpark * smoothstep(0.14, 0.34, diffuseColor.a);
+diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
+          );
+      };
+    };
+
     const terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.85,
-      metalness: 0.05,
+      roughness: 0.94,
+      metalness: 0.0,
     });
+    applyTerrainGrainShader(terrainMat);
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.receiveShadow = true;
     terrainMesh.castShadow = true;
@@ -925,18 +1071,16 @@ export default function ThreeCanvas({
       metalness: 0.05,
       side: THREE.DoubleSide,
     });
+    applyTerrainGrainShader(outMat);
     const outerMesh = new THREE.Mesh(outGeo, outMat);
     // Deliberately NOT receiveShadow: the shadow frustum only covers the play
     // area, and sampling it out here paints a hard straight frustum edge across
     // the landscape — the exact kind of artificial line we're removing.
     outerMesh.receiveShadow = false;
+    outerMesh.visible = false;
     scene.add(outerMesh);
 
-    // 9c. Open-Water Sheet — the water OUTSIDE the sandbox, laid on the very
-    //     same ring mesh as the outerland and shaded by depth with the identical
-    //     shallow→deep rule the play area's water uses. That is what makes the
-    //     shoreline continue past the border: pale shallows over the beach,
-    //     darkening as the seabed drops away, all the way into the fog.
+    // 9c. Open-Water Sheet (hidden in Option C tabletop diorama mode)
     const owCol = new Float32Array((OR + 1) * P * 4);
     const owPos = new Float32Array((OR + 1) * P * 3);
     for (let k = 0; k < (OR + 1) * P; k++) {
@@ -959,14 +1103,213 @@ export default function ThreeCanvas({
     const owMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
-      roughness: 0.12,
-      metalness: 0.2,
+      roughness: 0.18,
+      metalness: 0.04,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    applyStylizedWaterShader(owMat);
     const outerWater = new THREE.Mesh(owGeo, owMat);
     outerWater.renderOrder = 1;
+    outerWater.visible = false;
     scene.add(outerWater);
+
+    // 9d. Option C Floating Cutaway Diorama Slab + Translucent Turquoise Water Walls + Studio Drop Shadow
+    const SLAB_BOTTOM = -6.0;
+    const slabEdges = [
+      // South (+Z) left -> right
+      { nx: 0, nz: 1, segs: W - 1, at: (s) => ({ x: vx(s), z: vz(H - 1), i: (H - 1) * W + s }) },
+      // East (+X) front -> back
+      { nx: 1, nz: 0, segs: H - 1, at: (s) => ({ x: vx(W - 1), z: vz(H - 1 - s), i: (H - 1 - s) * W + (W - 1) }) },
+      // North (-Z) right -> left
+      { nx: 0, nz: -1, segs: W - 1, at: (s) => ({ x: vx(W - 1 - s), z: vz(0), i: W - 1 - s }) },
+      // West (-X) back -> front
+      { nx: -1, nz: 0, segs: H - 1, at: (s) => ({ x: vx(0), z: vz(s), i: s * W }) },
+    ];
+    let totalEdgeSegs = 0;
+    for (const ed of slabEdges) totalEdgeSegs += ed.segs;
+
+    // Earth cutaway wall: 2 vertical bands (thin grass/sand lip + warm sandstone-tan strata) = 4 tris = 12 verts/seg
+    const slabVertCount = totalEdgeSegs * 12;
+    const slabPos = new Float32Array(slabVertCount * 3);
+    const slabNrm = new Float32Array(slabVertCount * 3);
+    const slabCol = new Float32Array(slabVertCount * 3);
+    const slabGeo = new THREE.BufferGeometry();
+    slabGeo.setAttribute("position", new THREE.BufferAttribute(slabPos, 3));
+    slabGeo.setAttribute("normal", new THREE.BufferAttribute(slabNrm, 3));
+    slabGeo.setAttribute("color", new THREE.BufferAttribute(slabCol, 3));
+    const slabMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.94,
+      metalness: 0.0,
+    });
+    const slabSkirtMesh = new THREE.Mesh(slabGeo, slabMat);
+    slabSkirtMesh.castShadow = true;
+    slabSkirtMesh.receiveShadow = true;
+    scene.add(slabSkirtMesh);
+
+    const slabBottomGeo = new THREE.PlaneGeometry(W, H);
+    slabBottomGeo.rotateX(Math.PI / 2);
+    const slabBottomMat = new THREE.MeshStandardMaterial({ color: 0x806e54, roughness: 0.96, metalness: 0.0 });
+    const slabBottomMesh = new THREE.Mesh(slabBottomGeo, slabBottomMat);
+    slabBottomMesh.position.y = SLAB_BOTTOM;
+    slabBottomMesh.castShadow = true;
+    scene.add(slabBottomMesh);
+
+    // Translucent turquoise glass water cutaway wall (2 vertical bands: body + bright aqua meniscus) = 12 verts/seg
+    const waterWallPos = new Float32Array(slabVertCount * 3);
+    const waterWallNrm = new Float32Array(slabVertCount * 3);
+    const waterWallCol = new Float32Array(slabVertCount * 4);
+    const waterWallGeo = new THREE.BufferGeometry();
+    waterWallGeo.setAttribute("position", new THREE.BufferAttribute(waterWallPos, 3));
+    waterWallGeo.setAttribute("normal", new THREE.BufferAttribute(waterWallNrm, 3));
+    waterWallGeo.setAttribute("color", new THREE.BufferAttribute(waterWallCol, 4));
+    const waterWallMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      transparent: true,
+      roughness: 0.08,
+      metalness: 0.05,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
+    const slabWaterWallMesh = new THREE.Mesh(waterWallGeo, waterWallMat);
+    slabWaterWallMesh.renderOrder = 3;
+    scene.add(slabWaterWallMesh);
+
+    const updateDioramaSlab = (elevArr, surfArr, wPosArr) => {
+      let ptr = 0;
+      let wPtr = 0;
+      const writeTri = (arr, p, ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz, nArr) => {
+        arr[p * 3] = ax; arr[p * 3 + 1] = ay; arr[p * 3 + 2] = az;
+        arr[(p + 1) * 3] = bx; arr[(p + 1) * 3 + 1] = by; arr[(p + 1) * 3 + 2] = bz;
+        arr[(p + 2) * 3] = cx; arr[(p + 2) * 3 + 1] = cy; arr[(p + 2) * 3 + 2] = cz;
+        for (let k = 0; k < 3; k++) {
+          nArr[(p + k) * 3] = nx; nArr[(p + k) * 3 + 1] = ny; nArr[(p + k) * 3 + 2] = nz;
+        }
+      };
+      const writeCol3 = (arr, p, c0, c1, c2) => {
+        arr[p * 3] = c0[0]; arr[p * 3 + 1] = c0[1]; arr[p * 3 + 2] = c0[2];
+        arr[(p + 1) * 3] = c1[0]; arr[(p + 1) * 3 + 1] = c1[1]; arr[(p + 1) * 3 + 2] = c1[2];
+        arr[(p + 2) * 3] = c2[0]; arr[(p + 2) * 3 + 1] = c2[1]; arr[(p + 2) * 3 + 2] = c2[2];
+      };
+      const writeCol4 = (arr, p, c0, c1, c2) => {
+        arr[p * 4] = c0[0]; arr[p * 4 + 1] = c0[1]; arr[p * 4 + 2] = c0[2]; arr[p * 4 + 3] = c0[3];
+        arr[(p + 1) * 4] = c1[0]; arr[(p + 1) * 4 + 1] = c1[1]; arr[(p + 1) * 4 + 2] = c1[2]; arr[(p + 1) * 4 + 3] = c1[3];
+        arr[(p + 2) * 4] = c2[0]; arr[(p + 2) * 4 + 1] = c2[1]; arr[(p + 2) * 4 + 2] = c2[2]; arr[(p + 2) * 4 + 3] = c2[3];
+      };
+      const grassLip = [0.24, 0.44, 0.08];
+      const sandLip = [0.76, 0.64, 0.40];
+      const strataTop = [0.56, 0.45, 0.29];
+      const strataMid = [0.58, 0.46, 0.31];
+      const strataBot = [0.43, 0.33, 0.21];
+      const wTopC = [0.04, 0.54, 0.66, 0.84];
+      const wBotC = [0.02, 0.28, 0.44, 0.88];
+      const menC = [0.46, 0.90, 0.92, 0.96];
+      const menBotC = [0.14, 0.68, 0.76, 0.90];
+
+      for (const ed of slabEdges) {
+        const { nx, nz } = ed;
+        for (let s = 0; s < ed.segs; s++) {
+          const A = ed.at(s);
+          const B = ed.at(s + 1);
+          const ea = elevArr[A.i];
+          const eb = elevArr[B.i];
+          const lipA = Math.max(SLAB_BOTTOM + 0.2, ea - 0.30);
+          const lipB = Math.max(SLAB_BOTTOM + 0.2, eb - 0.30);
+          const cLipA = ea > 0.12 ? grassLip : sandLip;
+          const cLipB = eb > 0.12 ? grassLip : sandLip;
+          const cTopA = ea > 0.12 ? strataTop : sandLip;
+          const cTopB = eb > 0.12 ? strataTop : sandLip;
+
+          // Band 1: Thin turf / sand lip
+          writeTri(slabPos, ptr, A.x, ea, A.z, A.x, lipA, A.z, B.x, eb, B.z, nx, 0, nz, slabNrm);
+          writeCol3(slabCol, ptr, cLipA, cLipA, cLipB);
+          ptr += 3;
+          writeTri(slabPos, ptr, B.x, eb, B.z, A.x, lipA, A.z, B.x, lipB, B.z, nx, 0, nz, slabNrm);
+          writeCol3(slabCol, ptr, cLipB, cLipA, cLipB);
+          ptr += 3;
+
+          // Band 2: Matte sandstone earth cutaway wall down to SLAB_BOTTOM
+          writeTri(slabPos, ptr, A.x, lipA, A.z, A.x, SLAB_BOTTOM, A.z, B.x, lipB, B.z, nx, 0, nz, slabNrm);
+          writeCol3(slabCol, ptr, ea > 0.12 ? strataMid : cTopA, strataBot, eb > 0.12 ? strataMid : cTopB);
+          ptr += 3;
+          writeTri(slabPos, ptr, B.x, lipB, B.z, A.x, SLAB_BOTTOM, A.z, B.x, SLAB_BOTTOM, B.z, nx, 0, nz, slabNrm);
+          writeCol3(slabCol, ptr, eb > 0.12 ? strataMid : cTopB, strataBot, strataBot);
+          ptr += 3;
+
+          // Translucent turquoise glass water wall where water meets border
+          const sa = surfArr[A.i];
+          const sb = surfArr[B.i];
+          const wa = sa > -1e30 ? (wPosArr ? wPosArr[A.i * 3 + 1] : sa) : -999;
+          const wb = sb > -1e30 ? (wPosArr ? wPosArr[B.i * 3 + 1] : sb) : -999;
+          const hasA = wa > ea + 0.03;
+          const hasB = wb > eb + 0.03;
+          if (hasA || hasB) {
+            const topA = Math.max(ea, hasA ? wa : eb);
+            const topB = Math.max(eb, hasB ? wb : ea);
+            const menA = Math.max(ea, topA - 0.14);
+            const menB = Math.max(eb, topB - 0.14);
+            const ox = nx * 0.04;
+            const oz = nz * 0.04;
+            const ax = A.x + ox, az = A.z + oz;
+            const bx = B.x + ox, bz = B.z + oz;
+            // Water meniscus rim band
+            writeTri(waterWallPos, wPtr, ax, topA, az, ax, menA, az, bx, topB, bz, nx, 0, nz, waterWallNrm);
+            writeCol4(waterWallCol, wPtr, menC, menBotC, menC);
+            wPtr += 3;
+            writeTri(waterWallPos, wPtr, bx, topB, bz, ax, menA, az, bx, menB, bz, nx, 0, nz, waterWallNrm);
+            writeCol4(waterWallCol, wPtr, menC, menBotC, menBotC);
+            wPtr += 3;
+            // Translucent turquoise glass water body
+            writeTri(waterWallPos, wPtr, ax, menA, az, ax, ea, az, bx, menB, bz, nx, 0, nz, waterWallNrm);
+            writeCol4(waterWallCol, wPtr, wTopC, wBotC, wTopC);
+            wPtr += 3;
+            writeTri(waterWallPos, wPtr, bx, menB, bz, ax, ea, az, bx, eb, bz, nx, 0, nz, waterWallNrm);
+            writeCol4(waterWallCol, wPtr, wTopC, wBotC, wBotC);
+            wPtr += 3;
+          }
+        }
+      }
+      slabGeo.attributes.position.needsUpdate = true;
+      slabGeo.attributes.normal.needsUpdate = true;
+      slabGeo.attributes.color.needsUpdate = true;
+      waterWallGeo.setDrawRange(0, wPtr);
+      waterWallGeo.attributes.position.needsUpdate = true;
+      waterWallGeo.attributes.normal.needsUpdate = true;
+      waterWallGeo.attributes.color.needsUpdate = true;
+    };
+
+    // Soft studio ambient drop shadow + real sun shadow catcher beneath floating slab
+    const makeSoftShadowTex = () => {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.filter = "blur(16px)";
+      ctx.fillStyle = "rgba(72, 58, 42, 0.34)";
+      ctx.beginPath();
+      ctx.roundRect(34, 34, 188, 188, 22);
+      ctx.fill();
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    };
+    const studioDropShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(130, 98).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: makeSoftShadowTex(), transparent: true, depthWrite: false })
+    );
+    studioDropShadow.position.set(-5.5, SLAB_BOTTOM - 0.06, 3.2);
+    studioDropShadow.renderOrder = 0;
+    scene.add(studioDropShadow);
+
+    const studioShadowCatcher = new THREE.Mesh(
+      new THREE.PlaneGeometry(190, 190).rotateX(-Math.PI / 2),
+      new THREE.ShadowMaterial({ color: 0x5c4c38, opacity: 0.18 })
+    );
+    studioShadowCatcher.position.set(0, SLAB_BOTTOM - 0.02, 0);
+    studioShadowCatcher.receiveShadow = true;
+    scene.add(studioShadowCatcher);
 
     // The swell is a sum of three plane waves, so each term splits into
     // sin(kx)cos(wt) +/- cos(kx)sin(wt). Baking the per-vertex sin/cos of the spatial
@@ -1086,6 +1429,7 @@ export default function ThreeCanvas({
       metalness: 0.2,
       depthWrite: false,
     });
+    applyStylizedWaterShader(waterMat);
     {
       const wn = waterGeo.attributes.normal.array;
       for (let k = 0; k < wn.length; k += 3) { wn[k] = 0; wn[k + 1] = 1; wn[k + 2] = 0; }
@@ -1178,10 +1522,25 @@ export default function ThreeCanvas({
     selectionGroup.add(clearanceDisc);
     scene.add(selectionGroup);
 
-    // 13c. Ghost Placement Preview Group
+    // 13c. Ghost Placement Preview Group (+ subtle specialization boost radius ring)
     const ghostGroup = new THREE.Group();
     ghostGroup.visible = false;
     scene.add(ghostGroup);
+
+    const ghostBoostRingMat = new THREE.MeshBasicMaterial({
+      color: 0xe9b44c,
+      transparent: true,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ghostBoostRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.92, 1.0, 48).rotateX(-Math.PI / 2),
+      ghostBoostRingMat
+    );
+    ghostBoostRing.visible = false;
+    ghostBoostRing.renderOrder = 4;
+    scene.add(ghostBoostRing);
 
     // 13d. Data Lens Overlay & Selected Resident Ring & Build Puff Pool
     const overlayGroup = new THREE.Group();
@@ -1211,6 +1570,7 @@ export default function ThreeCanvas({
     scene.add(splineGroup);
 
     const cloudGroup = new THREE.Group();
+    cloudGroup.visible = false;
     scene.add(cloudGroup);
 
     const birdGroup = new THREE.Group();
@@ -1229,12 +1589,18 @@ export default function ThreeCanvas({
     const rescueFleetGroup = new THREE.Group();
     scene.add(rescueFleetGroup);
 
-    // Hide translucent gizmos & aerial ambience during GTAO depth/normal rendering
-    // so they never cast fake solid AO shadows or colored-pencil outline rings.
+    const meadowGroup = new THREE.Group();
+    scene.add(meadowGroup);
+
+    const faunaGroup = new THREE.Group();
+    scene.add(faunaGroup);
+
+    // Hide translucent gizmos, meadow tufts, glass water walls & studio shadow planes during GTAO
     const hideForGBuffer = [
       brushRing,
       selectionGroup,
       ghostGroup,
+      ghostBoostRing,
       overlayGroup,
       residentRing,
       puffGroup,
@@ -1243,22 +1609,37 @@ export default function ThreeCanvas({
       birdGroup,
       fireflyGroup,
       flowGroup,
+      meadowGroup,
+      waterMesh,
+      outerWater,
+      slabWaterWallMesh,
+      studioDropShadow,
+      studioShadowCatcher,
     ];
     const origGtaoRender = gtao.render.bind(gtao);
     gtao.render = (r, wb, rb, dt, ma) => {
       const vis = hideForGBuffer.map((o) => o.visible);
       for (let i = 0; i < hideForGBuffer.length; i++) hideForGBuffer[i].visible = false;
+      const savedBeams = [];
+      for (const entry of houseEntries.values()) {
+        if (entry.lightBeam && entry.lightBeam.visible) {
+          savedBeams.push(entry.lightBeam);
+          entry.lightBeam.visible = false;
+        }
+      }
       origGtaoRender(r, wb, rb, dt, ma);
       for (let i = 0; i < hideForGBuffer.length; i++) hideForGBuffer[i].visible = vis[i];
+      for (let i = 0; i < savedBeams.length; i++) savedBeams[i].visible = true;
     };
 
-    // 14. Low-Poly Props Groups
+    // 14. Low-Poly Props Groups (quayGroup stays VISIBLE in GBuffer for crisp AO!)
     const mangGroup = new THREE.Group();
     const drnGroup = new THREE.Group();
     const hseGroup = new THREE.Group();
     const elemGroup = new THREE.Group();
     const residentGroup = new THREE.Group();
     const propsGroup = new THREE.Group();
+    const quayGroup = new THREE.Group();
 
     scene.add(mangGroup);
     scene.add(drnGroup);
@@ -1266,6 +1647,8 @@ export default function ThreeCanvas({
     scene.add(elemGroup);
     scene.add(residentGroup);
     scene.add(propsGroup);
+    scene.add(quayGroup);
+    hideForGBuffer.push(mangGroup, propsGroup);
 
     // Pooled warm amber night/sunset accent lights (zero shadow cost)
     const warmLightA = new THREE.PointLight(0xffc275, 0, 28, 1.4);
@@ -1279,45 +1662,85 @@ export default function ThreeCanvas({
     // painted hollow-block and corrugated GI sheet are what make a Filipino
     // village legible as one, and at this scale the eye reads material before
     // it reads shape.
-    const bambooMat = new THREE.MeshStandardMaterial({ color: 0x9a6b45, roughness: 0.9 });
-    const nipaMat = new THREE.MeshStandardMaterial({ color: 0xc49a45, roughness: 0.95 });
-    const nipaDarkMat = new THREE.MeshStandardMaterial({ color: 0x9d7530, roughness: 0.95 });
-    const sawaliMat = new THREE.MeshStandardMaterial({ color: 0xe6cd9c, roughness: 0.8 });
-    // Glass is dark and a touch emissive so windows still read as windows once
-    // fog and distance have flattened everything else out.
+    const texLib = getTextureLibrary();
+    const bambooMat = new THREE.MeshStandardMaterial({ color: 0x9a6b45, roughness: 0.88, map: texLib?.timberPlankMap || null });
+    const nipaMat = new THREE.MeshStandardMaterial({
+      color: 0xc89f4e, roughness: 0.94,
+      map: texLib?.thatchMap || null, bumpMap: texLib?.thatchBump || null, bumpScale: 0.08,
+    });
+    const nipaDarkMat = new THREE.MeshStandardMaterial({ color: 0x9d7530, roughness: 0.94 });
+    const sawaliMat = new THREE.MeshStandardMaterial({ color: 0xe6cd9c, roughness: 0.84, map: texLib?.sawaliMap || null });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x2c3f4d, roughness: 0.25, metalness: 0.1, emissive: 0x16242e, emissiveIntensity: 0.6,
     });
-    // Shared emissive materials for parametric buildings & lamps so sunset/night
-    // warmly lights up the whole barangay with one material update per frame.
+    // Sky-reflected window glass with painted muntins; crisp slate-blue in daylight, warm amber at dusk/night
     const windowLitMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4e5e, roughness: 0.25, metalness: 0.1, emissive: 0xffb85c, emissiveIntensity: 0.28,
+      color: 0xd0e2ee, map: texLib?.windowGlassMap || null,
+      roughness: 0.24, metalness: 0.08, emissive: 0xffb85c, emissiveIntensity: 0.06,
     });
     const lampGlowMat = new THREE.MeshStandardMaterial({
-      color: 0xfff0c4, roughness: 0.3, emissive: 0xffcb66, emissiveIntensity: 0.3,
+      color: 0xfff0c4, roughness: 0.3, emissive: 0xffcb66, emissiveIntensity: 0.25,
     });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf7f3e8, roughness: 0.75 });
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xbfb8ab, roughness: 0.95 });
-    const rustMat = new THREE.MeshStandardMaterial({ color: 0x9c5b3c, roughness: 0.95 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8f3ea, roughness: 0.86 });
+    const concreteMat = new THREE.MeshStandardMaterial({
+      color: 0xd4cdc0, roughness: 0.90,
+      map: texLib?.stoneQuayMap || null, bumpMap: texLib?.stoneQuayBump || null, bumpScale: 0.07,
+    });
+    const rustMat = new THREE.MeshStandardMaterial({ color: 0x9c5b3c, roughness: 0.92 });
     const tarpMat = new THREE.MeshStandardMaterial({ color: 0x2f7fb5, roughness: 0.7 });
 
-    const houseRoofColors = [0xd9442b, 0x4a90e2, 0x5b8c3a, 0xe07a5f, 0x9b59b6, 0xe8a33d, 0x3f8f86];
-    const houseWallColors = [0xf4f1de, 0xe0e1dd, 0xfceade, 0xe2ece9, 0xfff1e6, 0xf6e7c9, 0xe8eef3];
+    const houseRoofColors = [0xd16a42, 0x4b9b96, 0xc45c3b, 0xb59862, 0x6f8f6a, 0x8ea39b];
+    const houseWallColors = [0xf3ead8, 0xe9b85c, 0x88b899, 0xdf7e6b, 0xf1dfac];
 
     const drainBoxMat = new THREE.MeshStandardMaterial({ color: 0x5c6770 });
     const drainGrateMat = new THREE.MeshBasicMaterial({ color: 0x3ba99c, side: THREE.DoubleSide });
     const warningFlagMat = new THREE.MeshBasicMaterial({ color: 0xd9442b });
 
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c4033 });
-    const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x477a3d, roughness: 0.6 });
-    const leafMidMat = new THREE.MeshStandardMaterial({ color: 0x3d6b34, roughness: 0.75 });
-    const leafLightMat = new THREE.MeshStandardMaterial({ color: 0x6a9b4a, roughness: 0.8 });
-    const bananaMat = new THREE.MeshStandardMaterial({ color: 0x5c9440, roughness: 0.7 });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8b82, roughness: 1.0, flatShading: true });
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: 0x8c623e, roughness: 0.86,
+      map: texLib?.timberPlankMap || null, bumpMap: texLib?.timberPlankBump || null, bumpScale: 0.05,
+    });
+    const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x76b049, roughness: 0.88, side: THREE.DoubleSide });
+    const leafMidMat = new THREE.MeshStandardMaterial({ color: 0x6ea442, roughness: 0.88, side: THREE.DoubleSide });
+    const leafLightMat = new THREE.MeshStandardMaterial({ color: 0x86bc52, roughness: 0.88, side: THREE.DoubleSide });
+    const bananaMat = new THREE.MeshStandardMaterial({ color: 0x6ea442, roughness: 0.88, side: THREE.DoubleSide });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.92 });
+
+    // Sculptural Option C matte clay foliage material kit with warm olive shadow floor
+    const foliageMats = {
+      palmBarkMat: new THREE.MeshStandardMaterial({
+        color: 0xa6805c, roughness: 0.90, map: texLib?.timberPlankMap || null,
+      }),
+      palmFrondMat: applySculptedFoliageShader(
+        new THREE.MeshStandardMaterial({ color: 0x76b049, roughness: 0.88, side: THREE.DoubleSide }),
+        "habagat-sculpt-palm-v2"
+      ),
+      leafTopMat: applySculptedFoliageShader(
+        new THREE.MeshStandardMaterial({ color: 0x86bc52, roughness: 0.88, side: THREE.DoubleSide }),
+        "habagat-sculpt-top-v2"
+      ),
+      leafMidMat: applySculptedFoliageShader(
+        new THREE.MeshStandardMaterial({ color: 0x6ea442, roughness: 0.89, side: THREE.DoubleSide }),
+        "habagat-sculpt-mid-v2"
+      ),
+      leafBaseMat: applySculptedFoliageShader(
+        new THREE.MeshStandardMaterial({ color: 0x528232, roughness: 0.90 }),
+        "habagat-sculpt-base-v2"
+      ),
+      bananaStemMat: new THREE.MeshStandardMaterial({ color: 0x6ea442, roughness: 0.88 }),
+      coastalRockMat: new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.92 }),
+      coconutMat: new THREE.MeshStandardMaterial({ color: 0x8c643c, roughness: 0.88 }),
+      flowerMats: [
+        new THREE.MeshStandardMaterial({ color: 0xe27e68, roughness: 0.86 }),
+        new THREE.MeshStandardMaterial({ color: 0xf2d476, roughness: 0.86 }),
+        new THREE.MeshStandardMaterial({ color: 0xfaf3e6, roughness: 0.86 }),
+      ],
+    };
 
     const swatchCache = new Map();
     const factoryMats = {
-      getSwatch: createSwatchMaterialGetter(swatchCache),
+      getSwatch: createSwatchMaterialGetter(swatchCache, {}, texLib),
+      texLib,
       windowLitMat,
       lampGlowMat,
       bambooMat,
@@ -1328,8 +1751,8 @@ export default function ThreeCanvas({
       drainBoxMat,
       warningFlagMat,
       woodMat,
-      leafMidMat,
-      leafLightMat,
+      leafMidMat: foliageMats.leafMidMat,
+      leafLightMat: foliageMats.leafTopMat,
     };
 
     const lampGroundGlowMat = new THREE.MeshBasicMaterial({
@@ -2086,14 +2509,15 @@ export default function ThreeCanvas({
     // of its footprint so nothing can poke through it.
     const createBasketballCourt = () => {
       const g = new THREE.Group();
-      const courtMat = new THREE.MeshStandardMaterial({ color: 0xc23d27, roughness: 0.85 });
-      const lineMat = new THREE.MeshStandardMaterial({ color: 0xf0e6d2, roughness: 0.8 });
-      // A real court is 28×15 m; at ~4 m per cell that is about 7×3.8 units. The
-      // covered barangay court is the social centre of the village, so it is also
-      // the largest flat man-made thing on the map — it needs the footprint.
+      const courtMat = new THREE.MeshStandardMaterial({ color: 0xc87a62, roughness: 0.84, map: texLib?.plasterMap || null });
+      const lineMat = new THREE.MeshStandardMaterial({ color: 0xfaf5ec, roughness: 0.8 });
       const CW = 7.6, CD = 4.6;
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(CW, 0.22, CD), courtMat);
-      slab.position.y = -0.03;
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(CW + 0.36, 0.34, CD + 0.36), concreteMat);
+      curb.position.y = -0.15;
+      curb.receiveShadow = true;
+      g.add(curb);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(CW, 0.14, CD), courtMat);
+      slab.position.y = 0.01;
       slab.receiveShadow = true;
       g.add(slab);
       // Painted border + halfway line + centre circle.
@@ -2154,95 +2578,143 @@ export default function ThreeCanvas({
 
     const createBangkaBoat = (rnd = Math.random) => {
       const g = new THREE.Group();
-      const hullCols = [0x4a90e2, 0xd9442b, 0x3f8f86, 0xe8a33d];
-      const hullMat = new THREE.MeshStandardMaterial({
-        color: hullCols[Math.floor(rnd() * hullCols.length)], roughness: 0.6,
+      const stripeCols = [0xd46b42, 0x4b9b96, 0xe5af4e];
+      const stripeMat = new THREE.MeshStandardMaterial({
+        color: stripeCols[Math.floor(rnd() * stripeCols.length)], roughness: 0.72,
       });
-      // A bangka is ~8-10 m long: about 2.5 units here. Tapered hull + a real bow
-      // so it reads as a boat from above instead of a brick.
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.34, 0.56), hullMat);
-      hull.position.y = 0.13;
+      const whiteHull = new THREE.MeshStandardMaterial({ color: 0xfaf7f2, roughness: 0.72 });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.44, 0.78), whiteHull);
+      hull.position.y = 0.16;
       hull.castShadow = true;
       g.add(hull);
-      const bow = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.9, 4), hullMat);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.24, 0.14, 0.82), stripeMat);
+      stripe.position.y = 0.28;
+      g.add(stripe);
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.18, 4), whiteHull);
       bow.rotation.z = -Math.PI / 2;
       bow.rotation.y = Math.PI / 4;
-      bow.position.set(1.6, 0.13, 0);
+      bow.position.set(2.12, 0.18, 0);
       g.add(bow);
-      const stern = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 4), hullMat);
+      const stern = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.68, 4), whiteHull);
       stern.rotation.z = Math.PI / 2;
       stern.rotation.y = Math.PI / 4;
-      stern.position.set(-1.4, 0.13, 0);
+      stern.position.set(-1.86, 0.18, 0);
       g.add(stern);
-      const gunwale = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.1, 0.66), sawaliMat);
-      gunwale.position.y = 0.33;
+      const gunwale = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.88), woodMat);
+      gunwale.position.y = 0.42;
       g.add(gunwale);
-      // Interior thwarts + a little canopy over the middle.
-      for (const tx of [-0.6, 0.3]) {
-        const thwart = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.56), woodMat);
-        thwart.position.set(tx, 0.4, 0);
-        g.add(thwart);
-      }
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.7), tarpMat);
-      canopy.position.set(-0.15, 0.95, 0);
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 0.94), stripeMat);
+      canopy.position.set(-0.18, 1.18, 0);
+      canopy.castShadow = true;
       g.add(canopy);
-      for (const px of [-0.55, 0.25]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 4), bambooMat);
-        post.position.set(px, 0.63, 0.28);
-        g.add(post);
-        const post2 = post.clone();
-        post2.position.z = -0.28;
-        g.add(post2);
+      for (const px of [-0.72, 0.36]) {
+        for (const pz of [-0.38, 0.38]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.76, 5), bambooMat);
+          post.position.set(px, 0.8, pz);
+          g.add(post);
+        }
       }
-
-      // Outriggers: floats running PARALLEL to the hull on cross-booms. The old
-      // version put two long boxes across the hull, which looked like a hammer.
-      for (const side of [-1.0, 1.0]) {
-        const float = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.1, 5), bambooMat);
+      for (const side of [-1.28, 1.28]) {
+        const float = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 2.75, 6), bambooMat);
         float.rotation.z = Math.PI / 2;
-        float.position.set(0, 0.11, side);
+        float.position.set(0, 0.12, side);
         g.add(float);
-        for (const bx of [-0.7, 0.7]) {
-          const boom = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, Math.abs(side) + 0.1), bambooMat);
-          boom.position.set(bx, 0.36, side / 2);
+        for (const bx of [-0.92, 0.92]) {
+          const boom = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.085, Math.abs(side) + 0.14), bambooMat);
+          boom.position.set(bx, 0.42, side / 2);
           g.add(boom);
         }
       }
       return g;
     };
 
-    const createMangroveTree = () => {
+    const createFishingLaunch = (rnd = Math.random) => {
       const g = new THREE.Group();
-      // Mangroves are defined by their stilt roots standing clear of the water —
-      // at the old 0.5u height that detail was invisible, so they just looked
-      // like green dots.
-      for (let r = 0; r < 5; r++) {
-        const a = (r / 5) * Math.PI * 2;
-        const root = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 0.75, 4), bambooMat);
-        root.position.set(Math.cos(a) * 0.22, 0.34, Math.sin(a) * 0.22);
-        root.rotation.set(Math.cos(a) * 0.42, 0, -Math.sin(a) * 0.42);
-        g.add(root);
-      }
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 0.85, 5), bambooMat);
-      trunk.position.y = 0.9;
-      trunk.castShadow = true;
-      g.add(trunk);
-
-      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 0), palmLeafMat);
-      canopy.position.y = 1.6;
-      canopy.scale.y = 0.8;
-      canopy.castShadow = true;
-      g.add(canopy);
-      const canopy2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), leafMidMat);
-      canopy2.position.set(0.4, 1.3, 0.28);
-      canopy2.scale.y = 0.8;
-      g.add(canopy2);
-      const canopy3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4, 0), leafLightMat);
-      canopy3.position.set(-0.35, 1.42, -0.3);
-      canopy3.scale.y = 0.8;
-      g.add(canopy3);
+      const whiteHull = new THREE.MeshStandardMaterial({ color: 0xfaf7f2, roughness: 0.7 });
+      const stripeCols = [0x2f546e, 0x4b9b96];
+      const stripeMat = new THREE.MeshStandardMaterial({
+        color: stripeCols[Math.floor(rnd() * stripeCols.length)], roughness: 0.68,
+      });
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0xb58a5e, roughness: 0.86 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x355866, roughness: 0.25, metalness: 0.2 });
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0xd96643, roughness: 0.65 });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.56, 1.08), whiteHull);
+      hull.position.y = 0.22;
+      hull.castShadow = true;
+      g.add(hull);
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(0.68, 0.96, 4), whiteHull);
+      bow.rotation.z = -Math.PI / 2;
+      bow.rotation.y = Math.PI / 4;
+      bow.position.set(1.66, 0.24, 0);
+      g.add(bow);
+      const sheer = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.16, 1.14), stripeMat);
+      sheer.position.y = 0.36;
+      g.add(sheer);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.08, 0.98), deckMat);
+      deck.position.y = 0.52;
+      g.add(deck);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.78, 0.86), whiteHull);
+      cabin.position.set(-0.22, 0.94, 0);
+      cabin.castShadow = true;
+      g.add(cabin);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.1, 0.98), stripeMat);
+      roof.position.set(-0.22, 1.36, 0);
+      roof.castShadow = true;
+      g.add(roof);
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.64), glassMat);
+      windshield.position.set(0.31, 1.04, 0);
+      g.add(windshield);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 1.45, 6), woodMat);
+      mast.position.set(0.42, 1.24, 0);
+      g.add(mast);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.045, 5, 12), ringMat);
+      ring.position.set(-0.22, 0.92, 0.46);
+      g.add(ring);
+      g.scale.setScalar(1.22);
       return g;
     };
+
+    const createRowSkiff = (rnd = Math.random) => {
+      const g = new THREE.Group();
+      const bodyCols = [0xd46b42, 0x5a9ec4, 0xe9b85c];
+      const hullMat = new THREE.MeshStandardMaterial({
+        color: bodyCols[Math.floor(rnd() * bodyCols.length)], roughness: 0.72,
+      });
+      const gunMat = new THREE.MeshStandardMaterial({ color: 0xfaf5ec, roughness: 0.78 });
+      const soleMat = new THREE.MeshStandardMaterial({ color: 0x8b6239, roughness: 0.92 });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.3, 0.74), hullMat);
+      hull.position.y = 0.12;
+      hull.castShadow = true;
+      g.add(hull);
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.62, 4), hullMat);
+      bow.rotation.z = -Math.PI / 2;
+      bow.rotation.y = Math.PI / 4;
+      bow.position.set(1.06, 0.14, 0);
+      g.add(bow);
+      const stern = new THREE.Mesh(new THREE.ConeGeometry(0.37, 0.48, 4), hullMat);
+      stern.rotation.z = Math.PI / 2;
+      stern.rotation.y = Math.PI / 4;
+      stern.position.set(-0.98, 0.14, 0);
+      g.add(stern);
+      // Inner wood sole and slim side gunwales so the painted hull reads from above
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.05, 0.56), soleMat);
+      sole.position.y = 0.255;
+      g.add(sole);
+      for (const gz of [-0.35, 0.35]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.09), gunMat);
+        rail.position.set(0, 0.3, gz);
+        g.add(rail);
+      }
+      for (const tx of [-0.35, 0.35]) {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.66), woodMat);
+        seat.position.set(tx, 0.3, 0);
+        g.add(seat);
+      }
+      g.scale.setScalar(1.28);
+      return g;
+    };
+
+    const createMangroveTree = () => createSculptedMangrove(foliageMats);
 
     const createDrain = () => {
       const g = new THREE.Group();
@@ -2286,41 +2758,26 @@ export default function ThreeCanvas({
     // kinds of objects past the border, thinning with distance and letting the
     // scene fog do the blending, so the eye finds no line where detail stops.
     const worldDressGroup = new THREE.Group();
+    worldDressGroup.visible = false;
     scene.add(worldDressGroup);
+    hideForGBuffer.push(worldDressGroup);
     {
       const wrnd = seededRng(strSeed("worlddress:" + presetType));
       const isCity = presetType === "urban" || presetType === "basin";
 
-      // Cheap two-blob tree — this is canopy texture seen from hundreds of units
-      // away, so it only has to hold a silhouette.
-      const createDistantTree = (r) => {
-        const g = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 1.1, 4), woodMat);
-        trunk.position.y = 0.55;
-        g.add(trunk);
-        const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 0), leafMidMat);
-        c1.position.y = 1.6; c1.scale.y = 0.85;
-        g.add(c1);
-        const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6, 0), palmLeafMat);
-        c2.position.set(r() * 0.5 - 0.25, 2.25, r() * 0.5 - 0.25);
-        g.add(c2);
-        return g;
-      };
-      // A far-off house: a coloured roof on a pale box is all that survives haze,
-      // and it is enough to say "the barangay keeps going out there".
+      const createDistantTree = (r) => createCloudTree(r, foliageMats, { compact: true });
+      const farRoofColors = [0xc97a60, 0x5f9e9a, 0xb59862, 0x7e9a74];
       const createFarHouse = (r) => {
         const g = new THREE.Group();
-        const wall = new THREE.MeshStandardMaterial({
-          color: houseWallColors[Math.floor(r() * houseWallColors.length)], roughness: 0.85,
-        });
+        const wall = new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.84 });
         const roof = new THREE.MeshStandardMaterial({
-          color: houseRoofColors[Math.floor(r() * houseRoofColors.length)], roughness: 0.8,
+          color: farRoofColors[Math.floor(r() * farRoofColors.length)], roughness: 0.78,
         });
-        const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.3, 2.0), wall);
-        body.position.y = 0.65;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.25, 1.85), wall);
+        body.position.y = 0.62;
         g.add(body);
-        const top = new THREE.Mesh(new THREE.ConeGeometry(1.7, 0.85, 4), roof);
-        top.position.y = 1.72; top.rotation.y = Math.PI / 4;
+        const top = new THREE.Mesh(new THREE.ConeGeometry(1.62, 0.72, 4), roof);
+        top.position.y = 1.6; top.rotation.y = Math.PI / 4;
         g.add(top);
         return g;
       };
@@ -2386,52 +2843,46 @@ export default function ThreeCanvas({
         // pixels; without this the outer world silts up into featureless mush
         // exactly the way it did before. Capped, though — ungoverned it made the
         // near background bigger than the village it is supposed to sit behind.
-        const grow = 1 + Math.min(s.d, 200) * 0.011;
+        const grow = 0.78 + Math.min(s.d, 160) * 0.005;
         const base = { x: s.x, y: s.h - 0.1, z: s.z, ry: wrnd() * Math.PI * 2 };
 
         if (isCity) {
-          // The city has to keep being a city right up to the skyline, or the
-          // barangay ends abruptly in open scrubland with towers behind it.
           if (s.d < 130 && wrnd() < 0.62) {
-            if (blockSpots.length < 420) blockSpots.push({ ...base, s: grow * (0.9 + wrnd() * 0.5) });
-          } else if (wrnd() < 0.5) {
-            if (treeSpots.length < 300) treeSpots.push({ ...base, s: grow * (0.7 + wrnd() * 0.5) });
-          } else if (scrubSpots.length < 300) {
-            scrubSpots.push({ ...base, s: grow * (0.9 + wrnd() * 0.8) });
+            if (blockSpots.length < 320) blockSpots.push({ ...base, s: grow * (0.85 + wrnd() * 0.4) });
+          } else if (wrnd() < 0.6) {
+            if (treeSpots.length < 220) treeSpots.push({ ...base, s: grow * (0.78 + wrnd() * 0.45) });
+          } else if (scrubSpots.length < 60) {
+            scrubSpots.push({ ...base, s: grow * (0.85 + wrnd() * 0.5) });
           }
         } else {
-          // Village: forest, thinning to scrub, with occasional hamlets. Groves
-          // rather than an even sprinkle — clumping is what makes scatter read as
-          // landscape instead of as wallpaper.
           const rr = wrnd();
-          if (rr < 0.52) {
-            if (treeSpots.length < 620) {
-              treeSpots.push({ ...base, s: grow * (0.75 + wrnd() * 0.6) });
-              // Clump-mates
-              const mates = Math.floor(wrnd() * 3);
-              for (let m = 0; m < mates && treeSpots.length < 620; m++) {
-                const rad = (1.5 + wrnd() * 3.5) * grow;
+          if (rr < 0.60) {
+            if (treeSpots.length < 360) {
+              treeSpots.push({ ...base, s: grow * (0.78 + wrnd() * 0.45) });
+              const mates = Math.floor(wrnd() * 2);
+              for (let m = 0; m < mates && treeSpots.length < 360; m++) {
+                const rad = (2.0 + wrnd() * 3.8) * grow;
                 const ang = wrnd() * Math.PI * 2;
                 treeSpots.push({
                   x: s.x + Math.cos(ang) * rad, y: s.h - 0.1, z: s.z + Math.sin(ang) * rad,
-                  ry: wrnd() * Math.PI * 2, s: grow * (0.7 + wrnd() * 0.55),
+                  ry: wrnd() * Math.PI * 2, s: grow * (0.74 + wrnd() * 0.42),
                 });
               }
             }
-          } else if (rr < 0.62 && s.d > 12 && s.d < 150) {
-            if (houseSpots.length < 150) {
-              const cluster = 2 + Math.floor(wrnd() * 4);
-              for (let m = 0; m < cluster && houseSpots.length < 150; m++) {
-                const rad = (m === 0 ? 0 : 2.5 + wrnd() * 5) * grow;
+          } else if (rr < 0.69 && s.d > 28 && s.d < 150) {
+            if (houseSpots.length < 85) {
+              const cluster = 2 + Math.floor(wrnd() * 3);
+              for (let m = 0; m < cluster && houseSpots.length < 85; m++) {
+                const rad = (m === 0 ? 0 : 2.8 + wrnd() * 4.5) * grow;
                 const ang = wrnd() * Math.PI * 2;
                 houseSpots.push({
                   x: s.x + Math.cos(ang) * rad, y: s.h - 0.1, z: s.z + Math.sin(ang) * rad,
-                  ry: wrnd() * Math.PI * 2, s: grow * (0.85 + wrnd() * 0.3),
+                  ry: wrnd() * Math.PI * 2, s: 0.56 + wrnd() * 0.18,
                 });
               }
             }
-          } else if (scrubSpots.length < 520) {
-            scrubSpots.push({ ...base, s: grow * (1.0 + wrnd() * 1.1) });
+          } else if (scrubSpots.length < 70) {
+            scrubSpots.push({ ...base, s: grow * (0.8 + wrnd() * 0.5) });
           }
         }
       }
@@ -2443,7 +2894,7 @@ export default function ThreeCanvas({
         if (inst) worldDressGroup.add(inst);
       };
       dress("wtree", () => createDistantTree(wrnd), treeSpots);
-      dress("wscrub", () => createBush(wrnd), scrubSpots);
+      dress("wscrub", () => createSculptedBush(wrnd, foliageMats, false), scrubSpots);
       if (houseSpots.length) dress("whouse", () => createFarHouse(wrnd), houseSpots);
       if (blockSpots.length) dress("wblock", () => createFarBlock(wrnd), blockSpots);
     }
@@ -2679,16 +3130,24 @@ export default function ThreeCanvas({
         }
       });
       residentGroup.add(mesh);
+      const dryHomes = (housesRef.current || []).filter((hh) => {
+        const hx = Math.max(0, Math.min(W - 1, Math.floor(hh.x)));
+        const hy = Math.max(0, Math.min(H - 1, Math.floor(hh.y)));
+        return (simRef.current?.elev?.[hy * W + hx] ?? 1.0) > 0.45;
+      });
+      const homePick = dryHomes.length ? dryHomes[r % dryHomes.length] : { x: 30, y: 26 };
+      const sx = Math.max(4, Math.min(W - 5, homePick.x + (residentRng() - 0.5) * 2.2));
+      const sy = Math.max(4, Math.min(H - 5, homePick.y + (residentRng() - 0.5) * 2.2));
       residents.push({
         id: profile.id,
         profile,
         mesh,
         umb: mesh.getObjectByName("umbrella"),
         dot: mesh.getObjectByName("statusDot"),
-        x: 32 + residentRng() * 32,
-        y: 22 + residentRng() * 20,
-        tx: 48,
-        ty: 32,
+        x: sx,
+        y: sy,
+        tx: sx,
+        ty: sy,
         wait: residentRng() * 1.5,
         phase: residentRng() * Math.PI * 2,
         evacuating: false,
@@ -2697,7 +3156,166 @@ export default function ThreeCanvas({
       });
     }
     let lastResidentReport = 0;
+    let lastFiestaBurst = 0;
     let lastFrameTime = 0;
+
+    // ── Calm Velvety Meadow (Curved grass ribbons + yard-edge blooms) ────────
+    const meadowGrassCount = 160;
+    const meadowFlowerCount = 36;
+    const meadowUniforms = { uTime: { value: 0 }, uWind: { value: 1.0 } };
+    const meadowGrassGeo = createCurvedGrassClumpGeo();
+    const meadowGrassMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.86,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+    });
+    meadowGrassMat.customProgramCacheKey = () => "habagat-meadow-sway-v1";
+    meadowGrassMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = meadowUniforms.uTime;
+      shader.uniforms.uWind = meadowUniforms.uWind;
+      shader.vertexShader = shader.vertexShader
+        .replace("void main() {", "uniform float uTime;\nuniform float uWind;\nvoid main() {")
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+float mPhase = instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.38;
+float mBend = max(0.0, position.y) * sin(uTime * (1.8 + uWind * 1.4) + mPhase) * (0.09 + uWind * 0.12);
+transformed.x += mBend;`
+        );
+    };
+    const meadowGrassInst = new THREE.InstancedMesh(meadowGrassGeo, meadowGrassMat, meadowGrassCount);
+    meadowGrassInst.count = 0;
+    meadowGrassInst.frustumCulled = false;
+    meadowGrassInst.receiveShadow = true;
+    meadowGroup.add(meadowGrassInst);
+
+    const meadowFlowerGeo = new THREE.SphereGeometry(0.08, 6, 5);
+    meadowFlowerGeo.translate(0, 0.18, 0);
+    const meadowFlowerMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.78,
+      metalness: 0.0,
+    });
+    meadowFlowerMat.customProgramCacheKey = () => "habagat-meadow-sway-v1";
+    meadowFlowerMat.onBeforeCompile = meadowGrassMat.onBeforeCompile;
+    const meadowFlowerInst = new THREE.InstancedMesh(meadowFlowerGeo, meadowFlowerMat, meadowFlowerCount);
+    meadowFlowerInst.count = 0;
+    meadowFlowerInst.frustumCulled = false;
+    meadowGroup.add(meadowFlowerInst);
+    const meadowBloomPalette = [0xe06d53, 0xfaf2e3, 0xe9b44c];
+    let lastMeadowRefresh = -10;
+    const meadowRng = seededRng(strSeed("meadow:" + presetType));
+    const meadowSeeds = [];
+    for (let m = 0; m < 1800; m++) {
+      meadowSeeds.push({
+        gx: 2 + Math.floor(meadowRng() * (W - 4)),
+        gy: 2 + Math.floor(meadowRng() * (H - 4)),
+        jx: (meadowRng() - 0.5) * 0.72,
+        jz: (meadowRng() - 0.5) * 0.72,
+        ry: meadowRng() * Math.PI * 2,
+        s: 0.72 + meadowRng() * 0.65,
+        col: meadowBloomPalette[m % meadowBloomPalette.length],
+        isFlower: m % 3 === 0,
+      });
+    }
+    const _mDummy = new THREE.Object3D();
+    const _mColor = new THREE.Color();
+    const refreshMeadow = (simObj) => {
+      if (!simObj) return;
+      const hs = housesRef.current;
+      let gIdx = 0;
+      let fIdx = 0;
+      for (let i = 0; i < meadowSeeds.length && (gIdx < meadowGrassCount || fIdx < meadowFlowerCount); i++) {
+        const sd = meadowSeeds[i];
+        const idx = sd.gy * W + sd.gx;
+        const e = simObj.elev[idx];
+        const w = simObj.water[idx];
+        const pv = simObj.pave ? simObj.pave[idx] : 0;
+        if (e <= 0.38 || pv !== 0 || simObj.mang[idx] || w >= 0.03) continue;
+        let minHD = Infinity;
+        for (let hi = 0; hi < hs.length; hi++) {
+          const d = Math.hypot(hs[hi].x - sd.gx, hs[hi].y - sd.gy);
+          if (d < minHD) minHD = d;
+        }
+        if (minHD < 2.4) continue;
+        const wx = sd.gx - W / 2 + 0.5 + sd.jx;
+        const wz = sd.gy - H / 2 + 0.5 + sd.jz;
+        _mDummy.position.set(wx, e - 0.02, wz);
+        _mDummy.rotation.set(0, sd.ry, 0);
+        _mDummy.scale.set(sd.s, sd.s * (0.88 + (i % 5) * 0.06), sd.s);
+        _mDummy.updateMatrix();
+        if (sd.isFlower && fIdx < meadowFlowerCount && minHD <= 5.2) {
+          meadowFlowerInst.setMatrixAt(fIdx, _mDummy.matrix);
+          _mColor.setHex(sd.col);
+          meadowFlowerInst.setColorAt(fIdx, _mColor);
+          fIdx++;
+        } else if (!sd.isFlower && gIdx < meadowGrassCount) {
+          meadowGrassInst.setMatrixAt(gIdx, _mDummy.matrix);
+          const t = (i % 6) / 5;
+          _mColor.setRGB(0.16 + t * 0.08, 0.38 + t * 0.10, 0.055 + t * 0.035);
+          meadowGrassInst.setColorAt(gIdx, _mColor);
+          gIdx++;
+        }
+      }
+      meadowGrassInst.count = 0;
+      meadowGrassInst.instanceMatrix.needsUpdate = true;
+      if (meadowGrassInst.instanceColor) meadowGrassInst.instanceColor.needsUpdate = true;
+      meadowFlowerInst.count = fIdx;
+      meadowFlowerInst.instanceMatrix.needsUpdate = true;
+      if (meadowFlowerInst.instanceColor) meadowFlowerInst.instanceColor.needsUpdate = true;
+    };
+
+    // ── Living Interactive Barangay Fauna (Pettable Askal, Itik & Carabao) ───
+    const fauna = [];
+    const faunaSpecs = [
+      { id: "dog-1", species: "dog", name: "Bantay", coat: "#C8955C" },
+      { id: "dog-2", species: "dog", name: "Brownie", coat: "#8D5B3C" },
+      { id: "dog-3", species: "dog", name: "Tagpi", coat: "#E6DAC8" },
+      { id: "dog-4", species: "dog", name: "Choco", coat: "#5C3D2E" },
+      { id: "duck-1", species: "duck", name: "Itik Puti" },
+      { id: "duck-2", species: "duck", name: "Itik Pula" },
+      { id: "duck-3", species: "duck", name: "Sisiw" },
+      { id: "carabao-1", species: "carabao", name: "Kalabaw" },
+      { id: "carabao-2", species: "carabao", name: "Karding" },
+    ];
+    const faunaRng = seededRng(strSeed("fauna:" + presetType));
+    for (let f = 0; f < faunaSpecs.length; f++) {
+      const sp = faunaSpecs[f];
+      const fMesh =
+        sp.species === "dog"
+          ? buildDogMesh(factoryMats, sp.coat)
+          : sp.species === "duck"
+          ? buildDuckMesh(factoryMats)
+          : buildCarabaoMesh(factoryMats);
+      fMesh.userData = { pickKind: "fauna", pickId: sp.id, faunaName: sp.name, species: sp.species };
+      fMesh.traverse((ch) => {
+        if (ch.isMesh) ch.userData = { pickKind: "fauna", pickId: sp.id, faunaName: sp.name, species: sp.species };
+      });
+      faunaGroup.add(fMesh);
+      const sx = 24 + faunaRng() * 48;
+      const sy = 16 + faunaRng() * 32;
+      fauna.push({
+        ...sp,
+        mesh: fMesh,
+        x: sx,
+        y: sy,
+        tx: sx,
+        ty: sy,
+        wait: faunaRng() * 2,
+        phase: faunaRng() * Math.PI * 2,
+        hopAge: 0,
+      });
+    }
+    const triggerFaunaPet = (id) => {
+      const fn = fauna.find((it) => it.id === id);
+      if (!fn) return;
+      fn.hopAge = 0.55;
+      const fwx = fn.x - W / 2 + 0.5;
+      const fwz = fn.y - H / 2 + 0.5;
+      spawnPuffBurst(fwx, fn.mesh.position.y + 0.4, fwz, 0xf29f96);
+      onPetFaunaRef.current?.({ id: fn.id, name: fn.name, species: fn.species });
+    };
 
     // 15. Main Animation Render Loop
     let animId;
@@ -2710,8 +3328,14 @@ export default function ThreeCanvas({
     const _tgtSun = new THREE.Color();
     const _tgtSunPos = new THREE.Vector3();
 
+    let lastRenderWall = 0;
     const animate = () => {
       animId = requestAnimationFrame(animate);
+      if (isSoftwareGL) {
+        const nowWall = performance.now();
+        if (nowWall - lastRenderWall < 150) return;
+        lastRenderWall = nowWall;
+      }
       const time = clock.getElapsedTime();
       const dt = Math.min(0.05, Math.max(0.001, time - lastFrameTime));
       lastFrameTime = time;
@@ -2805,10 +3429,17 @@ export default function ThreeCanvas({
       waterMat.roughness = waterRough;
       owMat.roughness = waterRough;
 
-      // Dynamic Sky Gradient & Atmosphere Shifting (Day / Sunset / Night + Storm)
+      // Dynamic Studio Tabletop Backdrop Shifting (Day / Sunset / Night + Storm)
       const baseFog = tEnv ? tEnv.fog : env.fog;
       const baseMid = tEnv ? tEnv.mid : env.sky.mid;
       const baseZen = tEnv ? tEnv.zenith : env.sky.zenith;
+      const bgHex = isStorm
+        ? (mood === "night" ? 0x161f2d : 0xcbd2d8)
+        : mood === "night"
+        ? 0x1b2538
+        : mood === "sunset"
+        ? 0xf0d2bc
+        : 0xfbf5ea;
       if (isStorm && tEnv && mood === "night") {
         _tgtFog.setHex(0x16202e);
         _tgtMid.setHex(0x1c2838);
@@ -2821,21 +3452,27 @@ export default function ThreeCanvas({
       skyHorizon.lerp(_tgtFog, 0.05);
       skyMid.lerp(_tgtMid, 0.05);
       skyZenith.lerp(_tgtZen, 0.05);
-      scene.fog.color.copy(skyHorizon);
-      scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, isStorm ? STORM_ENV.fogNear : env.fogNear, 0.05);
-      scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, isStorm ? STORM_ENV.fogFar : env.fogFar, 0.05);
-      paintSky(skyHorizon, skyMid, skyZenith);
+      if (scene.background && scene.background.isColor) {
+        _tgtSun.setHex(bgHex);
+        scene.background.lerp(_tgtSun, 0.08);
+      }
+      if (scene.fog) {
+        scene.fog.color.copy(skyHorizon);
+        scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, isStorm ? STORM_ENV.fogNear : env.fogNear, 0.05);
+        scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, isStorm ? STORM_ENV.fogFar : env.fogFar, 0.05);
+      }
+      if (skyMesh.visible) paintSky(skyHorizon, skyMid, skyZenith);
 
       // Ambient, Hemisphere bounce, Directional & Fill light mood blending
-      const tgtAmbCol = isStorm ? (mood === "night" ? 0x263244 : 0x3d4b5c) : (tEnv ? tEnv.ambientColor : env.ambient.color);
-      const tgtAmbInt = isStorm ? (mood === "night" ? 0.42 : 0.6) : (tEnv ? tEnv.ambientIntensity * 0.62 : env.ambient.intensity);
+      const tgtAmbCol = isStorm ? (mood === "night" ? 0x263244 : 0x3d4b5c) : (tEnv ? tEnv.ambientColor : 0xfbf6ee);
+      const tgtAmbInt = isStorm ? (mood === "night" ? 0.42 : 0.56) : (tEnv ? tEnv.ambientIntensity * 0.62 : 0.34);
       _tgtAmb.setHex(tgtAmbCol);
       ambientLight.color.lerp(_tgtAmb, 0.05);
       ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, tgtAmbInt, 0.05);
 
-      const tgtHemiSky = isStorm ? 0x627890 : mood === "night" ? 0x38507d : mood === "sunset" ? 0xffb380 : 0xe3f2ff;
-      const tgtHemiGnd = isStorm ? 0x32373e : mood === "night" ? 0x2d2a33 : mood === "sunset" ? 0xc87b5e : 0xdcb08a;
-      const tgtHemiInt = isStorm ? 0.52 : mood === "night" ? 0.48 : mood === "sunset" ? 0.64 : 0.68;
+      const tgtHemiSky = isStorm ? 0x627890 : mood === "night" ? 0x38507d : mood === "sunset" ? 0xffc396 : 0xfff9f0;
+      const tgtHemiGnd = isStorm ? 0x32373e : mood === "night" ? 0x2d2a33 : mood === "sunset" ? 0xc88a68 : 0xc9b9a0;
+      const tgtHemiInt = isStorm ? 0.52 : mood === "night" ? 0.48 : mood === "sunset" ? 0.72 : 0.82;
       _tgtFog.setHex(tgtHemiSky);
       hemiLight.color.lerp(_tgtFog, 0.05);
       _tgtMid.setHex(tgtHemiGnd);
@@ -2844,31 +3481,56 @@ export default function ThreeCanvas({
 
       fillLight.intensity = THREE.MathUtils.lerp(
         fillLight.intensity,
-        isStorm ? 0.24 : mood === "night" ? 0.28 : 0.34,
+        isStorm ? 0.24 : mood === "night" ? 0.28 : 0.30,
         0.05
       );
 
-      const tgtDirCol = isStorm ? 0x889bb0 : (tEnv ? tEnv.dirColor : env.dir.color);
-      const tgtDirInt = isStorm ? (mood === "night" ? 0.72 : 1.05) : (tEnv ? tEnv.dirIntensity : env.dir.intensity);
+      const tgtDirCol = isStorm ? 0x889bb0 : (tEnv ? tEnv.dirColor : 0xfff5e0);
+      const tgtDirInt = isStorm ? (mood === "night" ? 0.72 : 1.05) : (tEnv ? tEnv.dirIntensity : 1.48);
       _tgtDir.setHex(tgtDirCol);
       dirLight.color.lerp(_tgtDir, 0.05);
 
-      // Update Paralives stylize pass (Ink / Pastel / Clean) & gentle bloom
-      const vStyle = visualStyleRef.current || "ink";
-      const tgtInk = vStyle === "ink" ? 0.62 : vStyle === "pastel" ? 0.24 : 0.0;
-      const tgtWarm = vStyle === "pastel" ? 0.26 : vStyle === "ink" ? 0.18 : 0.05;
+      // Smooth Photo Studio FOV lens zoom (default 27° orthographic-feel diorama lens)
+      const tgtFov = Math.max(20, Math.min(62, cameraFovRef.current || 27));
+      if (Math.abs(camera.fov - tgtFov) > 0.08) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, tgtFov, 0.14);
+        camera.updateProjectionMatrix();
+      }
+
+      // Update Option C / alternate visual style pass (Townscaper Crisp / Diorama Tilt / Paralives Ink / Soft Pastel)
+      const vStyle = visualStyleRef.current || "toycraft";
+      const tgtInk = vStyle === "ink" ? 0.36 : vStyle === "pastel" ? 0.08 : 0.0;
+      const tgtWarm = vStyle === "pastel" ? 0.22 : (vStyle === "diorama" || vStyle === "ink") ? 0.14 : 0.06;
+      const tgtTilt = tiltShiftRef.current || vStyle === "diorama" ? 0.88 : 0.0;
       stylizePass.uniforms.uInkStrength.value = THREE.MathUtils.lerp(stylizePass.uniforms.uInkStrength.value, tgtInk, 0.12);
       stylizePass.uniforms.uWarmth.value = THREE.MathUtils.lerp(
         stylizePass.uniforms.uWarmth.value,
         mood === "night" ? tgtWarm * 0.45 : isStorm ? tgtWarm * 0.35 : tgtWarm,
         0.08
       );
-      const tgtBloom = (mood === "night" ? 0.26 : mood === "sunset" ? 0.22 : isStorm ? 0.14 : 0.13) + (vStyle === "pastel" ? 0.05 : 0);
+      stylizePass.uniforms.uTiltShift.value = THREE.MathUtils.lerp(stylizePass.uniforms.uTiltShift.value, tgtTilt, 0.12);
+      stylizePass.uniforms.uVignette.value = THREE.MathUtils.lerp(
+        stylizePass.uniforms.uVignette.value,
+        vStyle === "diorama" ? 0.16 : vStyle === "toycraft" ? 0.07 : 0.12,
+        0.08
+      );
+      const tgtBloom = (mood === "night" ? 0.24 : mood === "sunset" ? 0.14 : isStorm ? 0.10 : 0.03) + (vStyle === "pastel" ? 0.03 : 0);
       bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, tgtBloom, 0.08);
 
-      // Cozy window & lamp emissive glow during sunset, night, and storm
-      const tgtWinGlow = mood === "night" ? TIME_ENV.night.winEmissive : mood === "sunset" ? TIME_ENV.sunset.winEmissive : isStorm ? 1.45 : 0.25;
-      const tgtLampGlow = mood === "night" ? TIME_ENV.night.lampEmissive : mood === "sunset" ? TIME_ENV.sunset.lampEmissive : isStorm ? 2.0 : 0.25;
+      // Update shared stylized water & swaying meadow shader uniforms
+      waterShaderUniforms.uTime.value = time;
+      waterShaderUniforms.uStorm.value = THREE.MathUtils.lerp(waterShaderUniforms.uStorm.value, isStorm ? 1 : wetness * 0.55, 0.06);
+      waterShaderUniforms.uNight.value = THREE.MathUtils.lerp(waterShaderUniforms.uNight.value, mood === "night" ? 1 : mood === "sunset" ? 0.35 : 0, 0.05);
+      meadowUniforms.uTime.value = time;
+      meadowUniforms.uWind.value = THREE.MathUtils.lerp(meadowUniforms.uWind.value, isStorm ? 1.8 : hasRain ? 0.95 : 0.35, 0.04);
+      if (time - lastMeadowRefresh > 2.5) {
+        lastMeadowRefresh = time;
+        refreshMeadow(sim);
+      }
+
+      // Crisp dark-slate architectural glass in daylight; cozy amber glow at sunset, night, and storm
+      const tgtWinGlow = mood === "night" ? TIME_ENV.night.winEmissive : mood === "sunset" ? TIME_ENV.sunset.winEmissive : isStorm ? 1.25 : 0.06;
+      const tgtLampGlow = mood === "night" ? TIME_ENV.night.lampEmissive : mood === "sunset" ? TIME_ENV.sunset.lampEmissive : isStorm ? 1.8 : 0.20;
       windowLitMat.emissiveIntensity = THREE.MathUtils.lerp(windowLitMat.emissiveIntensity, tgtWinGlow, 0.06);
       lampGlowMat.emissiveIntensity = THREE.MathUtils.lerp(lampGlowMat.emissiveIntensity, tgtLampGlow, 0.06);
       const tgtGroundGlowOp = mood === "night" ? 0.34 : mood === "sunset" ? 0.2 : isStorm ? 0.16 : 0.0;
@@ -2886,18 +3548,26 @@ export default function ThreeCanvas({
         dirLight.intensity = THREE.MathUtils.lerp(dirLight.intensity, tgtDirInt, 0.1);
       }
 
+      // Rotate directional key sun by live sunAzimuth (default 122° → upper-right-front)
+      const azRad = ((sunAzimuthRef.current ?? 122) * Math.PI) / 180;
+      const dDist = 56.6;
+      const dElev = mood === "sunset" ? 26 : 62;
+      dirLight.position.set(Math.sin(azRad) * dDist, dElev, Math.cos(azRad) * dDist);
+      waterShaderUniforms.uSunDir.value.copy(dirLight.position).normalize();
+
       if (tEnv) {
-        _tgtSunPos.set(...tEnv.sunPos);
-        sunMesh.position.lerp(_tgtSunPos, 0.05);
+        const sDist = Math.hypot(tEnv.sunPos[0], tEnv.sunPos[2]);
+        _tgtSunPos.set(Math.sin(azRad) * sDist, tEnv.sunPos[1], -Math.cos(azRad) * sDist);
+        sunMesh.position.lerp(_tgtSunPos, 0.08);
         _tgtSun.setHex(tEnv.sunColor);
         sunMat.color.lerp(_tgtSun, 0.05);
       } else {
-        _tgtSunPos.set(150, 200, -170);
-        sunMesh.position.lerp(_tgtSunPos, 0.05);
+        _tgtSunPos.set(Math.sin(azRad) * 226, 200, -Math.cos(azRad) * 226);
+        sunMesh.position.lerp(_tgtSunPos, 0.08);
         _tgtSun.setHex(0xffd166);
         sunMat.color.lerp(_tgtSun, 0.05);
       }
-      sunMesh.visible = (env.sun || mood === "night") && !isStorm;
+      sunMesh.visible = false;
 
       // Dynamic 3D Rain Particles Animation
       rainLines.visible = hasRain;
@@ -3057,10 +3727,10 @@ export default function ThreeCanvas({
               g = 0.54 + tn * 0.7;
               b = 0.36 + tn * 0.6;
             } else if (pv === 3) {
-              // Warm sandstone plaza cobble
-              r = 0.78 + tn * 0.5;
-              g = 0.69 + tn * 0.45;
-              b = 0.55 + tn * 0.4;
+              // Warm Option C sandstone cobblestone plaza/lane (linear RGB -> #D6C3A0)
+              r = 0.63 + tn * 0.25;
+              g = 0.52 + tn * 0.22;
+              b = 0.35 + tn * 0.18;
             }
             r *= wetMul;
             g *= wetMul;
@@ -3125,42 +3795,24 @@ export default function ThreeCanvas({
 
           if (e > SEA_LEVEL) { landCells++; landWaterSum += w; }
 
-          // Water Mesh. Open sea rests exactly at SEA_LEVEL so it is flush with the
-          // surrounding water sheet; only rain/flood water sitting ON LAND gets the
-          // anti-water-column depth cap.
           const surf = wSurf[i];
           if (surf <= -1e30) {
-            // Well away from any water: lay the sheet ON the ground at zero alpha.
-            // Dropping it half a unit under instead left the quads bridging to the
-            // dilated cells tilted and faintly visible — pale wedges poking out of
-            // slopes wherever a flood edge ran.
             wPos[idx + 1] = e - 0.04;
             wCol[idx4 + 3] = 0;
           } else {
             const depth = surf - e;
-            // Shared swell, scaled down in shallow water so a puddle doesn't slosh
-            // through the ground. No border taper is needed: the open-water sheet
-            // outside uses this identical expression, so the two agree exactly.
             const wx = -W / 2 + x * DX, wz = -H / 2 + y * DZ;
             const shal = Math.min(1, Math.max(depth, 0) / 0.8);
             wPos[idx + 1] = surf + swellAt(wx, wz, time) * swellAmp * shal;
 
-            // Shallow = pale and see-through, deep = the open ocean's own colour.
-            // Same constants as the open-water sheet — that identity is what lets
-            // the two surfaces meet at the border without a step.
-            // Dither the depth ramp with the same world-space noise the ground uses.
-            // Over a gently shelving bed this gradient covers a lot of screen, and
-            // 8-bit output quantises it into contour bands that the grid's diagonal
-            // split serrates into terraces — it reads as a staircase in the flood
-            // even though the surface is dead level.
-            const k = Math.min(1, Math.max(0, _smooth(0.02, 1.7, depth) + terrainTint[i] * 1.1));
-            const foamBand = (1 - _smooth(0.02, 0.2, depth)) * _smooth(0.005, 0.025, depth);
-            const foamWave = 0.55 + 0.45 * Math.sin(time * 2.1 + wx * 0.55 + wz * 0.48);
-            const foam = foamBand * foamWave * 0.58;
+            const k = Math.min(1, Math.max(0, _smooth(0.04, 2.2, depth) + terrainTint[i] * 0.5));
+            const foamBand = (1 - _smooth(0.02, 0.18, depth)) * _smooth(0.005, 0.025, depth);
+            const foamWave = 0.6 + 0.4 * Math.sin(time * 1.6 + wx * 0.42 + wz * 0.36);
+            const foam = foamBand * foamWave * 0.38;
             wCol[idx4] = (wcS[0] + (wcD[0] - wcS[0]) * k) * (1 - foam) + 0.96 * foam;
-            wCol[idx4 + 1] = (wcS[1] + (wcD[1] - wcS[1]) * k) * (1 - foam) + 0.95 * foam;
-            wCol[idx4 + 2] = (wcS[2] + (wcD[2] - wcS[2]) * k) * (1 - foam) + 0.92 * foam;
-            wCol[idx4 + 3] = Math.min(0.96, 0.25 + 0.7 * k + foam * 0.45);
+            wCol[idx4 + 1] = (wcS[1] + (wcD[1] - wcS[1]) * k) * (1 - foam) + 0.97 * foam;
+            wCol[idx4 + 2] = (wcS[2] + (wcD[2] - wcS[2]) * k) * (1 - foam) + 0.96 * foam;
+            wCol[idx4 + 3] = Math.min(0.84, 0.42 + 0.42 * k + foam * 0.22);
           }
         }
       }
@@ -3188,111 +3840,97 @@ export default function ThreeCanvas({
       terrainGeo.attributes.color.needsUpdate = true;
       terrainGeo.attributes.normal.needsUpdate = true;
 
-      // Border terraformed? Drag the surrounding world along so the seam holds.
+      // Border terraformed? Drag the surrounding world along if visible.
       if (perimSum !== lastPerimSum) {
-        if (!Number.isNaN(lastPerimSum)) reweldOuter(elev);
+        if (outerMesh.visible && !Number.isNaN(lastPerimSum)) reweldOuter(elev);
         lastPerimSum = perimSum;
       }
 
       waterGeo.attributes.position.needsUpdate = true;
       waterGeo.attributes.color.needsUpdate = true;
 
-      // ── The world outside the sandbox, reacting to the same weather ──────────
-      // Open water welds to the sandbox's OWN water level at ring 0 and relaxes
-      // outward to sea level, so a storm surge or a flood at the shore rolls on
-      // past the border instead of stopping at it. Only low-lying shoreline cells
-      // may push the level up — otherwise rain pooling on a hillside would drag
-      // the horizon's water up with it.
-      // How deep the rain is lying on the play area's land. The world outside has no
-      // simulation of its own, so it floods to this same depth — otherwise a
-      // downpour turns the sandbox into a dark lake inside a bone-dry landscape,
-      // which is the most glaring possible way to advertise where it ends.
+      // Update floating Option C cutaway earth skirt & translucent turquoise water wall
+      updateDioramaSlab(elev, wSurf, wPos);
+
       const targetDepth = landCells ? landWaterSum / landCells : 0;
       const prevDepth = bgDepth;
       bgDepth += (targetDepth - bgDepth) * 0.08;
 
-      let levelsChanged = Math.abs(bgDepth - prevDepth) > 0.0015;
-      for (let p = 0; p < P; p++) {
-        const bi = border[p].i;
-        const bs = wSurf[bi]; // the relaxed level, so the two sheets agree exactly
-        const lvl =
-          bs > SEA_LEVEL && bs > -1e30 && elev[bi] <= SEA_LEVEL + 0.8
-            ? Math.min(bs, SEA_LEVEL + 2.0)
-            : SEA_LEVEL;
-        if (Math.abs(lvl - outerBorderSurf[p]) > 0.002) levelsChanged = true;
-        outerBorderSurf[p] = lvl;
-      }
-      // Displacement is only worth uploading while the sea is actually moving.
-      const owAnimating = swellAmp > 0.09;
-      if (levelsChanged || owAnimating || owWasAnimating) {
-        owWasAnimating = owAnimating;
-        const ct1 = Math.cos(time * 1.25), st1 = Math.sin(time * 1.25);
-        const ct2 = Math.cos(time * 0.92), st2 = Math.sin(time * 0.92);
-        const ct3 = Math.cos(time * 2.05), st3 = Math.sin(time * 2.05);
-        const jMax = owAnimating ? owSwellRings : 0;
+      if (outerMesh.visible) {
+        let levelsChanged = Math.abs(bgDepth - prevDepth) > 0.0015;
         for (let p = 0; p < P; p++) {
-          const sw = outerBorderSurf[p];
-          for (let j = 0; j <= OR; j++) {
-            const k = j * P + p;
-            const h = outBaseY[k];
-            const sm = outSmoothY[k];
-            const sea = sw + (SEA_LEVEL - sw) * waterRelax[j];
-            // Rain lies at a level set by the smoothed ground, and fades out as that
-            // ground drops to the waterline so flooded land meets the open sea flush
-            // instead of standing above it. Depth is measured against the REAL
-            // ground, so high ground still emerges as dry islands.
-            const level = Math.max(sea, sea + (sm + bgDepth - sea) * _smooth(-0.2, 0.9, sm));
-            const depth = level - h;
-            if (depth <= 0) { owPos[k * 3 + 1] = level; continue; }
-            if (j > jMax) { owPos[k * 3 + 1] = level; continue; }
-            const b6 = k * 6;
-            const sw3 =
-              (owBasis[b6] * ct1 + owBasis[b6 + 1] * st1) * 0.55 +
-              (owBasis[b6 + 2] * ct2 - owBasis[b6 + 3] * st2) * 0.36 +
-              (owBasis[b6 + 4] * ct3 + owBasis[b6 + 5] * st3) * 0.2;
-            owPos[k * 3 + 1] = level + sw3 * swellAmp * Math.min(1, depth / 0.8);
+          const bi = border[p].i;
+          const bs = wSurf[bi];
+          const lvl =
+            bs > SEA_LEVEL && bs > -1e30 && elev[bi] <= SEA_LEVEL + 0.8
+              ? Math.min(bs, SEA_LEVEL + 2.0)
+              : SEA_LEVEL;
+          if (Math.abs(lvl - outerBorderSurf[p]) > 0.002) levelsChanged = true;
+          outerBorderSurf[p] = lvl;
+        }
+        const owAnimating = swellAmp > 0.09;
+        if (levelsChanged || owAnimating || owWasAnimating) {
+          owWasAnimating = owAnimating;
+          const ct1 = Math.cos(time * 1.25), st1 = Math.sin(time * 1.25);
+          const ct2 = Math.cos(time * 0.92), st2 = Math.sin(time * 0.92);
+          const ct3 = Math.cos(time * 2.05), st3 = Math.sin(time * 2.05);
+          const jMax = owAnimating ? owSwellRings : 0;
+          for (let p = 0; p < P; p++) {
+            const sw = outerBorderSurf[p];
+            for (let j = 0; j <= OR; j++) {
+              const k = j * P + p;
+              const h = outBaseY[k];
+              const sm = outSmoothY[k];
+              const sea = sw + (SEA_LEVEL - sw) * waterRelax[j];
+              const level = Math.max(sea, sea + (sm + bgDepth - sea) * _smooth(-0.2, 0.9, sm));
+              const depth = level - h;
+              if (depth <= 0) { owPos[k * 3 + 1] = level; continue; }
+              if (j > jMax) { owPos[k * 3 + 1] = level; continue; }
+              const b6 = k * 6;
+              const sw3 =
+                (owBasis[b6] * ct1 + owBasis[b6 + 1] * st1) * 0.55 +
+                (owBasis[b6 + 2] * ct2 - owBasis[b6 + 3] * st2) * 0.36 +
+                (owBasis[b6 + 4] * ct3 + owBasis[b6 + 5] * st3) * 0.2;
+              owPos[k * 3 + 1] = level + sw3 * swellAmp * Math.min(1, depth / 0.8);
+            }
           }
+          owGeo.attributes.position.needsUpdate = true;
         }
-        owGeo.attributes.position.needsUpdate = true;
-      }
-      // Colours only depend on depth, so they only need rewriting when a level moved.
-      if (levelsChanged || owColDirty) {
-        owColDirty = false;
-        for (let p = 0; p < P; p++) {
-          const sw = outerBorderSurf[p];
-          for (let j = 0; j <= OR; j++) {
-            const k = j * P + p;
-            const sm = outSmoothY[k];
-            const sea = sw + (SEA_LEVEL - sw) * waterRelax[j];
-            const depth =
-              Math.max(sea, sea + (sm + bgDepth - sea) * _smooth(-0.2, 0.9, sm)) - outBaseY[k];
-            if (depth <= 0) { owCol[k * 4 + 3] = 0; continue; }
-            const kk = Math.min(1, Math.max(0, _smooth(0.02, 1.7, depth) + owTint[k] * 1.1));
-            owCol[k * 4] = wcS[0] + (wcD[0] - wcS[0]) * kk;
-            owCol[k * 4 + 1] = wcS[1] + (wcD[1] - wcS[1]) * kk;
-            owCol[k * 4 + 2] = wcS[2] + (wcD[2] - wcS[2]) * kk;
-            owCol[k * 4 + 3] = 0.25 + 0.7 * kk;
+        if (levelsChanged || owColDirty) {
+          owColDirty = false;
+          for (let p = 0; p < P; p++) {
+            const sw = outerBorderSurf[p];
+            for (let j = 0; j <= OR; j++) {
+              const k = j * P + p;
+              const sm = outSmoothY[k];
+              const sea = sw + (SEA_LEVEL - sw) * waterRelax[j];
+              const depth =
+                Math.max(sea, sea + (sm + bgDepth - sea) * _smooth(-0.2, 0.9, sm)) - outBaseY[k];
+              if (depth <= 0) { owCol[k * 4 + 3] = 0; continue; }
+              const kk = Math.min(1, Math.max(0, _smooth(0.02, 1.7, depth) + owTint[k] * 1.1));
+              owCol[k * 4] = wcS[0] + (wcD[0] - wcS[0]) * kk;
+              owCol[k * 4 + 1] = wcS[1] + (wcD[1] - wcS[1]) * kk;
+              owCol[k * 4 + 2] = wcS[2] + (wcD[2] - wcS[2]) * kk;
+              owCol[k * 4 + 3] = 0.25 + 0.7 * kk;
+            }
           }
+          owGeo.attributes.color.needsUpdate = true;
         }
-        owGeo.attributes.color.needsUpdate = true;
-      }
-
-      // The surrounding land soaks through with the play area. Its colours are
-      // static geometry, so only repaint when the wetness has actually moved.
-      if (Math.abs(wetness - lastWetness) > 0.004) {
-        lastWetness = wetness;
-        for (let k = 0; k < (OR + 1) * P; k++) {
-          const base = outBaseCol[k * 3], baseG = outBaseCol[k * 3 + 1], baseB = outBaseCol[k * 3 + 2];
-          outCol[k * 3] = base * wetMul;
-          outCol[k * 3 + 1] = baseG * wetMul;
-          outCol[k * 3 + 2] = baseB * wetMul * wetCool;
+        if (Math.abs(wetness - lastWetness) > 0.004) {
+          lastWetness = wetness;
+          for (let k = 0; k < (OR + 1) * P; k++) {
+            const base = outBaseCol[k * 3], baseG = outBaseCol[k * 3 + 1], baseB = outBaseCol[k * 3 + 2];
+            outCol[k * 3] = base * wetMul;
+            outCol[k * 3 + 1] = baseG * wetMul;
+            outCol[k * 3 + 2] = baseB * wetMul * wetCool;
+          }
+          outGeo.attributes.color.needsUpdate = true;
         }
-        outGeo.attributes.color.needsUpdate = true;
       }
 
       // Boats ride the surface they're floating on, swell and all.
       for (const b of boatAnchors) {
-        b.obj.position.y = SEA_LEVEL + swellAt(b.x, b.z, time) * swellAmp;
+        b.obj.position.y = SEA_LEVEL + 0.05 + swellAt(b.x, b.z, time) * swellAmp;
         b.obj.rotation.z = swellAt(b.x + 1.2, b.z, time) * swellAmp * 0.35;
       }
 
@@ -3327,20 +3965,188 @@ export default function ThreeCanvas({
         }
       }
 
-      // Populate Props
+      // Populate Props & Architectural Stone Quays
       if (lastPresetType !== presetType) {
         lastPresetType = presetType;
         propsGroup.clear();
+        quayGroup.clear();
         boatAnchors.length = 0;
 
-        // Seeded: props must land in the same spots every rebuild (adding one
-        // house re-runs this effect) or the whole world visibly reshuffles.
+        // Seeded: props must land in the same spots every rebuild
         const prnd = seededRng(strSeed("props:" + presetType));
 
-        // The court is a rigid 4x3-cell slab, so it needs genuinely flat, dry
-        // ground. It used to be hard-coded to x = 0.48W — which on the urban map
-        // is exactly where the canal runs, so it spawned in the water.
+        // ── Automatic Cut-Stone Harbor Quays, Coping Caps, Connected Oak Railings & Grand Stairs ──
         {
+          const qStoneGeos = [];
+          const qCapGeos = [];
+          const qWoodGeos = [];
+          const pushBox = (arr, w, h, d, x, y, z) => {
+            const g = new THREE.BoxGeometry(w, h, d);
+            g.translate(x, y, z);
+            arr.push(g);
+          };
+          const liveElemsNow = elementsRef.current || [];
+          const nearBridgeOrPier = (gx, gy) =>
+            liveElemsNow.some((el) => {
+              if (el.kind === "footbridge") return Math.hypot(el.x - gx, el.y - gy) < 6.0;
+              if (el.kind === "rescue_dock" || el.kind === "boardwalk_pier") return Math.hypot(el.x - gx, el.y - gy) < 4.5;
+              return false;
+            });
+          const sceneStairs =
+            presetType === "coastal"
+              ? [
+                  { gx: 59.5, gy: 36.2, steps: 6, width: 4.4, dir: [0, 1] },
+                  { gx: 36.5, gy: 42.2, steps: 4, width: 2.6, dir: [0, 1] },
+                ]
+              : presetType === "river"
+              ? [{ gx: 45.2, gy: 34.5, steps: 5, width: 3.2, dir: [1, 0] }]
+              : presetType === "urban"
+              ? [
+                  { gx: 37.5, gy: 48.2, steps: 5, width: 3.8, dir: [0, 1] },
+                  { gx: 63.5, gy: 47.8, steps: 5, width: 3.8, dir: [0, 1] },
+                ]
+              : [{ gx: 40.0, gy: 34.8, steps: 5, width: 3.4, dir: [0, 1] }];
+          const nearStair = (gx, gy) =>
+            sceneStairs.some((st) => {
+              const alongX = st.dir[0] !== 0;
+              const rx = alongX ? 1.8 : st.width * 0.48 + 0.35;
+              const ry = alongX ? st.width * 0.48 + 0.35 : 1.8;
+              return Math.abs(st.gx - gx) < rx && Math.abs(st.gy - gy) < ry;
+            });
+
+          const paveBuf = sim.pave;
+          const quayMap = new Map();
+          if (paveBuf) {
+            const dirs = [[0, 1], [1, 0], [-1, 0], [0, -1]];
+            for (let gy = 1; gy < H - 1; gy++) {
+              for (let gx = 1; gx < W - 1; gx++) {
+                const idx = gy * W + gx;
+                const e = elev[idx];
+                if (e < 0.40 || (paveBuf[idx] !== 3 && paveBuf[idx] !== 1) || nearStair(gx, gy)) continue;
+                const waterDirs = [];
+                for (const [dx, dy] of dirs) {
+                  const nx1 = gx + dx, ny1 = gy + dy;
+                  const nx2 = gx + 2 * dx, ny2 = gy + 2 * dy;
+                  const nearDrop = elev[ny1 * W + nx1] < 0.35;
+                  const bankDrop =
+                    nx2 >= 0 && nx2 < W && ny2 >= 0 && ny2 < H &&
+                    elev[ny2 * W + nx2] < 0.15 && paveBuf[ny1 * W + nx1] === 0;
+                  if (nearDrop || bankDrop) waterDirs.push([dx, dy]);
+                }
+                if (!waterDirs.length) continue;
+                quayMap.set(idx, {
+                  gx,
+                  gy,
+                  wx: gx - W / 2 + 0.5,
+                  wz: gy - H / 2 + 0.5,
+                  e,
+                  waterDirs,
+                });
+              }
+            }
+            for (const q of quayMap.values()) {
+              const { gx, gy, wx, wz, e, waterDirs } = q;
+              const [dx, dy] = waterDirs[0];
+              const qx = wx + dx * 0.18;
+              const qz = wz + dy * 0.18;
+              const wallH = Math.max(1.2, e + 0.12 - (-1.45));
+              pushBox(qStoneGeos, 1.22, wallH, 1.22, qx, -1.45 + wallH / 2, qz);
+              pushBox(qCapGeos, 1.28, 0.14, 1.28, qx, e + 0.15, qz);
+              if (!nearBridgeOrPier(gx, gy)) {
+                const px = qx + dx * 0.46;
+                const pz = qz + dy * 0.46;
+                pushBox(qWoodGeos, 0.13, 0.62, 0.13, px, e + 0.46, pz);
+                const nk = (gy + (dx !== 0 ? 1 : 0)) * W + (gx + (dy !== 0 ? 1 : 0));
+                const nq = quayMap.get(nk);
+                if (nq && !nearBridgeOrPier(nq.gx, nq.gy) && nq.waterDirs[0][0] === dx && nq.waterDirs[0][1] === dy) {
+                  const alongX = dy !== 0;
+                  const mx = px + (alongX ? 0.5 : 0);
+                  const mz = pz + (alongX ? 0 : 0.5);
+                  const my = (e + nq.e) * 0.5;
+                  pushBox(qWoodGeos, alongX ? 1.08 : 0.08, 0.08, alongX ? 0.08 : 1.08, mx, my + 0.72, mz);
+                  pushBox(qWoodGeos, alongX ? 1.08 : 0.06, 0.06, alongX ? 0.06 : 1.08, mx, my + 0.44, mz);
+                }
+              }
+            }
+          }
+
+          // Grand recessed cut-stone waterfront stairways hugging the shore edge flush
+          const addStoneStairs = (st) => {
+            const { gx, gy, steps = 5, width = 3.2, dir = [0, 1] } = st;
+            const alongX = dir[0] !== 0;
+            const baseE = Math.max(1.15, elev[Math.floor(gy) * W + Math.floor(gx)] || 1.42);
+            const wx = gx - W / 2 + 0.5;
+            const wz = gy - H / 2 + 0.5;
+            const pitch = 0.42;
+            for (let s = 0; s < steps; s++) {
+              const t = steps > 1 ? s / (steps - 1) : 0;
+              const topY = baseE + 0.08 - t * (baseE + 0.20);
+              const sh = topY - (-1.45);
+              const sx = wx + (alongX ? s * pitch * dir[0] : 0);
+              const sz = wz + (alongX ? 0 : s * pitch * dir[1]);
+              pushBox(qStoneGeos, alongX ? 0.48 : width, sh, alongX ? width : 0.48, sx, -1.45 + sh / 2, sz);
+              pushBox(qCapGeos, alongX ? 0.50 : width + 0.06, 0.08, alongX ? width + 0.06 : 0.50, sx, topY + 0.01, sz);
+            }
+            const totalLen = (steps - 1) * pitch + 0.48;
+            const midOff = ((steps - 1) * pitch) / 2;
+            const offSide = width / 2 + 0.14;
+            for (const sgn of [-1, 1]) {
+              const ch = baseE * 0.65 + 1.45;
+              const cx = wx + (alongX ? midOff * dir[0] : sgn * offSide);
+              const cz = wz + (alongX ? sgn * offSide : midOff * dir[1]);
+              pushBox(qStoneGeos, alongX ? totalLen : 0.24, ch, alongX ? 0.24 : totalLen, cx, -1.45 + ch / 2, cz);
+              pushBox(qCapGeos, alongX ? totalLen + 0.04 : 0.28, 0.10, alongX ? 0.28 : totalLen + 0.04, cx, -1.45 + ch + 0.03, cz);
+            }
+          };
+          for (const st of sceneStairs) addStoneStairs(st);
+
+          if (presetType === "coastal") {
+            // Low stone garden retaining wall beside the East pocket beach
+            for (let gx = 83; gx <= 88; gx += 1.0) {
+              const e = elev[35 * W + Math.floor(gx)] || 1.35;
+              pushBox(qStoneGeos, 1.06, 1.15, 0.52, gx - W / 2 + 0.5, e - 0.18, 35.8 - H / 2 + 0.5);
+              pushBox(qCapGeos, 1.12, 0.12, 0.62, gx - W / 2 + 0.5, e + 0.42, 35.8 - H / 2 + 0.5);
+            }
+          }
+
+          if (qStoneGeos.length) {
+            const sm = new THREE.Mesh(
+              mergeGeometries(qStoneGeos, false),
+              new THREE.MeshStandardMaterial({
+                color: 0xc8c2b6, roughness: 0.90,
+                map: texLib?.stoneQuayMap || null, bumpMap: texLib?.stoneQuayBump || null, bumpScale: 0.09,
+              })
+            );
+            sm.castShadow = true;
+            sm.receiveShadow = true;
+            quayGroup.add(sm);
+          }
+          if (qCapGeos.length) {
+            const cm = new THREE.Mesh(
+              mergeGeometries(qCapGeos, false),
+              new THREE.MeshStandardMaterial({ color: 0xdad3c6, roughness: 0.90 })
+            );
+            cm.castShadow = true;
+            cm.receiveShadow = true;
+            quayGroup.add(cm);
+          }
+          if (qWoodGeos.length) {
+            const wm = new THREE.Mesh(
+              mergeGeometries(qWoodGeos, false),
+              new THREE.MeshStandardMaterial({
+                color: 0x8a6340, roughness: 0.86,
+                map: texLib?.timberPlankMap || null, bumpMap: texLib?.timberPlankBump || null, bumpScale: 0.04,
+              })
+            );
+            wm.castShadow = true;
+            wm.receiveShadow = true;
+            quayGroup.add(wm);
+          }
+        }
+
+        // Only auto-spawn decorative court if the barangay doesn't already place an interactive court element
+        const hasCourtElement = (elementsRef.current || []).some((el) => el.kind === "court");
+        if (!hasCourtElement) {
           let best = null;
           for (let gy = 6; gy < H - 6; gy++) {
             for (let gx = 6; gx < W - 6; gx++) {
@@ -3352,8 +4158,7 @@ export default function ThreeCanvas({
                   if (e > hi) hi = e;
                 }
               }
-              if (lo < 0.45) continue; // must be dry, with freeboard
-              // Prefer flat, and prefer sitting near the middle of the barangay.
+              if (lo < 0.45) continue;
               const score = (hi - lo) + Math.hypot(gx - W * 0.5, gy - H * 0.5) * 0.012;
               if (!best || score < best.score) best = { gx, gy, hi, score };
             }
@@ -3367,8 +4172,7 @@ export default function ThreeCanvas({
           }
         }
 
-        // Bilinear height lookup in world space — roads and paths have to follow
-        // the ground exactly or they slice through every rise they cross.
+        // Bilinear height lookup in world space
         const elevAt = (wx, wz) => {
           const fx = Math.min(Math.max(wx + W / 2, 0), W - 1.001);
           const fz = Math.min(Math.max(wz + H / 2, 0), H - 1.001);
@@ -3379,27 +4183,26 @@ export default function ThreeCanvas({
           return (e00 * (1 - tx) + e10 * tx) * (1 - tz) + (e01 * (1 - tx) + e11 * tx) * tz;
         };
 
-        // Keep the scatter out of people's yards: anything within this many cells
-        // of a house is reserved, so bushes never grow through a wall.
+        // Keep cobblestone streets, plazas, houses & elements 100% clear of trees/bushes
         const occupied = new Set();
         const reserve = (cx, cy, r) => {
           for (let dy = -r; dy <= r; dy++) {
             for (let dx = -r; dx <= r; dx++) occupied.add((cy + dy) * W + (cx + dx));
           }
         };
-        housesRef.current.forEach((h) => reserve(Math.floor(h.x), Math.floor(h.y), 2));
+        housesRef.current.forEach((h) => reserve(Math.floor(h.x), Math.floor(h.y), 3));
+        (elementsRef.current || []).forEach((el) => reserve(Math.floor(el.x), Math.floor(el.y), el.kind === "court" ? 4 : 3));
 
-        // Generic scatter: sample random cells, keep the ones that pass `ok`, and
-        // return placements ready for one InstancedMesh.
         const gather = (want, ok, opts = {}) => {
           const out = [];
-          const tries = want * 24;
+          const tries = want * 36;
           const { minS = 0.85, maxS = 1.2, jitter = 0.42, reserveR = 0, yOff = 0 } = opts;
           for (let a = 0; a < tries && out.length < want; a++) {
             const px = 3 + Math.floor(prnd() * (W - 6));
             const py = 3 + Math.floor(prnd() * (H - 6));
             const i = py * W + px;
             if (occupied.has(i)) continue;
+            if (sim.pave && sim.pave[i] > 0) continue;
             if (!ok(elev[i], px, py)) continue;
             if (reserveR) reserve(px, py, reserveR);
             out.push({
@@ -3419,228 +4222,227 @@ export default function ThreeCanvas({
         };
 
         const isVillage = presetType !== "urban" && presetType !== "basin";
-        // Dry, walkable ground: the band everything vegetal and man-made lives in.
         const dryLand = (e) => e > 0.35 && e < 3.4;
 
         if (isVillage) {
-          // Palms are the signature silhouette of the coast, so there are enough
-          // of them to form groves rather than a dozen lonely sticks — but each
-          // one now reserves its own cell, because a canopy dense enough to hide
-          // the village is no better than an empty field.
-          addScatter("palm", () => createCoconutPalm(prnd),
-            gather(40, (e) => e > 0.4 && e < 3.0, { minS: 0.8, maxS: 1.25, reserveR: 2 }));
+          let palmSpots = [];
+          let cloudSpots = [];
+          if (presetType === "coastal") {
+            // Curated Option C perimeter groves: framing north ridge, west park, east garden & pocket beaches
+            const toSpot = (gx, gy, s = 1.0) => ({
+              x: gx - W / 2 + 0.5,
+              y: elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) - 0.04,
+              z: gy - H / 2 + 0.5,
+              ry: prnd() * Math.PI * 2,
+              s,
+            });
+            const curatedClouds = [
+              // North upland ridge cluster
+              [8, 8, 1.05], [14, 6, 1.15], [22, 5, 0.96], [31, 4, 1.12],
+              [48, 4, 1.06], [59, 6, 1.10], [67, 5, 1.0], [76, 6, 1.15], [84, 7, 1.04],
+              [90, 7, 1.08],
+              // West park corner
+              [5, 18, 1.02], [4, 28, 1.10], [5, 36, 0.95], [6, 44, 1.05],
+              // East garden border
+              [91, 12, 1.08], [89, 16, 1.02], [92, 20, 0.98], [91, 29, 1.02],
+            ];
+            cloudSpots = curatedClouds
+              .filter(([gx, gy]) => elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.45)
+              .map(([gx, gy, s]) => {
+                reserve(Math.round(gx), Math.round(gy), 2);
+                return toSpot(gx, gy, s);
+              });
+            const curatedPalms = [
+              // West beach & park framing
+              [10, 46, 1.06], [19, 44, 0.96], [26, 46, 0.98], [18, 30, 0.94], [4, 41, 0.98],
+              // North ridge accents
+              [18, 9, 1.0], [37, 4, 1.02], [55, 8, 1.05], [70, 9, 0.98], [85, 11, 0.96], [88, 9, 1.04],
+              // Iconic central headland palm overlooking lower bridge & bay
+              [55, 33, 0.96],
+              // East pocket beach framing & seaside corner
+              [84, 32, 1.02], [89, 36, 0.96], [90, 26, 0.98], [6, 51, 0.95],
+              // Framing basketball court & west street
+              [28, 38, 0.92], [11, 13, 0.98],
+            ];
+            palmSpots = curatedPalms
+              .filter(([gx, gy]) => elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.35)
+              .map(([gx, gy, s]) => {
+                reserve(Math.round(gx), Math.round(gy), 1);
+                return toSpot(gx, gy, s);
+              });
+          } else {
+            palmSpots = gather(24, (e) => e > 0.42 && e < 3.0, { minS: 0.86, maxS: 1.12, reserveR: 2 });
+            cloudSpots = gather(20, (e) => e > 0.48 && e < 3.2, { minS: 0.85, maxS: 1.12, reserveR: 2 });
+          }
 
-          addScatter("banana", () => createBananaPlant(prnd),
-            gather(34, (e) => e > 0.5 && e < 2.6, { minS: 0.85, maxS: 1.3, reserveR: 1 }));
+          addScatter("palm", () => createSculptedPalm(prnd, foliageMats), palmSpots);
+          addScatter("ctree", () => createCloudTree(prnd, foliageMats), cloudSpots);
 
-          // The bulk of the fill. Bushes and tufts are what stop the big greens
-          // from rendering as unbroken sheets of one colour, and being low they
-          // add texture without ever occluding a building.
-          addScatter("bush", () => createBush(prnd),
-            gather(140, dryLand, { minS: 0.8, maxS: 1.4 }), { shadow: false });
-          addScatter("tuft", () => createGrassTuft(prnd),
-            gather(260, (e) => e > 0.2 && e < 3.6, { minS: 0.8, maxS: 1.6, jitter: 0.7 }),
-            { shadow: false });
+          // Soft pillowy matte bushes tucked cleanly near tree trunks, house corners & stone walls
+          const bushPlain = [];
+          const bushFlower = [];
+          const anchors = [
+            ...cloudSpots.map((t) => ({ x: t.x, z: t.z })),
+            ...housesRef.current.map((h) => ({ x: h.x - W / 2 + 0.5, z: h.y - H / 2 + 0.5 })),
+          ];
+          for (let bi = 0; bi < 26 && anchors.length > 0; bi++) {
+            const a = anchors[bi % anchors.length];
+            const ang = prnd() * Math.PI * 2;
+            const r = 1.9 + prnd() * 1.1;
+            const wx = Math.min(Math.max(a.x + Math.cos(ang) * r, -W / 2 + 2.5), W / 2 - 2.5);
+            const wz = Math.min(Math.max(a.z + Math.sin(ang) * r, -H / 2 + 2.5), H / 2 - 2.5);
+            const gx = Math.max(0, Math.min(W - 1, Math.floor(wx + W / 2)));
+            const gy = Math.max(0, Math.min(H - 1, Math.floor(wz + H / 2)));
+            if (sim.pave && sim.pave[gy * W + gx] > 0) continue;
+            const wy = elevAt(wx, wz);
+            if (wy <= 0.35 || wy >= 3.4) continue;
+            const spot = { x: wx, y: wy - 0.04, z: wz, ry: prnd() * Math.PI * 2, s: 0.86 + prnd() * 0.32 };
+            if (bi % 3 === 0) bushFlower.push(spot);
+            else bushPlain.push(spot);
+          }
+          addScatter("bush", () => createSculptedBush(prnd, foliageMats, false), bushPlain, { shadow: false });
+          addScatter("bushF", () => createSculptedBush(prnd, foliageMats, true), bushFlower, { shadow: false });
 
-          // Rocks cluster on the steeper ground and along the waterline.
-          addScatter("rock", () => createRock(prnd),
-            gather(70, (e) => e > 0.1 && e < 3.8, { minS: 0.8, maxS: 1.7 }), { shadow: false });
+          // Smooth limestone boulders strictly along the shoreline
+          addScatter("rock", () => createSmoothCoastalRock(prnd, foliageMats),
+            gather(10, (e) => e > -0.15 && e < 0.55, { minS: 0.8, maxS: 1.25 }), { shadow: false });
 
-          // Driftwood and stranded gear right at the tideline.
-          addScatter("drift", () => createDriftwood(prnd),
-            gather(34, (e) => e > -0.35 && e < 0.55, { minS: 0.9, maxS: 1.5 }), { shadow: false });
-
-          // Yards: a fence and a laundry line beside some of the homes. Placed
-          // relative to the houses rather than at random, because the point of
-          // them is to make the houses look lived in.
-          const fenceSpots = [];
-          const laundrySpots = [];
-          housesRef.current.forEach((h, hi) => {
-            const e = elev[Math.floor(h.y) * W + Math.floor(h.x)];
-            if (e < 0.45) return;
-            const bx = h.x - W / 2 + 0.5, bz = h.y - H / 2 + 0.5;
-            if (hi % 2 === 0) {
-              const a = prnd() * Math.PI * 2;
-              fenceSpots.push({ x: bx + Math.cos(a) * 2.3, y: e, z: bz + Math.sin(a) * 2.3, ry: a + Math.PI / 2, s: 1 });
-            }
-            if (hi % 3 === 1) {
-              const a = prnd() * Math.PI * 2;
-              laundrySpots.push({ x: bx + Math.cos(a) * 2.6, y: e, z: bz + Math.sin(a) * 2.6, ry: prnd() * Math.PI, s: 1 });
-            }
-          });
-          addScatter("fence", () => createFence(), fenceSpots, { shadow: false });
-          addScatter("laundry", () => createLaundryLine(prnd), laundrySpots, { shadow: false });
+          // Curated waterfront market stalls on dry paved plazas
+          const villageStalls =
+            presetType === "coastal"
+              ? [[35.2, 41.2, 0.2], [63.5, 33.8, -0.35]]
+              : presetType === "river"
+              ? [[64.5, 25.0, Math.PI * 0.5], [40.5, 22.0, 0.15]]
+              : [[43.0, 34.5, -0.25]];
+          const stallSpots = villageStalls
+            .filter(([gx, gy]) => elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.35)
+            .map(([gx, gy, ry]) => ({
+              x: gx - W / 2 + 0.5,
+              y: elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5),
+              z: gy - H / 2 + 0.5,
+              ry,
+              s: 1.0,
+            }));
+          addScatter("stall", () => createMarketStall(prnd), stallSpots);
         } else {
-          // ── Urban: streets, poles and street furniture ──────────────────────
-          // The city preset was the worst offender — a flat grey plane with dark
-          // specks on it. What a barangay street actually has is asphalt, a
-          // forest of utility poles, and clutter along the kerb.
-          const roadMat = new THREE.MeshStandardMaterial({ color: 0x4a4a4d, roughness: 0.95 });
-          const markMat = new THREE.MeshStandardMaterial({ color: 0xe8e2cf, roughness: 0.9 });
-          const canalX = W * 0.48;
-
-          // Ribbon geometry that samples the heightmap, so the road drapes over
-          // the ground instead of guillotining it.
-          const buildRoad = (pts, halfW, y0) => {
-            const pos = [], idx = [];
-            for (let s = 0; s < pts.length; s++) {
-              const p = pts[s];
-              const q = pts[Math.min(s + 1, pts.length - 1)];
-              const r = pts[Math.max(s - 1, 0)];
-              let dx = q.x - r.x, dz = q.z - r.z;
-              const l = Math.hypot(dx, dz) || 1;
-              dx /= l; dz /= l;
-              const nx = -dz, nz = dx;
-              for (const sgn of [-1, 1]) {
-                const wx = p.x + nx * halfW * sgn;
-                const wz = p.z + nz * halfW * sgn;
-                pos.push(wx, elevAt(wx, wz) + y0, wz);
-              }
-            }
-            for (let s = 0; s < pts.length - 1; s++) {
-              const a = s * 2, b = s * 2 + 1, c = s * 2 + 2, d = s * 2 + 3;
-              // Winding matters: wound the other way (a,c,b / b,c,d) the geometric
-              // normal of an east-west carriageway points DOWN, so every road on
-              // the map was back-face culled and the urban preset rendered as bare
-              // ground with lamps standing on it. The cross streets survived only
-              // because a ribbon running north-south winds the opposite way.
-              idx.push(a, b, c, b, d, c);
-            }
-            const geo = new THREE.BufferGeometry();
-            geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-            geo.setIndex(idx);
-            geo.computeVertexNormals();
-            return geo;
-          };
-
-          const roadRows = [15, 25, 35, 45, 55];
-          const roadParts = [], markParts = [];
-          for (const gy of roadRows) {
-            // Two carriageways so the canal is spanned by a gap, not paved over.
-            for (const [x0, x1] of [[6, canalX - 3.2], [canalX + 3.2, W - 6]]) {
-              const pts = [];
-              for (let x = x0; x <= x1; x += 2) pts.push({ x: x - W / 2, z: gy - H / 2 });
-              if (pts.length < 2) continue;
-              roadParts.push(buildRoad(pts, 1.5, 0.07));
-              // Dashed centre line.
-              for (let x = x0 + 1; x < x1 - 1; x += 5) {
-                const seg = [{ x: x - W / 2, z: gy - H / 2 }, { x: x + 2 - W / 2, z: gy - H / 2 }];
-                markParts.push(buildRoad(seg, 0.09, 0.1));
-              }
-            }
-          }
-          // One cross street on the dry side of the canal.
-          {
-            const pts = [];
-            for (let y = 8; y <= H - 8; y += 2) pts.push({ x: 20 - W / 2, z: y - H / 2 });
-            roadParts.push(buildRoad(pts, 1.4, 0.07));
-            const pts2 = [];
-            for (let y = 8; y <= H - 8; y += 2) pts2.push({ x: 72 - W / 2, z: y - H / 2 });
-            roadParts.push(buildRoad(pts2, 1.4, 0.07));
-          }
-          if (roadParts.length) {
-            const rm = new THREE.Mesh(mergeGeometries(roadParts, false), roadMat);
-            rm.receiveShadow = true;
-            rm.renderOrder = 0;
-            propsGroup.add(rm);
-          }
-          if (markParts.length) {
-            propsGroup.add(new THREE.Mesh(mergeGeometries(markParts, false), markMat));
-          }
-
-          // Footbridges over the canal on every road line.
-          {
-            const bridgeParts = [];
-            for (const gy of roadRows) {
-              const bx = canalX - W / 2;
-              const bz = gy - H / 2;
-              const deck = new THREE.BoxGeometry(8.0, 0.22, 3.0);
-              deck.translate(bx, Math.max(elevAt(bx, bz), 0) + 0.75, bz);
-              bridgeParts.push(deck);
-              for (const rz of [-1.4, 1.4]) {
-                const rail = new THREE.BoxGeometry(8.0, 0.5, 0.14);
-                rail.translate(bx, Math.max(elevAt(bx, bz), 0) + 1.1, bz + rz);
-                bridgeParts.push(rail);
-              }
-            }
-            const bm = new THREE.Mesh(mergeGeometries(bridgeParts, false), concreteMat);
-            bm.castShadow = true;
-            bm.receiveShadow = true;
-            propsGroup.add(bm);
-          }
-
-          // Utility poles marching down both sides of every street. These are the
-          // verticals the flat city was completely missing.
+          // ── Urban (Kalye Siete): pave-aligned lamps, parked tricycles, market stalls & manicured trees ──
           const lampSpots = [];
-          for (const gy of roadRows) {
-            for (let x = 8; x < W - 8; x += 7) {
-              if (Math.abs(x - canalX) < 5) continue;
-              const side = (x / 7) % 2 < 1 ? -1 : 1;
-              const wx = x - W / 2, wz = gy - H / 2 + side * 2.4;
-              lampSpots.push({ x: wx, y: elevAt(wx, wz), z: wz, ry: side > 0 ? Math.PI : 0, s: 0.95 + prnd() * 0.2 });
+          const trikeSpots = [];
+          const paveBuf = sim.pave;
+          if (paveBuf) {
+            for (let gy = 10; gy < H - 10; gy += 8) {
+              for (let gx = 10; gx < W - 10; gx += 11) {
+                const idx = gy * W + gx;
+                if (paveBuf[idx] !== 1 || elev[idx] < 0.8) continue;
+                if (housesRef.current.some((h) => Math.hypot(h.x - gx, h.y - gy) < 3.6)) continue;
+                const wx = gx - W / 2 + 0.5;
+                const wz = gy - H / 2 + 0.5;
+                lampSpots.push({ x: wx + 1.1, y: elevAt(wx + 1.1, wz), z: wz + 1.1, ry: (gx + gy) % 2 === 0 ? 0 : Math.PI, s: 0.96 });
+                if (trikeSpots.length < 6 && prnd() > 0.35) {
+                  trikeSpots.push({ x: wx - 0.6, y: elevAt(wx - 0.6, wz), z: wz - 0.6, ry: prnd() * Math.PI * 2, s: 1.0 });
+                }
+              }
             }
           }
           addScatter("lamp", () => createStreetLamp(), lampSpots);
-
-          // Kerbside life: stalls, parked tricycles, planters.
-          const stallSpots = [], trikeSpots = [];
-          for (const gy of roadRows) {
-            for (let x = 12; x < W - 12; x += 9) {
-              if (Math.abs(x - canalX) < 6) continue;
-              if (prnd() > 0.55) {
-                const wx = x - W / 2 + prnd() * 2, wz = gy - H / 2 + (prnd() > 0.5 ? 2.7 : -2.7);
-                stallSpots.push({ x: wx, y: elevAt(wx, wz), z: wz, ry: prnd() * Math.PI * 2, s: 1 });
-              }
-              if (prnd() > 0.45) {
-                const wx = x - W / 2 + prnd() * 3, wz = gy - H / 2 + (prnd() > 0.5 ? 1.9 : -1.9);
-                trikeSpots.push({ x: wx, y: elevAt(wx, wz), z: wz, ry: prnd() * 0.5 + (prnd() > 0.5 ? 0 : Math.PI), s: 1 });
-              }
-            }
-          }
-          addScatter("stall", () => createMarketStall(prnd), stallSpots);
           addScatter("trike", () => createTricycle(prnd), trikeSpots);
 
-          // Even a paved barangay has weeds, potted plants and rubble.
-          addScatter("bush", () => createBush(prnd),
-            gather(110, dryLand, { minS: 0.7, maxS: 1.2 }), { shadow: false });
-          addScatter("tuft", () => createGrassTuft(prnd),
-            gather(160, (e) => e > 0.25 && e < 3.6, { minS: 0.7, maxS: 1.3, jitter: 0.7 }),
-            { shadow: false });
-          addScatter("rock", () => createRock(prnd),
-            gather(50, (e) => e > 0.2 && e < 3.8, { minS: 0.7, maxS: 1.3 }), { shadow: false });
-          // A few palms survive along the canal, as they do in real Metro Manila.
-          addScatter("palm", () => createCoconutPalm(prnd),
-            gather(16, (e, px) => e > 0.45 && e < 2.4 && Math.abs(px - canalX) < 14,
-              { minS: 0.8, maxS: 1.1, reserveR: 1 }));
+          const urbanStalls = [[63.0, 23.0, 0.1], [70.0, 23.0, -0.15], [35.0, 22.0, 0.25]];
+          const stallSpots = urbanStalls
+            .filter(([gx, gy]) => elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.35)
+            .map(([gx, gy, ry]) => ({
+              x: gx - W / 2 + 0.5,
+              y: elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5),
+              z: gy - H / 2 + 0.5,
+              ry,
+              s: 1.0,
+            }));
+          addScatter("stall", () => createMarketStall(prnd), stallSpots);
+
+          // Clean manicured park/perimeter greenery respecting paved avenues & buildings
+          addScatter("bush", () => createSculptedBush(prnd, foliageMats, false),
+            gather(22, dryLand, { minS: 0.80, maxS: 1.12 }), { shadow: false });
+          addScatter("ctree", () => createCloudTree(prnd, foliageMats),
+            gather(16, dryLand, { minS: 0.86, maxS: 1.14, reserveR: 2 }));
+          addScatter("palm", () => createSculptedPalm(prnd, foliageMats),
+            gather(16, (e) => e > 0.5 && e < 2.6, { minS: 0.86, maxS: 1.12, reserveR: 2 }));
         }
 
-        // Boats belong in water. They used to be dropped at fixed columns on one
-        // fixed row, which on both water maps left them beached on dry grass.
-        // Kept as individual meshes rather than instanced: each one rides the
-        // swell independently, so each needs its own transform every frame.
+        // Boats (3 distinct classes: bangka, fishing launch, wooden row skiff) in clear deep water
         {
-          let placed = 0;
-          const want = isVillage ? 8 : 3;
+          const liveElemsNow = elementsRef.current || [];
+          const clearOfDocks = (px, py) =>
+            liveElemsNow.every((el) => {
+              if (el.kind === "rescue_dock" || el.kind === "boardwalk_pier" || el.kind === "footbridge") {
+                return Math.hypot(el.x - px, el.y - py) > 5.5;
+              }
+              return true;
+            });
           const taken = [];
-          for (let attempt = 0; attempt < 900 && placed < want; attempt++) {
-            const px = 6 + Math.floor(prnd() * (W - 12));
-            const py = 6 + Math.floor(prnd() * (H - 12));
-            const e = elev[py * W + px];
-            // The hull is 0.34 deep and the outriggers sit lower still, so a
-            // boat needs real draught under it — the old -0.3 cut-off left them
-            // sitting on the beach shelf looking stranded. Spread them out too:
-            // eight boats in one huddle is not a fishing village.
-            const clear = taken.every((t) => Math.hypot(t.x - px, t.y - py) > 7);
-            if (e > -2.6 && e < -0.85 && clear) {
-              taken.push({ x: px, y: py });
-              const bproto = getProto("boat" + (placed % 4), () => createBangkaBoat(prnd));
-              const boat = new THREE.Mesh(bproto.geometry, bproto.material);
-              boat.rotation.y = prnd() * Math.PI * 2;
-              boat.castShadow = true;
-              boat.position.set(px - W / 2, SEA_LEVEL, py - H / 2);
-              propsGroup.add(boat);
-              boatAnchors.push({ obj: boat, x: px - W / 2, z: py - H / 2 });
-              placed++;
+          const spawnBoatAt = (px, py, yaw = null, kind = "bangka") => {
+            taken.push({ x: px, y: py });
+            const key = `${kind}${taken.length % 3}`;
+            const bproto = getProto(key, () =>
+              kind === "launch"
+                ? createFishingLaunch(prnd)
+                : kind === "skiff"
+                ? createRowSkiff(prnd)
+                : createBangkaBoat(prnd)
+            );
+            const boat = new THREE.Mesh(bproto.geometry, bproto.material);
+            boat.rotation.y = yaw !== null ? yaw : prnd() * Math.PI * 2;
+            boat.castShadow = true;
+            boat.position.set(px - W / 2, SEA_LEVEL + 0.05, py - H / 2);
+            propsGroup.add(boat);
+            boatAnchors.push({ obj: boat, x: px - W / 2, z: py - H / 2 });
+          };
+          const fleets = {
+            coastal: [
+              [49, 28, Math.PI * 0.48, "skiff"],
+              [45, 45, -0.55, "launch"],
+              [55, 50, -0.30, "bangka"],
+              [32, 55, 0.50, "bangka"],
+              [73, 47, -0.65, "skiff"],
+              [81, 56, 0.18, "bangka"],
+            ],
+            river: [
+              [54, 27, Math.PI * 0.42, "skiff"],
+              [52, 39, -0.25, "bangka"],
+              [43, 55, 0.35, "launch"],
+              [47, 60, -0.45, "skiff"],
+            ],
+            urban: [
+              [47, 34, Math.PI * 0.5, "skiff"],
+              [47, 56, 0.2, "launch"],
+              [62, 56, -0.35, "bangka"],
+              [76, 55, 0.4, "skiff"],
+              [34, 57, -0.15, "bangka"],
+            ],
+            island: [
+              [40, 46, -0.3, "launch"],
+              [31, 52, 0.45, "bangka"],
+              [52, 50, -0.45, "bangka"],
+              [63.5, 38, Math.PI * 0.5, "skiff"],
+              [78, 49, 0.25, "skiff"],
+              [86, 46, -0.55, "bangka"],
+            ],
+          };
+          const curatedBoats = fleets[presetType];
+          if (curatedBoats) {
+            for (const [bx, by, yaw, kind] of curatedBoats) {
+              const e = elev[Math.floor(by) * W + Math.floor(bx)];
+              if (e < -0.6) spawnBoatAt(bx, by, yaw, kind);
+            }
+          } else {
+            const want = isVillage ? 6 : 3;
+            for (let attempt = 0; attempt < 900 && taken.length < want; attempt++) {
+              const px = 6 + Math.floor(prnd() * (W - 12));
+              const py = 6 + Math.floor(prnd() * (H - 12));
+              const e = elev[py * W + px];
+              const clear = taken.every((t) => Math.hypot(t.x - px, t.y - py) > 8) && clearOfDocks(px, py);
+              if (e > -2.8 && e < -0.9 && clear) {
+                spawnBoatAt(px, py, null, attempt % 3 === 0 ? "skiff" : "bangka");
+              }
             }
           }
         }
@@ -3706,8 +4508,28 @@ export default function ThreeCanvas({
             house.add(boatMesh);
           }
 
+          // Animated Perya Fiesta Wheel rotor
+          let ferrisRotor = null;
+          if (buildInfo.hasFerrisRotor) {
+            ferrisRotor = buildFerrisWheelRotor(factoryMats);
+            ferrisRotor.position.set(0, buildInfo.wheelCenterY || 3.25, 0);
+            ferrisRotor.traverse((ch) => {
+              if (ch.isMesh) ch.userData = { ...ch.userData, pickKind: "house", pickId: h.id };
+            });
+            house.add(ferrisRotor);
+          }
+
+          // Rotating Cape Bojeador Lighthouse beam
+          let lightBeam = null;
+          if (buildInfo.hasLightBeam) {
+            lightBeam = buildLighthouseBeam(factoryMats);
+            lightBeam.position.set(0, buildInfo.beaconY || 4.8, 0);
+            lightBeam.visible = false;
+            house.add(lightBeam);
+          }
+
           hseGroup.add(house);
-          entry = { group: house, sig, spec: buildInfo, boatMesh, flagMesh: flag, popAge: 0 };
+          entry = { group: house, sig, spec: buildInfo, boatMesh, ferrisRotor, lightBeam, flagMesh: flag, popAge: 0 };
           houseEntries.set(h.id, entry);
           const pwx = h.x - W / 2 + 0.5;
           const pwz = h.y - H / 2 + 0.5;
@@ -3739,8 +4561,28 @@ export default function ThreeCanvas({
           entry.boatMesh.position.y = floatOffset;
           entry.boatMesh.rotation.z = wDepth > 0.04 ? swellAt(wx + 0.8, wz, time) * swellAmp * 0.3 : 0;
         }
+        if (entry.ferrisRotor) {
+          const rotZ = time * (isStorm ? 0.14 : 0.42);
+          entry.ferrisRotor.rotation.z = rotZ;
+          for (const ch of entry.ferrisRotor.children) {
+            if (ch.userData?.isGondola) ch.rotation.z = -rotZ;
+          }
+        }
+        if (entry.lightBeam) {
+          entry.lightBeam.visible = mood === "sunset" || mood === "night" || isStorm;
+          entry.lightBeam.rotation.y = time * 0.65;
+        }
 
-        if (h.style === "hall" || h.style === "school" || h.style === "clinic" || h.style === "evac_gym" || h.style === "palengke") {
+        if (
+          h.style === "hall" ||
+          h.style === "school" ||
+          h.style === "clinic" ||
+          h.style === "evac_gym" ||
+          h.style === "palengke" ||
+          h.style === "lighthouse" ||
+          h.style === "plaza_gazebo" ||
+          h.style === "ferris_wheel"
+        ) {
           lightCandidates.push([wx, hy + 3.2, wz]);
         }
       }
@@ -3802,7 +4644,14 @@ export default function ThreeCanvas({
 
         const wx = el.x - W / 2 + 0.5;
         const wz = el.y - H / 2 + 0.5;
-        const allowLow = el.kind === "seawall" || el.kind === "footbridge" || el.kind === "sandbags" || el.kind === "floodgate" || el.kind === "rescue_dock";
+        const allowLow =
+          el.kind === "seawall" ||
+          el.kind === "footbridge" ||
+          el.kind === "sandbags" ||
+          el.kind === "floodgate" ||
+          el.kind === "rescue_dock" ||
+          el.kind === "spillway" ||
+          el.kind === "boardwalk_pier";
         const ey = Math.max(allowLow ? SEA_LEVEL - 0.15 : -99, elevAtW(wx, wz));
         entry.group.position.set(wx, ey, wz);
         entry.group.rotation.y = -((el.rotation || 0) * Math.PI) / 180;
@@ -3838,7 +4687,15 @@ export default function ThreeCanvas({
             entry.beaconMesh.material.color.setHex(el.kind === "pumpstation" ? 0x3ba99c : 0xf4b942);
           }
         }
-        if (el.kind === "siren" || el.kind === "shed" || el.kind === "fiesta_arch" || el.kind === "rescue_dock" || el.kind === "retention_pond") {
+        if (
+          el.kind === "siren" ||
+          el.kind === "shed" ||
+          el.kind === "fiesta_arch" ||
+          el.kind === "rescue_dock" ||
+          el.kind === "retention_pond" ||
+          el.kind === "parol_lamp" ||
+          el.kind === "boardwalk_pier"
+        ) {
           lightCandidates.push([wx, ey + 3.0, wz]);
         }
       }
@@ -3849,6 +4706,19 @@ export default function ThreeCanvas({
           }
           elemGroup.remove(entry.group);
           elemEntries.delete(id);
+        }
+      }
+
+      // Festive Barangay Fiesta gold & coral sparkles over village plazas
+      if (fiestaActiveRef.current && time - lastFiestaBurst > 0.45) {
+        lastFiestaBurst = time;
+        const pool = housesRef.current || [];
+        if (pool.length) {
+          const hp = pool[Math.floor(Math.random() * pool.length)];
+          const fwx = hp.x - W / 2 + 0.5;
+          const fwz = hp.y - H / 2 + 0.5;
+          const fwy = Math.max(SEA_LEVEL + 0.5, elevAtW(fwx, fwz)) + 2.6;
+          spawnPuffBurst(fwx, fwy, fwz, Math.random() > 0.45 ? 0xf6cf69 : 0xf0a899);
         }
       }
 
@@ -3878,11 +4748,18 @@ export default function ThreeCanvas({
         }
         overlayGroup.clear();
       };
+      const SPEC_COLORS = { parks: 0x74a878, civic: 0x5aa8a4, coastal: 0x6ba5ce, landmarks: 0xe9b44c };
       const lensMode = overlayModeRef.current;
       if (lensMode === "defense") {
-        const oSig = liveElems
-          .map((el) => `${el.id}:${el.kind}:${el.x}:${el.y}:${el.rotation || 0}:${el.tier || 1}:${el.lengthScale || 1}:${el.gateOpen ? 1 : 0}`)
-          .join("|");
+        const oSig =
+          liveElems
+            .map((el) => `${el.id}:${el.kind}:${el.x}:${el.y}:${el.rotation || 0}:${el.tier || 1}:${el.lengthScale || 1}:${el.gateOpen ? 1 : 0}`)
+            .join("|") +
+          "#" +
+          liveHouses
+            .filter((h) => BUILDING_CATALOG[h.style]?.boostRadius)
+            .map((h) => `${h.id}:${h.style}:${Math.round(h.x)}:${Math.round(h.y)}`)
+            .join("|");
         if (oSig !== lastOverlaySig) {
           lastOverlaySig = oSig;
           clearOverlayGroup();
@@ -3891,6 +4768,7 @@ export default function ThreeCanvas({
             const wz = el.y - H / 2 + 0.5;
             const ey = Math.max(SEA_LEVEL + 0.14, elevAtW(wx, wz) + 0.18);
             const tier = el.tier || 1;
+            const eSpec = ELEMENT_CATALOG[el.kind];
             if (el.kind === "pumpstation" || el.kind === "siren" || el.kind === "rain_garden" || el.kind === "tree_cluster" || el.kind === "retention_pond") {
               const rad =
                 el.kind === "siren"
@@ -3916,9 +4794,9 @@ export default function ThreeCanvas({
               );
               ring.position.set(wx, ey, wz);
               overlayGroup.add(ring);
-            } else if (el.kind === "seawall" || el.kind === "floodgate") {
+            } else if (el.kind === "seawall" || el.kind === "floodgate" || el.kind === "spillway") {
               const span = 1 + (el.lengthScale || 1) * 2;
-              const col = el.kind === "floodgate" ? (el.gateOpen ? 0x6ba5ce : 0x3ba99c) : 0xe9b44c;
+              const col = el.kind === "spillway" ? 0x5aa8a4 : el.kind === "floodgate" ? (el.gateOpen ? 0x6ba5ce : 0x3ba99c) : 0xe9b44c;
               const bar = new THREE.Mesh(
                 new THREE.PlaneGeometry(span + 0.4, 0.75).rotateX(-Math.PI / 2),
                 new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.58, side: THREE.DoubleSide, depthWrite: false })
@@ -3927,6 +4805,41 @@ export default function ThreeCanvas({
               bar.rotation.y = -((el.rotation || 0) * Math.PI) / 180;
               overlayGroup.add(bar);
             }
+            if (eSpec?.boostRadius && eSpec?.specCategory) {
+              const bRad = eSpec.boostRadius;
+              const bRing = new THREE.Mesh(
+                new THREE.RingGeometry(Math.max(0.5, bRad - 0.25), bRad, 44).rotateX(-Math.PI / 2),
+                new THREE.MeshBasicMaterial({
+                  color: SPEC_COLORS[eSpec.specCategory] || 0xe9b44c,
+                  transparent: true,
+                  opacity: 0.4,
+                  side: THREE.DoubleSide,
+                  depthWrite: false,
+                })
+              );
+              bRing.position.set(wx, ey + 0.03, wz);
+              overlayGroup.add(bRing);
+            }
+          }
+          for (const h of liveHouses) {
+            const bSpec = BUILDING_CATALOG[h.style];
+            if (!bSpec?.boostRadius || !bSpec?.specCategory) continue;
+            const wx = h.x - W / 2 + 0.5;
+            const wz = h.y - H / 2 + 0.5;
+            const hy = Math.max(SEA_LEVEL + 0.16, elevAtW(wx, wz) + 0.2);
+            const bRad = bSpec.boostRadius;
+            const bRing = new THREE.Mesh(
+              new THREE.RingGeometry(Math.max(0.5, bRad - 0.25), bRad, 44).rotateX(-Math.PI / 2),
+              new THREE.MeshBasicMaterial({
+                color: SPEC_COLORS[bSpec.specCategory] || 0xe9b44c,
+                transparent: true,
+                opacity: 0.46,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+              })
+            );
+            bRing.position.set(wx, hy, wz);
+            overlayGroup.add(bRing);
           }
         }
         overlayGroup.visible = true;
@@ -4009,12 +4922,29 @@ export default function ThreeCanvas({
         else if (el.kind === "rescue_dock") {
           shelters.push({ x: el.x, y: el.y, kind: "rescue_dock" });
         } else if (
-          (el.kind === "shed" || el.kind === "court" || el.kind === "fiesta_arch" || el.kind === "retention_pond") &&
+          (el.kind === "shed" ||
+            el.kind === "court" ||
+            el.kind === "fiesta_arch" ||
+            el.kind === "retention_pond" ||
+            el.kind === "boardwalk_pier") &&
           waterAtGrid(el.x, el.y) <= 0.04
         ) {
           hangouts.push({ x: el.x, y: el.y, kind: el.kind, weight: el.kind === "retention_pond" ? 2 : 3 });
         }
       }
+
+      const liveElemsRes = elementsRef.current || [];
+      const isWalkable = (gx, gy) =>
+        elevAtW(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.35 ||
+        liveElemsRes.some(
+          (el) => el.kind === "footbridge" && Math.abs(gx - el.x) < 6.2 && Math.abs(gy - el.y) < 1.8
+        );
+      const dryHangouts = hangouts.filter(
+        (ho) => elevAtW(ho.x - W / 2 + 0.5, ho.y - H / 2 + 0.5) > 0.45
+      );
+      const dryHouseList = (housesRef.current || []).filter(
+        (hh) => elevAtW(hh.x - W / 2 + 0.5, hh.y - H / 2 + 0.5) > 0.45
+      );
 
       const sel = selectedRef.current;
       let evacCount = 0;
@@ -4022,13 +4952,39 @@ export default function ThreeCanvas({
       let selectedResObj = null;
       for (let i = 0; i < residents.length; i++) {
         const r = residents[i];
+        if (!isWalkable(r.x, r.y) && dryHouseList.length) {
+          let nearestH = dryHouseList[0];
+          let nearestD = Infinity;
+          for (const hh of dryHouseList) {
+            const dd = Math.hypot(hh.x - r.x, hh.y - r.y);
+            if (dd < nearestD) { nearestD = dd; nearestH = hh; }
+          }
+          r.x = nearestH.x;
+          r.y = nearestH.y;
+          r.tx = nearestH.x;
+          r.ty = nearestH.y;
+        }
         const localW = waterAtGrid(r.x, r.y);
         const nearSiren = sirens.some((s) => Math.hypot(s.x - r.x, s.y - r.y) <= 18);
         const wantEvac = isStorm || currentRainVal >= 6 || localW > 0.03 || (nearSiren && (currentRainVal >= 3 || localW > 0.01));
 
         let nearLandmark = null;
         for (const ho of hangouts) {
-          if (Math.hypot(ho.x - r.x, ho.y - r.y) <= 4.2 && ["fiesta_arch", "court", "store", "shed", "palengke", "retention_pond"].includes(ho.kind)) {
+          if (
+            Math.hypot(ho.x - r.x, ho.y - r.y) <= 4.5 &&
+            [
+              "fiesta_arch",
+              "court",
+              "store",
+              "shed",
+              "palengke",
+              "retention_pond",
+              "plaza_gazebo",
+              "ferris_wheel",
+              "lighthouse",
+              "boardwalk_pier",
+            ].includes(ho.kind)
+          ) {
             nearLandmark = ho.kind;
             break;
           }
@@ -4062,11 +5018,22 @@ export default function ThreeCanvas({
           if (dTgt < 0.8 || r.wait <= 0) {
             if (r.wait > 0) {
               r.wait -= dt;
-            } else if (hangouts.length) {
-              const pick = hangouts[(i * 7 + Math.floor(time * 0.5)) % hangouts.length];
-              const ang = ((i * 1.9 + time * 0.13) % (Math.PI * 2));
-              r.tx = Math.max(4, Math.min(W - 5, pick.x + Math.cos(ang) * 2.1));
-              r.ty = Math.max(4, Math.min(H - 5, pick.y + Math.sin(ang) * 2.1));
+            } else if (dryHangouts.length) {
+              const pick = dryHangouts[(i * 7 + Math.floor(time * 0.5)) % dryHangouts.length];
+              let chosenX = pick.x;
+              let chosenY = pick.y;
+              for (let aIdx = 0; aIdx < 6; aIdx++) {
+                const ang = ((i * 1.9 + time * 0.13 + aIdx * 1.047) % (Math.PI * 2));
+                const cx = Math.max(4, Math.min(W - 5, pick.x + Math.cos(ang) * 2.1));
+                const cy = Math.max(4, Math.min(H - 5, pick.y + Math.sin(ang) * 2.1));
+                if (isWalkable(cx, cy)) {
+                  chosenX = cx;
+                  chosenY = cy;
+                  break;
+                }
+              }
+              r.tx = chosenX;
+              r.ty = chosenY;
               r.wait = 1.6 + (i % 5) * 0.65;
             }
           }
@@ -4078,9 +5045,17 @@ export default function ThreeCanvas({
         const speed = r.evacuating ? 4.8 : 1.75;
         if (dist > 0.25) {
           const stepLen = Math.min(dist, speed * dt);
-          r.x += (dx / dist) * stepLen;
-          r.y += (dy / dist) * stepLen;
-          r.mesh.rotation.y = Math.atan2(dx, dy);
+          const nx = r.x + (dx / dist) * stepLen;
+          const ny = r.y + (dy / dist) * stepLen;
+          if (!r.evacuating && !isWalkable(nx, ny)) {
+            r.wait = 0;
+            r.tx = r.x;
+            r.ty = r.y;
+          } else {
+            r.x = nx;
+            r.y = ny;
+            r.mesh.rotation.y = Math.atan2(dx, dy);
+          }
         }
         const wx = r.x - W / 2 + 0.5;
         const wz = r.y - H / 2 + 0.5;
@@ -4094,7 +5069,7 @@ export default function ThreeCanvas({
             r.dot.visible = true;
             r.dot.material.color.setHex(0xe06d53);
             r.dot.position.y = 1.12 + Math.sin(time * 8 + r.phase) * 0.08;
-          } else if (nearLandmark === "fiesta_arch" || nearLandmark === "court") {
+          } else if (fiestaActiveRef.current || nearLandmark === "fiesta_arch" || nearLandmark === "court") {
             r.dot.visible = true;
             r.dot.material.color.setHex(0xe9b44c);
             r.dot.position.y = 1.06 + Math.sin(time * 4 + r.phase) * 0.06;
@@ -4509,13 +5484,81 @@ export default function ThreeCanvas({
           const autoRot = shouldAutoFace ? computeRoadFacingAngle(sim, gridX, gridY, null) : null;
           const effRot = autoRot !== null ? autoRot : gs.data.rotation || 0;
           ghostGroup.rotation.y = -(effRot * Math.PI) / 180;
+          const bSpec = gs.kind === "house" ? BUILDING_CATALOG[gs.data.style] : ELEMENT_CATALOG[gs.data.kind];
+          if (bSpec?.boostRadius) {
+            ghostBoostRing.visible = true;
+            ghostBoostRing.position.set(
+              ghostGroup.position.x,
+              Math.max(SEA_LEVEL + 0.18, ghostGroup.position.y + 0.18),
+              ghostGroup.position.z
+            );
+            ghostBoostRing.scale.set(bSpec.boostRadius, 1, bSpec.boostRadius);
+            ghostBoostRingMat.color.setHex(SPEC_COLORS[bSpec.specCategory] || 0xe9b44c);
+          } else {
+            ghostBoostRing.visible = false;
+          }
         } else {
           ghostGroup.visible = false;
+          ghostBoostRing.visible = false;
         }
       } else {
         hoverCellRef.current = null;
         brushRing.visible = false;
         ghostGroup.visible = false;
+        ghostBoostRing.visible = false;
+      }
+
+      // Animate Interactive Barangay Fauna (Askal dogs, Itik ducks, Carabao)
+      for (let f = 0; f < fauna.length; f++) {
+        const fn = fauna[f];
+        const isDuck = fn.species === "duck";
+        const speed = isDuck ? 1.1 : fn.species === "dog" ? 1.8 : 0.65;
+        const dx = fn.tx - fn.x;
+        const dy = fn.ty - fn.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.35 || fn.wait <= 0) {
+          if (fn.wait > 0 && dist < 0.35) {
+            fn.wait -= dt;
+          } else {
+            let found = false;
+            for (let att = 0; att < 14; att++) {
+              const cx = Math.max(4, Math.min(W - 5, fn.x + (Math.random() - 0.5) * 16));
+              const cy = Math.max(4, Math.min(H - 5, fn.y + (Math.random() - 0.5) * 16));
+              const ci = Math.floor(cy) * W + Math.floor(cx);
+              const ce = elev[ci];
+              const cw = water[ci];
+              if (isDuck ? ce > -0.8 && ce < 0.8 : ce > 0.35 && cw < 0.08) {
+                fn.tx = cx;
+                fn.ty = cy;
+                fn.wait = 1.4 + Math.random() * 2.5;
+                found = true;
+                break;
+              }
+            }
+            if (!found) fn.wait = 1.5;
+          }
+        } else {
+          const step = Math.min(dist, speed * dt);
+          fn.x += (dx / dist) * step;
+          fn.y += (dy / dist) * step;
+          fn.mesh.rotation.y = Math.atan2(dx, dy);
+        }
+        const fwx = fn.x - W / 2 + 0.5;
+        const fwz = fn.y - H / 2 + 0.5;
+        const fe = elevAtW(fwx, fwz);
+        const fw = waterAtGrid(fn.x, fn.y);
+        const baseY = isDuck ? Math.max(SEA_LEVEL - 0.02, fe + fw) : Math.max(SEA_LEVEL + 0.05, fe);
+        let hopY = 0;
+        if (fn.hopAge > 0) {
+          fn.hopAge = Math.max(0, fn.hopAge - dt);
+          hopY = Math.sin((fn.hopAge / 0.55) * Math.PI) * 0.72;
+        }
+        const walkBob = dist >= 0.35 ? Math.abs(Math.sin(time * (isDuck ? 5 : 8) + fn.phase)) * 0.055 : 0;
+        fn.mesh.position.set(fwx, baseY + walkBob + hopY, fwz);
+        if (fn.mesh.userData?.tailMesh) {
+          const wagRate = fn.hopAge > 0 ? 18 : 5;
+          fn.mesh.userData.tailMesh.rotation.z = Math.sin(time * wagRate + fn.phase) * (fn.hopAge > 0 ? 0.55 : 0.24);
+        }
       }
 
       // Live Spline Preview Beads & Start/End Rings
@@ -4560,7 +5603,7 @@ export default function ThreeCanvas({
     scenePickRef.current = {
       pickObject: () => {
         raycasterRef.current.setFromCamera(mouseRef.current, camera);
-        const targets = [...residentGroup.children, ...hseGroup.children, ...elemGroup.children];
+        const targets = [...faunaGroup.children, ...residentGroup.children, ...hseGroup.children, ...elemGroup.children];
         const hits = raycasterRef.current.intersectObjects(targets, true);
         for (const hit of hits) {
           let obj = hit.object;
@@ -4573,6 +5616,7 @@ export default function ThreeCanvas({
         }
         return null;
       },
+      petFauna: (id) => triggerFaunaPet(id),
       raycastTerrain: () => {
         raycasterRef.current.setFromCamera(mouseRef.current, camera);
         const hits = raycasterRef.current.intersectObject(terrainMesh);
@@ -4729,7 +5773,10 @@ export default function ThreeCanvas({
     if (t === "select" || e.altKey) {
       const picked = scenePickRef.current?.pickObject();
       if (picked) {
-        if (picked.kind === "resident") {
+        if (picked.kind === "fauna") {
+          scenePickRef.current?.petFauna?.(picked.id);
+          isMouseDownRef.current = false;
+        } else if (picked.kind === "resident") {
           onSelectRef.current?.(picked);
         } else {
           onDragStartRef.current?.();

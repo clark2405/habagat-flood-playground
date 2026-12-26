@@ -147,6 +147,26 @@ export function computeResidentThought(profile, liveState = {}, context = {}) {
     statusColor = "#3F8783";
     moodScore = Math.min(100, morale + 7);
     thought = "So calming by the retention pond — and it drinks up storm runoff too!";
+  } else if (nearLandmark === "lighthouse") {
+    status = "Coastal View";
+    statusColor = "#3B6FA0";
+    moodScore = Math.min(100, morale + 10);
+    thought = "Seeing the lighthouse beam sweep the bay makes everyone feel safe.";
+  } else if (nearLandmark === "plaza_gazebo") {
+    status = "Plaza Stroll";
+    statusColor = "#558B58";
+    moodScore = Math.min(100, morale + 9);
+    thought = "Evening breeze around the Rizal kiosko feels like a real town plaza.";
+  } else if (nearLandmark === "ferris_wheel") {
+    status = "Fiesta Ride!";
+    statusColor = "#E06D53";
+    moodScore = Math.min(100, morale + 14);
+    thought = "You can see the whole barangay and seawall from the top of the perya wheel!";
+  } else if (nearLandmark === "boardwalk_pier") {
+    status = "Seaside Walk";
+    statusColor = "#3F8783";
+    moodScore = Math.min(100, morale + 10);
+    thought = "Sunset halo-halo on the boardwalk cabanas — pure tropical bliss.";
   } else if (nearLandmark === "shed") {
     status = "Resting";
     statusColor = "#558B58";

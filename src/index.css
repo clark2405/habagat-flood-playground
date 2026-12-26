@@ -187,7 +187,8 @@ html, body, #root {
   box-shadow: 0 1px 0 var(--bevel);
 }
 
-.paper-pill.active {
+.paper-pill.active,
+.paper-pill.active:hover {
   background: var(--ink);
   color: var(--paper);
   border-color: var(--ink);
@@ -275,7 +276,7 @@ html, body, #root {
   font-size: 10.5px;
   font-weight: 800;
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: background 110ms ease, color 110ms ease, box-shadow 110ms ease;
   white-space: nowrap;
 }
 
@@ -686,7 +687,7 @@ html, body, #root {
   top: 66px;
   right: 14px;
   width: 294px;
-  max-height: calc(100vh - 230px);
+  max-height: calc(100vh - 280px);
   display: flex;
   flex-direction: column;
   padding: 13px;
@@ -1743,17 +1744,128 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   color: var(--ink);
 }
 
-/* Photo Mode Return Pill */
-.photo-mode-bar {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
+/* SimCity Upgrade Bar & Specialization Boost Badges */
+.pm-upgrade-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: var(--radius-md);
+  background: #FFF9EE;
+  border: 1.5px solid #E8D7B9;
+}
+
+.pm-upgrade-meta {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pm-lv-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: var(--well);
+  border: 1.5px solid var(--bevel);
+  font-family: var(--font-heading);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.pm-epic-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(135deg, #F6CF69, #E3A734);
+  border: 1.5px solid #A87314;
+  font-family: var(--font-heading);
+  font-size: 10px;
+  font-weight: 900;
+  color: #3E2A06;
+  letter-spacing: 0.03em;
+}
+
+.pm-boost-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: #E2F2F0;
+  border: 1.5px solid #B3DCD8;
+  font-family: var(--font-heading);
+  font-size: 10px;
+  font-weight: 800;
+  color: #246864;
+}
+
+.pm-upgrade-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid #2A706C;
+  background: var(--accent-teal);
+  color: #FFFFFF;
+  font-family: var(--font-heading);
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #235D59;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.pm-upgrade-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.pm-upgrade-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Tiny Glade Photo Studio Bar */
+.photo-mode-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  max-width: calc(100vw - 24px);
   border-radius: var(--radius-full);
   z-index: 60;
+}
+
+.photo-studio-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-heading);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.photo-studio-sep {
+  width: 1.5px;
+  height: 18px;
+  background: var(--line);
+  flex-shrink: 0;
 }
 
 /* Cluster Overview & Report Card Modals */
@@ -1899,3 +2011,149 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Captain's Clipboard Guided Task Tracker ──────────────── */
+.task-tracker-card {
+  width: 262px;
+  max-width: calc(100vw - 28px);
+  padding: 6px 8px;
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.task-tracker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.task-chapter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-heading);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-tracker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.task-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 7px;
+  border-radius: var(--radius-md);
+  background: #FFFBF4;
+  border: 1.5px solid var(--line);
+}
+
+.task-item.directive {
+  background: #F4FAF9;
+  border-color: #B4DDD9;
+}
+
+.task-item.ready {
+  background: #FFF6DC;
+  border-color: var(--accent-honey);
+}
+
+.task-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.task-item-title {
+  font-family: var(--font-heading);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-item-desc {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  line-height: 1.24;
+}
+
+.task-item-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.task-action-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid #A8D4D0;
+  background: #E4F4F2;
+  color: #256864;
+  font-family: var(--font-heading);
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 120ms ease, transform 120ms ease;
+}
+
+.task-action-btn:hover {
+  background: var(--accent-teal);
+  border-color: var(--accent-teal-deep);
+  color: #FFFFFF;
+  transform: translateY(-1px);
+}
+
+.bubble-btn.fiesta-active {
+  background: linear-gradient(135deg, #F6CF69, #E06D53);
+  color: #FFFFFF;
+  border-color: #B95035;
+  box-shadow: 0 2px 0 #9E3F27;
+}
+
+.hover-cell-pill {
+  position: fixed;
+  bottom: 164px;
+  left: 16px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: rgba(250, 245, 236, 0.94);
+  border: 1.5px solid var(--line);
+  box-shadow: 0 2px 0 var(--bevel);
+  font-family: var(--font-heading);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hover-cell-pill strong {
+  color: var(--accent-teal-deep);
+}
+
