@@ -26,6 +26,7 @@ import {
   computeBarangayMetrics,
   computeHouseBoost,
   applyExtendedElementsToSim,
+  applyBarangayStarterLayout,
   gradeTyphoonRun,
   computeRoadFacingAngle,
   findMostAtRiskHouse,
@@ -43,7 +44,7 @@ import {
   createBlueprintFromHouse,
 } from "./blueprintData";
 
-const STORAGE_KEY = "habagat_cluster_v2";
+const STORAGE_KEY = "habagat_cluster_v3";
 
 const VISUAL_STYLES = [
   { id: "toycraft", label: "Townscaper Crisp" },
@@ -118,13 +119,16 @@ function saveClusterStore(store) {
 function buildInitialBarangay(key) {
   const preset = PRESETS[key] || PRESETS.coastal;
   const meta = BARANGAYS[key] || BARANGAYS.coastal;
+  const sim = createSim(key);
+  applyBarangayStarterLayout(sim, key);
+  const starter = meta.starterHouses || preset.houses;
   return {
-    houses: preset.houses.map((h, i) => normalizeHouse(h, i)),
+    houses: starter.map((h, i) => normalizeHouse(h, i)),
     elements: (meta.starterElements || []).map((el) => ({ ...el })),
     budget: meta.startBudget,
     completedSignals: [],
     claimedQuests: [],
-    sim: createSim(key),
+    sim,
   };
 }
 
@@ -262,8 +266,8 @@ export default function FloodPlayground() {
   const [buildSubTab, setBuildSubTab] = useState("catalog"); // catalog | blueprints
   const [buildCategory, setBuildCategory] = useState("all"); // all | homes | civic | landmarks
   const [defenseCategory, setDefenseCategory] = useState("all"); // all | flood | parks | coastal
-  const [sunAzimuth, setSunAzimuth] = useState(42);
-  const [cameraFov, setCameraFov] = useState(40);
+  const [sunAzimuth, setSunAzimuth] = useState(122);
+  const [cameraFov, setCameraFov] = useState(27);
   const [tiltShift, setTiltShift] = useState(false);
   const [postcardFrame, setPostcardFrame] = useState(true);
   const [autoFaceStreet, setAutoFaceStreet] = useState(true);

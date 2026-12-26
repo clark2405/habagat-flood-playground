@@ -263,9 +263,10 @@ const _mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, 
 // made the landscape read as dry and bland. Big soft patches of lighter and
 // darker growth give the eye something to follow across an empty field.
 const groundTint = (wx, wz) =>
-  (_fbm(wx * 0.055 + 13.7, wz * 0.055 + 31.1) - 0.5) * 0.048 +
-  (_fbm(wx * 0.34 + 71.3, wz * 0.34 + 19.7) - 0.5) * 0.030 +
-  (_fbm(wx * 1.13 + 3.9, wz * 1.13 + 47.1) - 0.5) * 0.015;
+  ((_fbm(wx * 0.055 + 13.7, wz * 0.055 + 31.1) - 0.5) * 0.048 +
+    (_fbm(wx * 0.34 + 71.3, wz * 0.34 + 19.7) - 0.5) * 0.030 +
+    (_fbm(wx * 1.13 + 3.9, wz * 1.13 + 47.1) - 0.5) * 0.015) *
+  0.35;
 
 // Terrain color ramp, shared by the sandbox AND the surrounding land so the two
 // are literally the same material response. Underwater ground darkens with
@@ -288,71 +289,71 @@ function colorFor(e, c) {
 }
 
 const ENV = {
-  // Tropical beach village → sunlit pastel coast + sea-glass water
+  // Option C Townscaper diorama → velvety apple-olive meadow, golden pocket sand & crystal turquoise bay
   coastal: {
     sky: { zenith: 0x4ca2dc, mid: 0xb2e1f5 },
-    fog: 0xe8f0ef,
+    fog: 0xfbf5ea,
     fogNear: 112,
     fogFar: 430,
-    ambient: { color: 0xf4f2eb, intensity: 0.26 },
-    dir: { color: 0xfff2d2, intensity: 1.62 },
+    ambient: { color: 0xfbf6ee, intensity: 0.34 },
+    dir: { color: 0xfff5e0, intensity: 1.48 },
     sun: true,
     colors: {
-      sea: [0.78, 0.62, 0.35], deep: [0.015, 0.11, 0.17], beach: 0.82,
-      low: [0.21, 0.45, 0.072], mid: [0.12, 0.32, 0.045], high: [0.27, 0.32, 0.098],
+      sea: [0.76, 0.64, 0.40], deep: [0.32, 0.44, 0.42], beach: 0.36,
+      low: [0.25, 0.46, 0.085], mid: [0.21, 0.40, 0.065], high: [0.30, 0.51, 0.11],
     },
-    water: { shallow: [0.06, 0.53, 0.50], deep: [0.014, 0.15, 0.23] },
+    water: { shallow: [0.16, 0.72, 0.76], deep: [0.03, 0.36, 0.50] },
     outer: { sea: true, reach: 430, rings: 64, step0: 1.0, amp: 2.4, rise: 3.4, seabed: -6.0, freq: 0.019 },
     backdrop: { kind: "mountains", color: 0x6f969a, count: 34, behindOnly: true, radius: 300, height: [20, 50], spread: 95 },
   },
-  // Lush highland basin → emerald meadow valley opening into rolling hills
+  // Lush highland basin → emerald meadow valley with crystal teal river
   river: {
     sky: { zenith: 0x58aed8, mid: 0xbfe4ea },
-    fog: 0xe8f0ea,
+    fog: 0xfbf5ea,
     fogNear: 112,
     fogFar: 425,
-    ambient: { color: 0xf4f2eb, intensity: 0.26 },
-    dir: { color: 0xfff2d2, intensity: 1.56 },
+    ambient: { color: 0xfbf6ee, intensity: 0.34 },
+    dir: { color: 0xfff5e0, intensity: 1.48 },
     sun: true,
     colors: {
-      sea: [0.24, 0.19, 0.10], deep: [0.015, 0.09, 0.12], beach: 1.40,
-      low: [0.16, 0.38, 0.06], mid: [0.10, 0.28, 0.04], high: [0.22, 0.28, 0.09],
+      sea: [0.36, 0.30, 0.18], deep: [0.20, 0.34, 0.32], beach: 0.60,
+      low: [0.22, 0.44, 0.075], mid: [0.16, 0.35, 0.055], high: [0.27, 0.46, 0.10],
     },
-    water: { shallow: [0.06, 0.44, 0.42], deep: [0.015, 0.12, 0.19] },
+    water: { shallow: [0.16, 0.58, 0.56], deep: [0.05, 0.34, 0.42] },
     outer: { sea: false, reach: 430, rings: 64, step0: 1.0, amp: 3.2, rise: 3.0, freq: 0.016 },
     backdrop: { kind: "mountains", color: 0x5d846c, count: 42, behindOnly: false, radius: 292, height: [26, 66], spread: 96 },
   },
-  // Metro Manila barangay → clean sunlit stone & park into a coastal skyline
+  // Metro Manila barangay → warm sunlit stone & park with crisp teal canal
   urban: {
     sky: { zenith: 0x89abc4, mid: 0xc8d8e2 },
-    fog: 0xe2e6e4,
+    fog: 0xfbf5ea,
     fogNear: 82,
     fogFar: 360,
-    ambient: { color: 0xf0eee7, intensity: 0.30 },
-    dir: { color: 0xfff2d6, intensity: 1.48 },
+    ambient: { color: 0xfbf6ee, intensity: 0.34 },
+    dir: { color: 0xfff5e0, intensity: 1.46 },
     sun: false,
     colors: {
-      sea: [0.14, 0.16, 0.17], deep: [0.016, 0.06, 0.09], beach: 0.58,
-      low: [0.32, 0.31, 0.27], mid: [0.39, 0.37, 0.32], high: [0.20, 0.36, 0.12],
+      sea: [0.22, 0.26, 0.26], deep: [0.10, 0.20, 0.24], beach: 0.40,
+      low: [0.38, 0.36, 0.31], mid: [0.44, 0.41, 0.35], high: [0.24, 0.42, 0.14],
     },
-    water: { shallow: [0.07, 0.38, 0.38], deep: [0.016, 0.10, 0.16] },
+    water: { shallow: [0.14, 0.48, 0.48], deep: [0.05, 0.26, 0.34] },
     outer: { sea: false, reach: 430, rings: 64, step0: 1.0, amp: 0.6, rise: 0.8, freq: 0.02 },
     backdrop: { kind: "city", color: 0x626c74, count: 190, radius: 200, spread: 150 },
   },
-  // Sunlit coral reef island → bright cream beaches & turquoise coves
+  // Sunlit coral reef island → warm golden sand & crystal turquoise coves
   island: {
     sky: { zenith: 0x469ed8, mid: 0xa6ddf4 },
-    fog: 0xe8f2f2,
+    fog: 0xfbf5ea,
     fogNear: 112,
     fogFar: 430,
-    ambient: { color: 0xf4f2eb, intensity: 0.26 },
-    dir: { color: 0xfff2d2, intensity: 1.62 },
+    ambient: { color: 0xfbf6ee, intensity: 0.34 },
+    dir: { color: 0xfff5e0, intensity: 1.48 },
     sun: true,
     colors: {
-      sea: [0.79, 0.65, 0.38], deep: [0.012, 0.11, 0.17], beach: 0.85,
-      low: [0.19, 0.42, 0.068], mid: [0.11, 0.30, 0.042], high: [0.26, 0.30, 0.095],
+      sea: [0.78, 0.66, 0.42], deep: [0.30, 0.45, 0.44], beach: 0.45,
+      low: [0.24, 0.45, 0.08], mid: [0.19, 0.38, 0.06], high: [0.29, 0.49, 0.105],
     },
-    water: { shallow: [0.05, 0.56, 0.52], deep: [0.012, 0.14, 0.22] },
+    water: { shallow: [0.22, 0.74, 0.72], deep: [0.06, 0.42, 0.52] },
     outer: { sea: true, reach: 430, rings: 64, step0: 1.0, amp: 2.0, rise: 1.2, seabed: -6.0, freq: 0.024 },
     backdrop: { kind: "mountains", color: 0x608f9a, count: 22, behindOnly: false, radius: 300, height: [12, 30], spread: 95 },
   },
@@ -367,8 +368,8 @@ export default function ThreeCanvas({
   timeOfDay = "day",
   visualStyle = "toycraft",
   overlayMode = "none",
-  sunAzimuth = 42,
-  cameraFov = 40,
+  sunAzimuth = 122,
+  cameraFov = 27,
   tiltShift = false,
   brushRadius = 3,
   brushMode = "freehand",
@@ -492,20 +493,12 @@ export default function ThreeCanvas({
     const env = ENV[presetType] || ENV.coastal;
     const isInitialStorm = stormRef.current;
 
-    scene.fog = new THREE.Fog(
-      isInitialStorm ? STORM_ENV.fog : env.fog,
-      isInitialStorm ? STORM_ENV.fogNear : env.fogNear,
-      isInitialStorm ? STORM_ENV.fogFar : env.fogFar
-    );
+    scene.fog = null;
+    scene.background = new THREE.Color(isInitialStorm ? 0xcbd2d8 : 0xfbf5ea);
 
-    // Near plane at 0.5 rather than 0.1. Nothing can get closer than that — the
-    // orbit controls clamp the eye to 15 units from the target — and it cuts the
-    // far:near ratio from 10000:1 to 2000:1. The ambient occlusion pass below
-    // reconstructs view positions from the depth buffer, so it is the one thing
-    // in the scene that cares about depth precision; this is cheap insurance for
-    // it rather than a fix for an observed artefact.
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.5, 1000);
-    camera.position.set(0, 48, 55);
+    // Near plane at 0.5 rather than 0.1 for clean depth-buffer precision.
+    const camera = new THREE.PerspectiveCamera(cameraFovRef.current || 27, width / height, 0.5, 1000);
+    camera.position.set(140, 102, 120);
 
     // 2. WebGL Renderer (adaptive quality when running on software WebGL like SwiftShader)
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -529,12 +522,12 @@ export default function ThreeCanvas({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.00;
+    renderer.toneMappingExposure = 1.05;
 
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
-    // 2b. Post-processing — GTAO → Paralives Colored-Pencil Outline & Grading → Soft Bloom → SMAA → Output
+    // 2b. Post-processing — GTAO → Optional Outline/Grading → Subtle Bloom → SMAA → Output
     const composer = new EffectComposer(renderer);
     composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
@@ -542,14 +535,14 @@ export default function ThreeCanvas({
 
     const gtao = new GTAOPass(scene, camera, bufW, bufH);
     gtao.updateGtaoMaterial({
-      radius: 5.0,
-      thickness: 5.0,
-      distanceExponent: 0.7,
-      scale: 1.3,
-      samples: isSoftwareGL ? 6 : 16,
+      radius: 2.6,
+      thickness: 2.8,
+      distanceExponent: 1.0,
+      scale: 1.0,
+      samples: isSoftwareGL ? 8 : 16,
       screenSpaceRadius: false,
     });
-    gtao.blendIntensity = 0.78;
+    gtao.blendIntensity = 0.42;
     composer.addPass(gtao);
 
     const stylizePass = new ShaderPass(ParalivesStylizeShader);
@@ -560,7 +553,7 @@ export default function ThreeCanvas({
     stylizePass.uniforms.cameraFar.value = camera.far;
     composer.addPass(stylizePass);
 
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(bufW, bufH), 0.14, 0.42, 0.86);
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(bufW, bufH), 0.03, 0.38, 0.88);
     composer.addPass(bloomPass);
 
     // Three.js 0.185.1 SMAAPass operates in linear-srgb, so it runs BEFORE OutputPass.
@@ -570,27 +563,22 @@ export default function ThreeCanvas({
     // OutputPass applies ACESFilmic tone mapping + sRGB conversion at the very end.
     composer.addPass(new OutputPass());
 
-    // 3. OrbitControls (Strict Camera Limits so user never dips below horizon)
+    // 3. OrbitControls (full 96x64 tabletop diorama framing limits)
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 12;
-    // Far enough out to take in the surrounding world, which is now worth
-    // looking at rather than being an empty green apron.
-    controls.maxDistance = 185;
+    controls.minDistance = 18;
+    controls.maxDistance = 220;
     controls.minPolarAngle = Math.PI / 12;
-    // Keep the eye a little higher than before: the world now continues past the
-    // sandbox in every direction, and a near-ground camera would look *through*
-    // that surrounding land instead of across it.
-    controls.maxPolarAngle = Math.PI / 2.25;
-    controls.target.set(0, 0, 0);
+    controls.maxPolarAngle = Math.PI / 2.15;
+    controls.target.set(1, -13.5, -1);
     controlsRef.current = controls;
 
     const getCameraGoal = (preset) => {
-      if (preset === "top") return { pos: [0, 92, 0.1], target: [0, 0, 0] };
-      if (preset === "close") return { pos: [-20, 15, 30], target: [-4, 1, 2] };
-      if (preset === "street") return { pos: [-16, 8.5, 22], target: [2, 1.5, -2] };
-      return { pos: [56, 52, 56], target: [0, 0, 0] };
+      if (preset === "top") return { pos: [0, 128, 0.1], target: [0, 0, 0] };
+      if (preset === "close") return { pos: [28, 22, 36], target: [2, 1, 4] };
+      if (preset === "street") return { pos: [-16, 11, 26], target: [4, 1.5, 0] };
+      return { pos: [140, 102, 120], target: [1, -13.5, -1] };
     };
 
     const initGoal = getCameraGoal(cameraPresetRef.current);
@@ -629,9 +617,7 @@ export default function ThreeCanvas({
       onStopFollowRef.current?.();
     });
 
-    // 4. Gradient Sky Dome — vertex-coloured so it goes through the exact same
-    //    tone-mapping path as the fog colour. The bottom band IS the fog colour,
-    //    which is what makes the terrain→sky transition disappear.
+    // 4. Sky Dome kept hidden in Option C tabletop studio diorama mode
     const skyGeo = new THREE.SphereGeometry(SKY_R, 32, 24);
     const skyCount = skyGeo.attributes.position.count;
     const skyColArr = new Float32Array(skyCount * 3);
@@ -642,6 +628,7 @@ export default function ThreeCanvas({
       fog: false,
     });
     const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    skyMesh.visible = false;
     scene.add(skyMesh);
 
     const skyY = skyGeo.attributes.position.array;
@@ -658,54 +645,55 @@ export default function ThreeCanvas({
       skyGeo.attributes.color.needsUpdate = true;
     };
 
-    // Live sky colours, lerped toward the current weather each frame.
     const skyHorizon = new THREE.Color(isInitialStorm ? STORM_ENV.fog : env.fog);
     const skyMid = new THREE.Color(isInitialStorm ? STORM_ENV.mid : env.sky.mid);
     const skyZenith = new THREE.Color(isInitialStorm ? STORM_ENV.zenith : env.sky.zenith);
     paintSky(skyHorizon, skyMid, skyZenith);
 
-    // Glowing Sun Disc (hidden on presets whose sky is overcast, e.g. smoggy city)
     const sunGeo = new THREE.SphereGeometry(9, 16, 16);
     const sunMat = new THREE.MeshBasicMaterial({ color: 0xffd166, fog: false });
     const sunMesh = new THREE.Mesh(sunGeo, sunMat);
     sunMesh.position.set(150, 200, -170);
-    sunMesh.visible = env.sun && !isInitialStorm;
+    sunMesh.visible = false;
     scene.add(sunMesh);
 
-    // 5. Paralives-style Lighting: Sky-to-Warm-Ground Hemisphere bounce + Key Sun + Gentle Cool Fill
+    // 5. Option C Studio Daylight Lighting: soft warm bounce + crisp sun key + cool opposite fill
     const hemiLight = new THREE.HemisphereLight(
-      isInitialStorm ? 0x6c8094 : 0xdff1ff,
-      isInitialStorm ? 0x3b3d42 : 0xb09c7e,
-      isInitialStorm ? 0.55 : 0.62
+      isInitialStorm ? 0x6c8094 : 0xfff9f0,
+      isInitialStorm ? 0x3b3d42 : 0xc9b9a0,
+      isInitialStorm ? 0.55 : 0.82
     );
     scene.add(hemiLight);
 
     const ambientLight = new THREE.AmbientLight(
-      isInitialStorm ? 0x3d4b5c : env.ambient.color,
-      isInitialStorm ? 0.6 : env.ambient.intensity
+      isInitialStorm ? 0x3d4b5c : 0xfbf6ee,
+      isInitialStorm ? 0.56 : 0.34
     );
     scene.add(ambientLight);
 
     const dirLight = new THREE.DirectionalLight(
-      isInitialStorm ? 0x889bb0 : env.dir.color,
-      isInitialStorm ? 1.0 : env.dir.intensity
+      isInitialStorm ? 0x889bb0 : 0xfff5e0,
+      isInitialStorm ? 1.0 : 1.48
     );
-    dirLight.position.set(42, 62, 38);
+    const initAz = ((sunAzimuthRef.current ?? 122) * Math.PI) / 180;
+    dirLight.position.set(Math.sin(initAz) * 56.6, 62, Math.cos(initAz) * 56.6);
     dirLight.castShadow = true;
-    const shadowSize = isSoftwareGL ? 1024 : 2048;
+    const shadowSize = 2048;
     dirLight.shadow.mapSize.width = shadowSize;
     dirLight.shadow.mapSize.height = shadowSize;
-    dirLight.shadow.bias = -0.0004;
-    dirLight.shadow.normalBias = 0.042;
-    dirLight.shadow.camera.left = -72;
-    dirLight.shadow.camera.right = 72;
-    dirLight.shadow.camera.top = 56;
-    dirLight.shadow.camera.bottom = -56;
+    dirLight.shadow.camera.near = 10;
+    dirLight.shadow.camera.far = 220;
+    dirLight.shadow.bias = -0.00035;
+    dirLight.shadow.normalBias = 0.035;
+    dirLight.shadow.camera.left = -64;
+    dirLight.shadow.camera.right = 64;
+    dirLight.shadow.camera.top = 54;
+    dirLight.shadow.camera.bottom = -54;
     scene.add(dirLight);
 
-    // Subtle shadowless opposite fill light lifts harsh shadow troughs into soft pastel tints
-    const fillLight = new THREE.DirectionalLight(0xcfe6ff, 0.26);
-    fillLight.position.set(-48, 30, -40);
+    // Subtle shadowless opposite fill light lifts shadow walls into creamy pastel tones
+    const fillLight = new THREE.DirectionalLight(0xe3f0fa, 0.30);
+    fillLight.position.set(-55, 36, 35);
     scene.add(fillLight);
 
     // 6. (The water surface outside the sandbox is built further down, on the
@@ -797,11 +785,10 @@ export default function ThreeCanvas({
       }
     };
     buildBackdrop(backdropGroup, env.backdrop);
+    backdropGroup.visible = false;
     scene.add(backdropGroup);
 
-    // 8. (No bedrock skirt any more — the terrain no longer *ends* at the border,
-    //    so a box under the sandbox would only re-introduce the straight edges
-    //    this whole world-continuation exists to get rid of.)
+    // 8. (Option C floating diorama cutaway slab is constructed right after terrainGeo below.)
 
     // 9. Main Heightmap Terrain Mesh
     const terrainGeo = new THREE.PlaneGeometry(W, H, W - 1, H - 1);
@@ -817,11 +804,6 @@ export default function ThreeCanvas({
     const terrainColors = new Float32Array(W * H * 3);
     terrainGeo.setAttribute("color", new THREE.BufferAttribute(terrainColors, 3));
 
-    // Smooth-shaded, NOT faceted. Flat shading a heightmap makes each cell's two
-    // triangles catch the light differently, which corrugates every slope into a
-    // herringbone of ribs — very obvious on riverbanks and coasts. The low-poly
-    // character lives in the props and the coarse heightmap, not in the normals.
-    // Shared painterly gouache grain & stylized water shader patches (Three.js 0.185.1)
     const waterShaderUniforms = {
       uTime: { value: 0 },
       uStorm: { value: 0 },
@@ -829,7 +811,7 @@ export default function ThreeCanvas({
       uSunDir: { value: new THREE.Vector3(0.55, 0.72, -0.45).normalize() },
     };
     const applyTerrainGrainShader = (mat) => {
-      mat.customProgramCacheKey = () => "habagat-terr-grain-v1";
+      mat.customProgramCacheKey = () => "habagat-terr-grain-v2";
       mat.onBeforeCompile = (shader) => {
         shader.vertexShader = shader.vertexShader
           .replace("void main() {", "varying vec3 vTerrWorldPos;\nvoid main() {")
@@ -857,14 +839,14 @@ void main() {`
           .replace(
             "#include <color_fragment>",
             `#include <color_fragment>
-float gFine = terrVNoise(vTerrWorldPos.xz * 1.35) - 0.5;
-float gBroad = terrVNoise(vTerrWorldPos.xz * 0.24 + vec2(17.3, 9.1)) - 0.5;
-diffuseColor.rgb *= (1.0 + gFine * 0.024 + gBroad * 0.020);`
+float gFine = terrVNoise(vTerrWorldPos.xz * 1.1) - 0.5;
+float gBroad = terrVNoise(vTerrWorldPos.xz * 0.22 + vec2(17.3, 9.1)) - 0.5;
+diffuseColor.rgb *= (1.0 + gFine * 0.012 + gBroad * 0.010);`
           );
       };
     };
     const applyStylizedWaterShader = (mat) => {
-      mat.customProgramCacheKey = () => "habagat-water-stylized-v1";
+      mat.customProgramCacheKey = () => "habagat-water-stylized-v2";
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uTime = waterShaderUniforms.uTime;
         shader.uniforms.uStorm = waterShaderUniforms.uStorm;
@@ -900,41 +882,39 @@ void main() {`
           .replace(
             "#include <color_fragment>",
             `#include <color_fragment>
-// Stylized shoreline foam lace where water meets shallow ground
-float edgeBand = smoothstep(0.06, 0.22, diffuseColor.a) * (1.0 - smoothstep(0.42, 0.72, diffuseColor.a));
-float laceA = watNoise(vWaterWorldPos.xz * 1.45 + vec2(uTime * 0.35, -uTime * 0.22));
-float laceB = watNoise(vWaterWorldPos.xz * 2.8 - vec2(uTime * 0.48, uTime * 0.31));
-float waveCrest = sin(uTime * 2.1 + vWaterWorldPos.x * 0.55 + vWaterWorldPos.z * 0.48) * 0.5 + 0.5;
-float foamLace = edgeBand * smoothstep(0.32, 0.72, laceA * 0.65 + laceB * 0.35 + waveCrest * 0.28) * (0.72 + uStorm * 0.25);
+// Clean smooth feathery white surf curl ONLY along shallow beach rim (zero blotchy mid-bay noise)
+float rimSurf = smoothstep(0.04, 0.24, diffuseColor.a) * (1.0 - smoothstep(0.36, 0.56, diffuseColor.a));
+float surfWave = sin(uTime * 1.6 + vWaterWorldPos.x * 0.42 + vWaterWorldPos.z * 0.36) * 0.5 + 0.5;
+float softBreak = watNoise(vWaterWorldPos.xz * 0.9 + vec2(uTime * 0.22, -uTime * 0.14));
+float foamLace = rimSurf * smoothstep(0.38, 0.78, softBreak * 0.65 + surfWave * 0.35) * (0.58 + uStorm * 0.22);
 
-// Drifting sea-glass caustics shimmer inside shallow coastal water
-float shallowMask = smoothstep(0.12, 0.35, diffuseColor.a) * (1.0 - smoothstep(0.62, 0.94, diffuseColor.a));
-float caust1 = watNoise(vWaterWorldPos.xz * 0.95 + vec2(uTime * 0.42, uTime * 0.28));
-float caust2 = watNoise(vWaterWorldPos.xz * 1.25 - vec2(uTime * 0.34, -uTime * 0.4));
-float caustics = pow(max(0.0, 1.0 - abs(caust1 - caust2) * 2.6), 3.0) * shallowMask * (0.36 * (1.0 - uNight * 0.6));
+// Soft luminous sea-glass caustics shimmer in shallow turquoise water
+float shallowMask = smoothstep(0.18, 0.42, diffuseColor.a) * (1.0 - smoothstep(0.68, 0.88, diffuseColor.a));
+float caust1 = watNoise(vWaterWorldPos.xz * 0.72 + vec2(uTime * 0.28, uTime * 0.18));
+float caust2 = watNoise(vWaterWorldPos.xz * 0.92 - vec2(uTime * 0.22, -uTime * 0.25));
+float caustics = pow(max(0.0, 1.0 - abs(caust1 - caust2) * 2.8), 3.0) * shallowMask * (0.18 * (1.0 - uNight * 0.6));
 
-// Fresnel sky sheen & sunlit/moonlit water sparkles
+// Subtle sky fresnel sheen & gentle sunlit sparkle
 vec3 viewDirW = normalize(cameraPosition - vWaterWorldPos);
 float fresnel = pow(1.0 - clamp(viewDirW.y, 0.0, 1.0), 3.0);
-vec3 skyTint = mix(vec3(0.68, 0.89, 0.95), vec3(0.24, 0.34, 0.48), uNight);
-skyTint = mix(skyTint, vec3(0.55, 0.62, 0.68), uStorm * 0.75);
+vec3 skyTint = mix(vec3(0.66, 0.90, 0.94), vec3(0.22, 0.32, 0.46), uNight);
+skyTint = mix(skyTint, vec3(0.56, 0.64, 0.70), uStorm * 0.7);
 vec3 halfDir = normalize(uSunDir + viewDirW);
-float specSpark = pow(max(0.0, halfDir.y), 90.0) * (0.65 + 0.45 * laceB) * (1.0 - uStorm * 0.65);
-float microGlint = smoothstep(0.84, 0.96, watNoise(vWaterWorldPos.xz * 2.2 + vec2(uTime * 0.9, -uTime * 0.6))) * (1.0 - uStorm * 0.7) * (0.28 + 0.14 * (1.0 - uNight));
+float specSpark = pow(max(0.0, halfDir.y), 110.0) * 0.42 * (1.0 - uStorm * 0.65);
 
-diffuseColor.rgb = mix(diffuseColor.rgb, skyTint, fresnel * 0.28 * step(0.05, diffuseColor.a));
-diffuseColor.rgb += vec3(0.46, 0.74, 0.70) * caustics;
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.96, 0.93), clamp(foamLace, 0.0, 0.88));
-diffuseColor.rgb += mix(vec3(1.0, 0.96, 0.82), vec3(0.75, 0.86, 1.0), uNight) * (specSpark + microGlint * 0.35) * smoothstep(0.08, 0.25, diffuseColor.a);
-diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
+diffuseColor.rgb = mix(diffuseColor.rgb, skyTint, fresnel * 0.20 * step(0.08, diffuseColor.a));
+diffuseColor.rgb += vec3(0.32, 0.68, 0.66) * caustics;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 0.96), clamp(foamLace, 0.0, 0.80));
+diffuseColor.rgb += mix(vec3(1.0, 0.98, 0.90), vec3(0.75, 0.86, 1.0), uNight) * specSpark * smoothstep(0.14, 0.34, diffuseColor.a);
+diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
           );
       };
     };
 
     const terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.85,
-      metalness: 0.05,
+      roughness: 0.94,
+      metalness: 0.0,
     });
     applyTerrainGrainShader(terrainMat);
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
@@ -1094,13 +1074,10 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     // area, and sampling it out here paints a hard straight frustum edge across
     // the landscape — the exact kind of artificial line we're removing.
     outerMesh.receiveShadow = false;
+    outerMesh.visible = false;
     scene.add(outerMesh);
 
-    // 9c. Open-Water Sheet — the water OUTSIDE the sandbox, laid on the very
-    //     same ring mesh as the outerland and shaded by depth with the identical
-    //     shallow→deep rule the play area's water uses. That is what makes the
-    //     shoreline continue past the border: pale shallows over the beach,
-    //     darkening as the seabed drops away, all the way into the fog.
+    // 9c. Open-Water Sheet (hidden in Option C tabletop diorama mode)
     const owCol = new Float32Array((OR + 1) * P * 4);
     const owPos = new Float32Array((OR + 1) * P * 3);
     for (let k = 0; k < (OR + 1) * P; k++) {
@@ -1123,15 +1100,213 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     const owMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
-      roughness: 0.12,
-      metalness: 0.2,
+      roughness: 0.18,
+      metalness: 0.04,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     applyStylizedWaterShader(owMat);
     const outerWater = new THREE.Mesh(owGeo, owMat);
     outerWater.renderOrder = 1;
+    outerWater.visible = false;
     scene.add(outerWater);
+
+    // 9d. Option C Floating Cutaway Diorama Slab + Translucent Turquoise Water Walls + Studio Drop Shadow
+    const SLAB_BOTTOM = -6.0;
+    const slabEdges = [
+      // South (+Z) left -> right
+      { nx: 0, nz: 1, segs: W - 1, at: (s) => ({ x: vx(s), z: vz(H - 1), i: (H - 1) * W + s }) },
+      // East (+X) front -> back
+      { nx: 1, nz: 0, segs: H - 1, at: (s) => ({ x: vx(W - 1), z: vz(H - 1 - s), i: (H - 1 - s) * W + (W - 1) }) },
+      // North (-Z) right -> left
+      { nx: 0, nz: -1, segs: W - 1, at: (s) => ({ x: vx(W - 1 - s), z: vz(0), i: W - 1 - s }) },
+      // West (-X) back -> front
+      { nx: -1, nz: 0, segs: H - 1, at: (s) => ({ x: vx(0), z: vz(s), i: s * W }) },
+    ];
+    let totalEdgeSegs = 0;
+    for (const ed of slabEdges) totalEdgeSegs += ed.segs;
+
+    // Earth cutaway wall: 2 vertical bands (thin grass/sand lip + warm sandstone-tan strata) = 4 tris = 12 verts/seg
+    const slabVertCount = totalEdgeSegs * 12;
+    const slabPos = new Float32Array(slabVertCount * 3);
+    const slabNrm = new Float32Array(slabVertCount * 3);
+    const slabCol = new Float32Array(slabVertCount * 3);
+    const slabGeo = new THREE.BufferGeometry();
+    slabGeo.setAttribute("position", new THREE.BufferAttribute(slabPos, 3));
+    slabGeo.setAttribute("normal", new THREE.BufferAttribute(slabNrm, 3));
+    slabGeo.setAttribute("color", new THREE.BufferAttribute(slabCol, 3));
+    const slabMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.94,
+      metalness: 0.0,
+    });
+    const slabSkirtMesh = new THREE.Mesh(slabGeo, slabMat);
+    slabSkirtMesh.castShadow = true;
+    slabSkirtMesh.receiveShadow = true;
+    scene.add(slabSkirtMesh);
+
+    const slabBottomGeo = new THREE.PlaneGeometry(W, H);
+    slabBottomGeo.rotateX(Math.PI / 2);
+    const slabBottomMat = new THREE.MeshStandardMaterial({ color: 0x806e54, roughness: 0.96, metalness: 0.0 });
+    const slabBottomMesh = new THREE.Mesh(slabBottomGeo, slabBottomMat);
+    slabBottomMesh.position.y = SLAB_BOTTOM;
+    slabBottomMesh.castShadow = true;
+    scene.add(slabBottomMesh);
+
+    // Translucent turquoise glass water cutaway wall (2 vertical bands: body + bright aqua meniscus) = 12 verts/seg
+    const waterWallPos = new Float32Array(slabVertCount * 3);
+    const waterWallNrm = new Float32Array(slabVertCount * 3);
+    const waterWallCol = new Float32Array(slabVertCount * 4);
+    const waterWallGeo = new THREE.BufferGeometry();
+    waterWallGeo.setAttribute("position", new THREE.BufferAttribute(waterWallPos, 3));
+    waterWallGeo.setAttribute("normal", new THREE.BufferAttribute(waterWallNrm, 3));
+    waterWallGeo.setAttribute("color", new THREE.BufferAttribute(waterWallCol, 4));
+    const waterWallMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      transparent: true,
+      roughness: 0.14,
+      metalness: 0.04,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
+    const slabWaterWallMesh = new THREE.Mesh(waterWallGeo, waterWallMat);
+    slabWaterWallMesh.renderOrder = 3;
+    scene.add(slabWaterWallMesh);
+
+    const updateDioramaSlab = (elevArr, surfArr, wPosArr) => {
+      let ptr = 0;
+      let wPtr = 0;
+      const writeTri = (arr, p, ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz, nArr) => {
+        arr[p * 3] = ax; arr[p * 3 + 1] = ay; arr[p * 3 + 2] = az;
+        arr[(p + 1) * 3] = bx; arr[(p + 1) * 3 + 1] = by; arr[(p + 1) * 3 + 2] = bz;
+        arr[(p + 2) * 3] = cx; arr[(p + 2) * 3 + 1] = cy; arr[(p + 2) * 3 + 2] = cz;
+        for (let k = 0; k < 3; k++) {
+          nArr[(p + k) * 3] = nx; nArr[(p + k) * 3 + 1] = ny; nArr[(p + k) * 3 + 2] = nz;
+        }
+      };
+      const writeCol3 = (arr, p, c0, c1, c2) => {
+        arr[p * 3] = c0[0]; arr[p * 3 + 1] = c0[1]; arr[p * 3 + 2] = c0[2];
+        arr[(p + 1) * 3] = c1[0]; arr[(p + 1) * 3 + 1] = c1[1]; arr[(p + 1) * 3 + 2] = c1[2];
+        arr[(p + 2) * 3] = c2[0]; arr[(p + 2) * 3 + 1] = c2[1]; arr[(p + 2) * 3 + 2] = c2[2];
+      };
+      const writeCol4 = (arr, p, c0, c1, c2) => {
+        arr[p * 4] = c0[0]; arr[p * 4 + 1] = c0[1]; arr[p * 4 + 2] = c0[2]; arr[p * 4 + 3] = c0[3];
+        arr[(p + 1) * 4] = c1[0]; arr[(p + 1) * 4 + 1] = c1[1]; arr[(p + 1) * 4 + 2] = c1[2]; arr[(p + 1) * 4 + 3] = c1[3];
+        arr[(p + 2) * 4] = c2[0]; arr[(p + 2) * 4 + 1] = c2[1]; arr[(p + 2) * 4 + 2] = c2[2]; arr[(p + 2) * 4 + 3] = c2[3];
+      };
+      const grassLip = [0.24, 0.44, 0.08];
+      const sandLip = [0.76, 0.64, 0.40];
+      const strataTop = [0.56, 0.45, 0.29];
+      const strataMid = [0.58, 0.46, 0.31];
+      const strataBot = [0.43, 0.33, 0.21];
+      const wTopC = [0.04, 0.54, 0.66, 0.84];
+      const wBotC = [0.02, 0.28, 0.44, 0.88];
+      const menC = [0.46, 0.90, 0.92, 0.96];
+      const menBotC = [0.14, 0.68, 0.76, 0.90];
+
+      for (const ed of slabEdges) {
+        const { nx, nz } = ed;
+        for (let s = 0; s < ed.segs; s++) {
+          const A = ed.at(s);
+          const B = ed.at(s + 1);
+          const ea = elevArr[A.i];
+          const eb = elevArr[B.i];
+          const lipA = Math.max(SLAB_BOTTOM + 0.2, ea - 0.30);
+          const lipB = Math.max(SLAB_BOTTOM + 0.2, eb - 0.30);
+          const cLipA = ea > 0.12 ? grassLip : sandLip;
+          const cLipB = eb > 0.12 ? grassLip : sandLip;
+          const cTopA = ea > 0.12 ? strataTop : sandLip;
+          const cTopB = eb > 0.12 ? strataTop : sandLip;
+
+          // Band 1: Thin turf / sand lip
+          writeTri(slabPos, ptr, A.x, ea, A.z, A.x, lipA, A.z, B.x, eb, B.z, nx, 0, nz, slabNrm);
+          writeCol3(slabCol, ptr, cLipA, cLipA, cLipB);
+          ptr += 3;
+          writeTri(slabPos, ptr, B.x, eb, B.z, A.x, lipA, A.z, B.x, lipB, B.z, nx, 0, nz, slabNrm);
+          writeCol3(slabCol, ptr, cLipB, cLipA, cLipB);
+          ptr += 3;
+
+          // Band 2: Matte sandstone earth cutaway wall down to SLAB_BOTTOM
+          writeTri(slabPos, ptr, A.x, lipA, A.z, A.x, SLAB_BOTTOM, A.z, B.x, lipB, B.z, nx, 0, nz, slabNrm);
+          writeCol3(slabCol, ptr, ea > 0.12 ? strataMid : cTopA, strataBot, eb > 0.12 ? strataMid : cTopB);
+          ptr += 3;
+          writeTri(slabPos, ptr, B.x, lipB, B.z, A.x, SLAB_BOTTOM, A.z, B.x, SLAB_BOTTOM, B.z, nx, 0, nz, slabNrm);
+          writeCol3(slabCol, ptr, eb > 0.12 ? strataMid : cTopB, strataBot, strataBot);
+          ptr += 3;
+
+          // Translucent turquoise glass water wall where water meets border
+          const sa = surfArr[A.i];
+          const sb = surfArr[B.i];
+          const wa = sa > -1e30 ? (wPosArr ? wPosArr[A.i * 3 + 1] : sa) : -999;
+          const wb = sb > -1e30 ? (wPosArr ? wPosArr[B.i * 3 + 1] : sb) : -999;
+          const hasA = wa > ea + 0.03;
+          const hasB = wb > eb + 0.03;
+          if (hasA || hasB) {
+            const topA = Math.max(ea, hasA ? wa : eb);
+            const topB = Math.max(eb, hasB ? wb : ea);
+            const menA = Math.max(ea, topA - 0.14);
+            const menB = Math.max(eb, topB - 0.14);
+            const ox = nx * 0.04;
+            const oz = nz * 0.04;
+            const ax = A.x + ox, az = A.z + oz;
+            const bx = B.x + ox, bz = B.z + oz;
+            // Water meniscus rim band
+            writeTri(waterWallPos, wPtr, ax, topA, az, ax, menA, az, bx, topB, bz, nx, 0, nz, waterWallNrm);
+            writeCol4(waterWallCol, wPtr, menC, menBotC, menC);
+            wPtr += 3;
+            writeTri(waterWallPos, wPtr, bx, topB, bz, ax, menA, az, bx, menB, bz, nx, 0, nz, waterWallNrm);
+            writeCol4(waterWallCol, wPtr, menC, menBotC, menBotC);
+            wPtr += 3;
+            // Translucent turquoise glass water body
+            writeTri(waterWallPos, wPtr, ax, menA, az, ax, ea, az, bx, menB, bz, nx, 0, nz, waterWallNrm);
+            writeCol4(waterWallCol, wPtr, wTopC, wBotC, wTopC);
+            wPtr += 3;
+            writeTri(waterWallPos, wPtr, bx, menB, bz, ax, ea, az, bx, eb, bz, nx, 0, nz, waterWallNrm);
+            writeCol4(waterWallCol, wPtr, wTopC, wBotC, wBotC);
+            wPtr += 3;
+          }
+        }
+      }
+      slabGeo.attributes.position.needsUpdate = true;
+      slabGeo.attributes.normal.needsUpdate = true;
+      slabGeo.attributes.color.needsUpdate = true;
+      waterWallGeo.setDrawRange(0, wPtr);
+      waterWallGeo.attributes.position.needsUpdate = true;
+      waterWallGeo.attributes.normal.needsUpdate = true;
+      waterWallGeo.attributes.color.needsUpdate = true;
+    };
+
+    // Soft studio ambient drop shadow + real sun shadow catcher beneath floating slab
+    const makeSoftShadowTex = () => {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.filter = "blur(16px)";
+      ctx.fillStyle = "rgba(72, 58, 42, 0.34)";
+      ctx.beginPath();
+      ctx.roundRect(34, 34, 188, 188, 22);
+      ctx.fill();
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    };
+    const studioDropShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(130, 98).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: makeSoftShadowTex(), transparent: true, depthWrite: false })
+    );
+    studioDropShadow.position.set(-5.5, SLAB_BOTTOM - 0.06, 3.2);
+    studioDropShadow.renderOrder = 0;
+    scene.add(studioDropShadow);
+
+    const studioShadowCatcher = new THREE.Mesh(
+      new THREE.PlaneGeometry(190, 190).rotateX(-Math.PI / 2),
+      new THREE.ShadowMaterial({ color: 0x5c4c38, opacity: 0.18 })
+    );
+    studioShadowCatcher.position.set(0, SLAB_BOTTOM - 0.02, 0);
+    studioShadowCatcher.receiveShadow = true;
+    scene.add(studioShadowCatcher);
 
     // The swell is a sum of three plane waves, so each term splits into
     // sin(kx)cos(wt) +/- cos(kx)sin(wt). Baking the per-vertex sin/cos of the spatial
@@ -1392,6 +1567,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     scene.add(splineGroup);
 
     const cloudGroup = new THREE.Group();
+    cloudGroup.visible = false;
     scene.add(cloudGroup);
 
     const birdGroup = new THREE.Group();
@@ -1416,8 +1592,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     const faunaGroup = new THREE.Group();
     scene.add(faunaGroup);
 
-    // Hide translucent gizmos, meadow tufts & aerial ambience during GTAO depth/normal rendering
-    // so they never cast fake solid AO shadows or colored-pencil outline rings.
+    // Hide translucent gizmos, meadow tufts, glass water walls & studio shadow planes during GTAO
     const hideForGBuffer = [
       brushRing,
       selectionGroup,
@@ -1434,6 +1609,9 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
       meadowGroup,
       waterMesh,
       outerWater,
+      slabWaterWallMesh,
+      studioDropShadow,
+      studioShadowCatcher,
     ];
     const origGtaoRender = gtao.render.bind(gtao);
     gtao.render = (r, wb, rb, dt, ma) => {
@@ -1451,13 +1629,14 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
       for (let i = 0; i < savedBeams.length; i++) savedBeams[i].visible = true;
     };
 
-    // 14. Low-Poly Props Groups
+    // 14. Low-Poly Props Groups (quayGroup stays VISIBLE in GBuffer for crisp AO!)
     const mangGroup = new THREE.Group();
     const drnGroup = new THREE.Group();
     const hseGroup = new THREE.Group();
     const elemGroup = new THREE.Group();
     const residentGroup = new THREE.Group();
     const propsGroup = new THREE.Group();
+    const quayGroup = new THREE.Group();
 
     scene.add(mangGroup);
     scene.add(drnGroup);
@@ -1465,6 +1644,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     scene.add(elemGroup);
     scene.add(residentGroup);
     scene.add(propsGroup);
+    scene.add(quayGroup);
     hideForGBuffer.push(mangGroup, propsGroup);
 
     // Pooled warm amber night/sunset accent lights (zero shadow cost)
@@ -1490,67 +1670,67 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x2c3f4d, roughness: 0.25, metalness: 0.1, emissive: 0x16242e, emissiveIntensity: 0.6,
     });
-    // Sky-reflected window glass with painted muntins; warms amber at sunset/night
+    // Sky-reflected window glass with painted muntins; crisp slate-blue in daylight, warm amber at dusk/night
     const windowLitMat = new THREE.MeshStandardMaterial({
-      color: 0xdcebf4, map: texLib?.windowGlassMap || null,
-      roughness: 0.22, metalness: 0.12, emissive: 0xffb85c, emissiveIntensity: 0.25,
+      color: 0xd0e2ee, map: texLib?.windowGlassMap || null,
+      roughness: 0.24, metalness: 0.08, emissive: 0xffb85c, emissiveIntensity: 0.06,
     });
     const lampGlowMat = new THREE.MeshStandardMaterial({
-      color: 0xfff0c4, roughness: 0.3, emissive: 0xffcb66, emissiveIntensity: 0.3,
+      color: 0xfff0c4, roughness: 0.3, emissive: 0xffcb66, emissiveIntensity: 0.25,
     });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xfaf5ec, roughness: 0.78 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8f3ea, roughness: 0.86 });
     const concreteMat = new THREE.MeshStandardMaterial({
-      color: 0xd0c9bc, roughness: 0.88,
-      map: texLib?.stoneQuayMap || null, bumpMap: texLib?.stoneQuayBump || null, bumpScale: 0.06,
+      color: 0xd4cdc0, roughness: 0.90,
+      map: texLib?.stoneQuayMap || null, bumpMap: texLib?.stoneQuayBump || null, bumpScale: 0.07,
     });
     const rustMat = new THREE.MeshStandardMaterial({ color: 0x9c5b3c, roughness: 0.92 });
     const tarpMat = new THREE.MeshStandardMaterial({ color: 0x2f7fb5, roughness: 0.7 });
 
-    const houseRoofColors = [0xc97a60, 0x5f9e9a, 0xb59862, 0x7e9a74, 0xc87a62, 0x8ea39b];
-    const houseWallColors = [0xf6efe2, 0xf2ece0, 0xfceade, 0xeaece6, 0xfff4e8];
+    const houseRoofColors = [0xd16a42, 0x4b9b96, 0xc45c3b, 0xb59862, 0x6f8f6a, 0x8ea39b];
+    const houseWallColors = [0xf3ead8, 0xe9b85c, 0x88b899, 0xdf7e6b, 0xf1dfac];
 
     const drainBoxMat = new THREE.MeshStandardMaterial({ color: 0x5c6770 });
     const drainGrateMat = new THREE.MeshBasicMaterial({ color: 0x3ba99c, side: THREE.DoubleSide });
     const warningFlagMat = new THREE.MeshBasicMaterial({ color: 0xd9442b });
 
     const woodMat = new THREE.MeshStandardMaterial({
-      color: 0x7d583e, roughness: 0.82,
+      color: 0x8c623e, roughness: 0.86,
       map: texLib?.timberPlankMap || null, bumpMap: texLib?.timberPlankBump || null, bumpScale: 0.05,
     });
-    const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x6fb34d, roughness: 0.72, side: THREE.DoubleSide });
-    const leafMidMat = new THREE.MeshStandardMaterial({ color: 0x629e44, roughness: 0.76, side: THREE.DoubleSide });
-    const leafLightMat = new THREE.MeshStandardMaterial({ color: 0x7bb852, roughness: 0.74, side: THREE.DoubleSide });
-    const bananaMat = new THREE.MeshStandardMaterial({ color: 0x6da04b, roughness: 0.76, side: THREE.DoubleSide });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0xc2b9a8, roughness: 0.9 });
+    const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x76b049, roughness: 0.88, side: THREE.DoubleSide });
+    const leafMidMat = new THREE.MeshStandardMaterial({ color: 0x6ea442, roughness: 0.88, side: THREE.DoubleSide });
+    const leafLightMat = new THREE.MeshStandardMaterial({ color: 0x86bc52, roughness: 0.88, side: THREE.DoubleSide });
+    const bananaMat = new THREE.MeshStandardMaterial({ color: 0x6ea442, roughness: 0.88, side: THREE.DoubleSide });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.92 });
 
-    // Sculptural Option C foliage material kit with warm backlit canopy shader lift
+    // Sculptural Option C matte clay foliage material kit with warm olive shadow floor
     const foliageMats = {
       palmBarkMat: new THREE.MeshStandardMaterial({
-        color: 0x9c7552, roughness: 0.88, map: texLib?.timberPlankMap || null,
+        color: 0xa6805c, roughness: 0.90, map: texLib?.timberPlankMap || null,
       }),
       palmFrondMat: applySculptedFoliageShader(
-        new THREE.MeshStandardMaterial({ color: 0x6fb34d, roughness: 0.72, side: THREE.DoubleSide }),
-        "habagat-sculpt-palm-v1"
+        new THREE.MeshStandardMaterial({ color: 0x76b049, roughness: 0.88, side: THREE.DoubleSide }),
+        "habagat-sculpt-palm-v2"
       ),
       leafTopMat: applySculptedFoliageShader(
-        new THREE.MeshStandardMaterial({ color: 0x7bb852, roughness: 0.74, side: THREE.DoubleSide }),
-        "habagat-sculpt-top-v1"
+        new THREE.MeshStandardMaterial({ color: 0x86bc52, roughness: 0.88, side: THREE.DoubleSide }),
+        "habagat-sculpt-top-v2"
       ),
       leafMidMat: applySculptedFoliageShader(
-        new THREE.MeshStandardMaterial({ color: 0x629e44, roughness: 0.76, side: THREE.DoubleSide }),
-        "habagat-sculpt-mid-v1"
+        new THREE.MeshStandardMaterial({ color: 0x6ea442, roughness: 0.89, side: THREE.DoubleSide }),
+        "habagat-sculpt-mid-v2"
       ),
       leafBaseMat: applySculptedFoliageShader(
-        new THREE.MeshStandardMaterial({ color: 0x4e863e, roughness: 0.80 }),
-        "habagat-sculpt-base-v1"
+        new THREE.MeshStandardMaterial({ color: 0x528232, roughness: 0.90 }),
+        "habagat-sculpt-base-v2"
       ),
-      bananaStemMat: new THREE.MeshStandardMaterial({ color: 0x6da04b, roughness: 0.82 }),
-      coastalRockMat: new THREE.MeshStandardMaterial({ color: 0xc2b9a8, roughness: 0.90 }),
-      coconutMat: new THREE.MeshStandardMaterial({ color: 0x8c643c, roughness: 0.84 }),
+      bananaStemMat: new THREE.MeshStandardMaterial({ color: 0x6ea442, roughness: 0.88 }),
+      coastalRockMat: new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.92 }),
+      coconutMat: new THREE.MeshStandardMaterial({ color: 0x8c643c, roughness: 0.88 }),
       flowerMats: [
-        new THREE.MeshStandardMaterial({ color: 0xe87e6b, roughness: 0.76 }),
-        new THREE.MeshStandardMaterial({ color: 0xf5d67b, roughness: 0.76 }),
-        new THREE.MeshStandardMaterial({ color: 0xfaf3e6, roughness: 0.76 }),
+        new THREE.MeshStandardMaterial({ color: 0xe27e68, roughness: 0.86 }),
+        new THREE.MeshStandardMaterial({ color: 0xf2d476, roughness: 0.86 }),
+        new THREE.MeshStandardMaterial({ color: 0xfaf3e6, roughness: 0.86 }),
       ],
     };
 
@@ -2395,57 +2575,50 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
 
     const createBangkaBoat = (rnd = Math.random) => {
       const g = new THREE.Group();
-      const hullCols = [0x4a90e2, 0xd9442b, 0x3f8f86, 0xe8a33d];
-      const hullMat = new THREE.MeshStandardMaterial({
-        color: hullCols[Math.floor(rnd() * hullCols.length)], roughness: 0.6,
+      const stripeCols = [0xd46b42, 0x4b9b96, 0xe5af4e];
+      const stripeMat = new THREE.MeshStandardMaterial({
+        color: stripeCols[Math.floor(rnd() * stripeCols.length)], roughness: 0.72,
       });
-      // A bangka is ~8-10 m long: about 2.5 units here. Tapered hull + a real bow
-      // so it reads as a boat from above instead of a brick.
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.34, 0.56), hullMat);
-      hull.position.y = 0.13;
+      const whiteHull = new THREE.MeshStandardMaterial({ color: 0xfaf7f2, roughness: 0.72 });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.44, 0.78), whiteHull);
+      hull.position.y = 0.16;
       hull.castShadow = true;
       g.add(hull);
-      const bow = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.9, 4), hullMat);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.24, 0.14, 0.82), stripeMat);
+      stripe.position.y = 0.28;
+      g.add(stripe);
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.18, 4), whiteHull);
       bow.rotation.z = -Math.PI / 2;
       bow.rotation.y = Math.PI / 4;
-      bow.position.set(1.6, 0.13, 0);
+      bow.position.set(2.12, 0.18, 0);
       g.add(bow);
-      const stern = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 4), hullMat);
+      const stern = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.68, 4), whiteHull);
       stern.rotation.z = Math.PI / 2;
       stern.rotation.y = Math.PI / 4;
-      stern.position.set(-1.4, 0.13, 0);
+      stern.position.set(-1.86, 0.18, 0);
       g.add(stern);
-      const gunwale = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.1, 0.66), sawaliMat);
-      gunwale.position.y = 0.33;
+      const gunwale = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.88), woodMat);
+      gunwale.position.y = 0.42;
       g.add(gunwale);
-      // Interior thwarts + a little canopy over the middle.
-      for (const tx of [-0.6, 0.3]) {
-        const thwart = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.56), woodMat);
-        thwart.position.set(tx, 0.4, 0);
-        g.add(thwart);
-      }
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.7), tarpMat);
-      canopy.position.set(-0.15, 0.95, 0);
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 0.94), stripeMat);
+      canopy.position.set(-0.18, 1.18, 0);
+      canopy.castShadow = true;
       g.add(canopy);
-      for (const px of [-0.55, 0.25]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.6, 4), bambooMat);
-        post.position.set(px, 0.63, 0.28);
-        g.add(post);
-        const post2 = post.clone();
-        post2.position.z = -0.28;
-        g.add(post2);
+      for (const px of [-0.72, 0.36]) {
+        for (const pz of [-0.38, 0.38]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.76, 5), bambooMat);
+          post.position.set(px, 0.8, pz);
+          g.add(post);
+        }
       }
-
-      // Outriggers: floats running PARALLEL to the hull on cross-booms. The old
-      // version put two long boxes across the hull, which looked like a hammer.
-      for (const side of [-1.0, 1.0]) {
-        const float = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.1, 5), bambooMat);
+      for (const side of [-1.28, 1.28]) {
+        const float = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 2.75, 6), bambooMat);
         float.rotation.z = Math.PI / 2;
-        float.position.set(0, 0.11, side);
+        float.position.set(0, 0.12, side);
         g.add(float);
-        for (const bx of [-0.7, 0.7]) {
-          const boom = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, Math.abs(side) + 0.1), bambooMat);
-          boom.position.set(bx, 0.36, side / 2);
+        for (const bx of [-0.92, 0.92]) {
+          const boom = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.085, Math.abs(side) + 0.14), bambooMat);
+          boom.position.set(bx, 0.42, side / 2);
           g.add(boom);
         }
       }
@@ -2496,6 +2669,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     // kinds of objects past the border, thinning with distance and letting the
     // scene fog do the blending, so the eye finds no line where detail stops.
     const worldDressGroup = new THREE.Group();
+    worldDressGroup.visible = false;
     scene.add(worldDressGroup);
     hideForGBuffer.push(worldDressGroup);
     {
@@ -2867,16 +3041,24 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
         }
       });
       residentGroup.add(mesh);
+      const dryHomes = (housesRef.current || []).filter((hh) => {
+        const hx = Math.max(0, Math.min(W - 1, Math.floor(hh.x)));
+        const hy = Math.max(0, Math.min(H - 1, Math.floor(hh.y)));
+        return (simRef.current?.elev?.[hy * W + hx] ?? 1.0) > 0.45;
+      });
+      const homePick = dryHomes.length ? dryHomes[r % dryHomes.length] : { x: 30, y: 26 };
+      const sx = Math.max(4, Math.min(W - 5, homePick.x + (residentRng() - 0.5) * 2.2));
+      const sy = Math.max(4, Math.min(H - 5, homePick.y + (residentRng() - 0.5) * 2.2));
       residents.push({
         id: profile.id,
         profile,
         mesh,
         umb: mesh.getObjectByName("umbrella"),
         dot: mesh.getObjectByName("statusDot"),
-        x: 32 + residentRng() * 32,
-        y: 22 + residentRng() * 20,
-        tx: 48,
-        ty: 32,
+        x: sx,
+        y: sy,
+        tx: sx,
+        ty: sy,
         wait: residentRng() * 1.5,
         phase: residentRng() * Math.PI * 2,
         evacuating: false,
@@ -2986,7 +3168,7 @@ transformed.x += mBend;`
           gIdx++;
         }
       }
-      meadowGrassInst.count = gIdx;
+      meadowGrassInst.count = 0;
       meadowGrassInst.instanceMatrix.needsUpdate = true;
       if (meadowGrassInst.instanceColor) meadowGrassInst.instanceColor.needsUpdate = true;
       meadowFlowerInst.count = fIdx;
@@ -3157,10 +3339,17 @@ transformed.x += mBend;`
       waterMat.roughness = waterRough;
       owMat.roughness = waterRough;
 
-      // Dynamic Sky Gradient & Atmosphere Shifting (Day / Sunset / Night + Storm)
+      // Dynamic Studio Tabletop Backdrop Shifting (Day / Sunset / Night + Storm)
       const baseFog = tEnv ? tEnv.fog : env.fog;
       const baseMid = tEnv ? tEnv.mid : env.sky.mid;
       const baseZen = tEnv ? tEnv.zenith : env.sky.zenith;
+      const bgHex = isStorm
+        ? (mood === "night" ? 0x161f2d : 0xcbd2d8)
+        : mood === "night"
+        ? 0x1b2538
+        : mood === "sunset"
+        ? 0xf0d2bc
+        : 0xfbf5ea;
       if (isStorm && tEnv && mood === "night") {
         _tgtFog.setHex(0x16202e);
         _tgtMid.setHex(0x1c2838);
@@ -3173,21 +3362,27 @@ transformed.x += mBend;`
       skyHorizon.lerp(_tgtFog, 0.05);
       skyMid.lerp(_tgtMid, 0.05);
       skyZenith.lerp(_tgtZen, 0.05);
-      scene.fog.color.copy(skyHorizon);
-      scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, isStorm ? STORM_ENV.fogNear : env.fogNear, 0.05);
-      scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, isStorm ? STORM_ENV.fogFar : env.fogFar, 0.05);
-      paintSky(skyHorizon, skyMid, skyZenith);
+      if (scene.background && scene.background.isColor) {
+        _tgtSun.setHex(bgHex);
+        scene.background.lerp(_tgtSun, 0.08);
+      }
+      if (scene.fog) {
+        scene.fog.color.copy(skyHorizon);
+        scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, isStorm ? STORM_ENV.fogNear : env.fogNear, 0.05);
+        scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, isStorm ? STORM_ENV.fogFar : env.fogFar, 0.05);
+      }
+      if (skyMesh.visible) paintSky(skyHorizon, skyMid, skyZenith);
 
       // Ambient, Hemisphere bounce, Directional & Fill light mood blending
-      const tgtAmbCol = isStorm ? (mood === "night" ? 0x263244 : 0x3d4b5c) : (tEnv ? tEnv.ambientColor : env.ambient.color);
-      const tgtAmbInt = isStorm ? (mood === "night" ? 0.42 : 0.6) : (tEnv ? tEnv.ambientIntensity * 0.62 : env.ambient.intensity);
+      const tgtAmbCol = isStorm ? (mood === "night" ? 0x263244 : 0x3d4b5c) : (tEnv ? tEnv.ambientColor : 0xfbf6ee);
+      const tgtAmbInt = isStorm ? (mood === "night" ? 0.42 : 0.56) : (tEnv ? tEnv.ambientIntensity * 0.62 : 0.34);
       _tgtAmb.setHex(tgtAmbCol);
       ambientLight.color.lerp(_tgtAmb, 0.05);
       ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, tgtAmbInt, 0.05);
 
-      const tgtHemiSky = isStorm ? 0x627890 : mood === "night" ? 0x38507d : mood === "sunset" ? 0xffb380 : 0xdff1ff;
-      const tgtHemiGnd = isStorm ? 0x32373e : mood === "night" ? 0x2d2a33 : mood === "sunset" ? 0xc87b5e : 0xb09c7e;
-      const tgtHemiInt = isStorm ? 0.52 : mood === "night" ? 0.48 : mood === "sunset" ? 0.62 : 0.62;
+      const tgtHemiSky = isStorm ? 0x627890 : mood === "night" ? 0x38507d : mood === "sunset" ? 0xffc396 : 0xfff9f0;
+      const tgtHemiGnd = isStorm ? 0x32373e : mood === "night" ? 0x2d2a33 : mood === "sunset" ? 0xc88a68 : 0xc9b9a0;
+      const tgtHemiInt = isStorm ? 0.52 : mood === "night" ? 0.48 : mood === "sunset" ? 0.72 : 0.82;
       _tgtFog.setHex(tgtHemiSky);
       hemiLight.color.lerp(_tgtFog, 0.05);
       _tgtMid.setHex(tgtHemiGnd);
@@ -3196,17 +3391,17 @@ transformed.x += mBend;`
 
       fillLight.intensity = THREE.MathUtils.lerp(
         fillLight.intensity,
-        isStorm ? 0.24 : mood === "night" ? 0.28 : 0.26,
+        isStorm ? 0.24 : mood === "night" ? 0.28 : 0.30,
         0.05
       );
 
-      const tgtDirCol = isStorm ? 0x889bb0 : (tEnv ? tEnv.dirColor : env.dir.color);
-      const tgtDirInt = isStorm ? (mood === "night" ? 0.72 : 1.05) : (tEnv ? tEnv.dirIntensity : env.dir.intensity);
+      const tgtDirCol = isStorm ? 0x889bb0 : (tEnv ? tEnv.dirColor : 0xfff5e0);
+      const tgtDirInt = isStorm ? (mood === "night" ? 0.72 : 1.05) : (tEnv ? tEnv.dirIntensity : 1.48);
       _tgtDir.setHex(tgtDirCol);
       dirLight.color.lerp(_tgtDir, 0.05);
 
-      // Smooth Photo Studio FOV lens zoom (Tiny Glade camera control)
-      const tgtFov = Math.max(24, Math.min(62, cameraFovRef.current || 40));
+      // Smooth Photo Studio FOV lens zoom (default 27° orthographic-feel diorama lens)
+      const tgtFov = Math.max(20, Math.min(62, cameraFovRef.current || 27));
       if (Math.abs(camera.fov - tgtFov) > 0.08) {
         camera.fov = THREE.MathUtils.lerp(camera.fov, tgtFov, 0.14);
         camera.updateProjectionMatrix();
@@ -3215,8 +3410,8 @@ transformed.x += mBend;`
       // Update Option C / alternate visual style pass (Townscaper Crisp / Diorama Tilt / Paralives Ink / Soft Pastel)
       const vStyle = visualStyleRef.current || "toycraft";
       const tgtInk = vStyle === "ink" ? 0.36 : vStyle === "pastel" ? 0.08 : 0.0;
-      const tgtWarm = vStyle === "pastel" ? 0.25 : (vStyle === "diorama" || vStyle === "ink") ? 0.16 : 0.12;
-      const tgtTilt = tiltShiftRef.current || vStyle === "diorama" ? 0.90 : 0.0;
+      const tgtWarm = vStyle === "pastel" ? 0.22 : (vStyle === "diorama" || vStyle === "ink") ? 0.14 : 0.06;
+      const tgtTilt = tiltShiftRef.current || vStyle === "diorama" ? 0.88 : 0.0;
       stylizePass.uniforms.uInkStrength.value = THREE.MathUtils.lerp(stylizePass.uniforms.uInkStrength.value, tgtInk, 0.12);
       stylizePass.uniforms.uWarmth.value = THREE.MathUtils.lerp(
         stylizePass.uniforms.uWarmth.value,
@@ -3226,10 +3421,10 @@ transformed.x += mBend;`
       stylizePass.uniforms.uTiltShift.value = THREE.MathUtils.lerp(stylizePass.uniforms.uTiltShift.value, tgtTilt, 0.12);
       stylizePass.uniforms.uVignette.value = THREE.MathUtils.lerp(
         stylizePass.uniforms.uVignette.value,
-        vStyle === "diorama" ? 0.20 : vStyle === "toycraft" ? 0.10 : 0.14,
+        vStyle === "diorama" ? 0.16 : vStyle === "toycraft" ? 0.07 : 0.12,
         0.08
       );
-      const tgtBloom = (mood === "night" ? 0.26 : mood === "sunset" ? 0.18 : isStorm ? 0.12 : 0.06) + (vStyle === "pastel" ? 0.04 : 0);
+      const tgtBloom = (mood === "night" ? 0.24 : mood === "sunset" ? 0.14 : isStorm ? 0.10 : 0.03) + (vStyle === "pastel" ? 0.03 : 0);
       bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, tgtBloom, 0.08);
 
       // Update shared stylized water & swaying meadow shader uniforms
@@ -3243,9 +3438,9 @@ transformed.x += mBend;`
         refreshMeadow(sim);
       }
 
-      // Cozy window & lamp emissive glow during sunset, night, and storm
-      const tgtWinGlow = mood === "night" ? TIME_ENV.night.winEmissive : mood === "sunset" ? TIME_ENV.sunset.winEmissive : isStorm ? 1.45 : 0.25;
-      const tgtLampGlow = mood === "night" ? TIME_ENV.night.lampEmissive : mood === "sunset" ? TIME_ENV.sunset.lampEmissive : isStorm ? 2.0 : 0.25;
+      // Crisp dark-slate architectural glass in daylight; cozy amber glow at sunset, night, and storm
+      const tgtWinGlow = mood === "night" ? TIME_ENV.night.winEmissive : mood === "sunset" ? TIME_ENV.sunset.winEmissive : isStorm ? 1.25 : 0.06;
+      const tgtLampGlow = mood === "night" ? TIME_ENV.night.lampEmissive : mood === "sunset" ? TIME_ENV.sunset.lampEmissive : isStorm ? 1.8 : 0.20;
       windowLitMat.emissiveIntensity = THREE.MathUtils.lerp(windowLitMat.emissiveIntensity, tgtWinGlow, 0.06);
       lampGlowMat.emissiveIntensity = THREE.MathUtils.lerp(lampGlowMat.emissiveIntensity, tgtLampGlow, 0.06);
       const tgtGroundGlowOp = mood === "night" ? 0.34 : mood === "sunset" ? 0.2 : isStorm ? 0.16 : 0.0;
@@ -3263,8 +3458,8 @@ transformed.x += mBend;`
         dirLight.intensity = THREE.MathUtils.lerp(dirLight.intensity, tgtDirInt, 0.1);
       }
 
-      // Rotate directional key sun & sky sun disc by live sunAzimuth (default 42°)
-      const azRad = ((sunAzimuthRef.current ?? 42) * Math.PI) / 180;
+      // Rotate directional key sun by live sunAzimuth (default 122° → upper-right-front)
+      const azRad = ((sunAzimuthRef.current ?? 122) * Math.PI) / 180;
       const dDist = 56.6;
       const dElev = mood === "sunset" ? 26 : 62;
       dirLight.position.set(Math.sin(azRad) * dDist, dElev, Math.cos(azRad) * dDist);
@@ -3282,7 +3477,7 @@ transformed.x += mBend;`
         _tgtSun.setHex(0xffd166);
         sunMat.color.lerp(_tgtSun, 0.05);
       }
-      sunMesh.visible = (env.sun || mood === "night") && !isStorm;
+      sunMesh.visible = false;
 
       // Dynamic 3D Rain Particles Animation
       rainLines.visible = hasRain;
@@ -3442,10 +3637,10 @@ transformed.x += mBend;`
               g = 0.54 + tn * 0.7;
               b = 0.36 + tn * 0.6;
             } else if (pv === 3) {
-              // Warm sandstone plaza cobble
-              r = 0.78 + tn * 0.5;
-              g = 0.69 + tn * 0.45;
-              b = 0.55 + tn * 0.4;
+              // Warm Option C sandstone cobblestone plaza/lane (linear RGB -> #D6C3A0)
+              r = 0.63 + tn * 0.25;
+              g = 0.52 + tn * 0.22;
+              b = 0.35 + tn * 0.18;
             }
             r *= wetMul;
             g *= wetMul;
@@ -3510,42 +3705,24 @@ transformed.x += mBend;`
 
           if (e > SEA_LEVEL) { landCells++; landWaterSum += w; }
 
-          // Water Mesh. Open sea rests exactly at SEA_LEVEL so it is flush with the
-          // surrounding water sheet; only rain/flood water sitting ON LAND gets the
-          // anti-water-column depth cap.
           const surf = wSurf[i];
           if (surf <= -1e30) {
-            // Well away from any water: lay the sheet ON the ground at zero alpha.
-            // Dropping it half a unit under instead left the quads bridging to the
-            // dilated cells tilted and faintly visible — pale wedges poking out of
-            // slopes wherever a flood edge ran.
             wPos[idx + 1] = e - 0.04;
             wCol[idx4 + 3] = 0;
           } else {
             const depth = surf - e;
-            // Shared swell, scaled down in shallow water so a puddle doesn't slosh
-            // through the ground. No border taper is needed: the open-water sheet
-            // outside uses this identical expression, so the two agree exactly.
             const wx = -W / 2 + x * DX, wz = -H / 2 + y * DZ;
             const shal = Math.min(1, Math.max(depth, 0) / 0.8);
             wPos[idx + 1] = surf + swellAt(wx, wz, time) * swellAmp * shal;
 
-            // Shallow = pale and see-through, deep = the open ocean's own colour.
-            // Same constants as the open-water sheet — that identity is what lets
-            // the two surfaces meet at the border without a step.
-            // Dither the depth ramp with the same world-space noise the ground uses.
-            // Over a gently shelving bed this gradient covers a lot of screen, and
-            // 8-bit output quantises it into contour bands that the grid's diagonal
-            // split serrates into terraces — it reads as a staircase in the flood
-            // even though the surface is dead level.
-            const k = Math.min(1, Math.max(0, _smooth(0.02, 1.7, depth) + terrainTint[i] * 1.1));
-            const foamBand = (1 - _smooth(0.02, 0.2, depth)) * _smooth(0.005, 0.025, depth);
-            const foamWave = 0.55 + 0.45 * Math.sin(time * 2.1 + wx * 0.55 + wz * 0.48);
-            const foam = foamBand * foamWave * 0.58;
+            const k = Math.min(1, Math.max(0, _smooth(0.04, 2.2, depth) + terrainTint[i] * 0.5));
+            const foamBand = (1 - _smooth(0.02, 0.18, depth)) * _smooth(0.005, 0.025, depth);
+            const foamWave = 0.6 + 0.4 * Math.sin(time * 1.6 + wx * 0.42 + wz * 0.36);
+            const foam = foamBand * foamWave * 0.38;
             wCol[idx4] = (wcS[0] + (wcD[0] - wcS[0]) * k) * (1 - foam) + 0.96 * foam;
-            wCol[idx4 + 1] = (wcS[1] + (wcD[1] - wcS[1]) * k) * (1 - foam) + 0.95 * foam;
-            wCol[idx4 + 2] = (wcS[2] + (wcD[2] - wcS[2]) * k) * (1 - foam) + 0.92 * foam;
-            wCol[idx4 + 3] = Math.min(0.96, 0.25 + 0.7 * k + foam * 0.45);
+            wCol[idx4 + 1] = (wcS[1] + (wcD[1] - wcS[1]) * k) * (1 - foam) + 0.97 * foam;
+            wCol[idx4 + 2] = (wcS[2] + (wcD[2] - wcS[2]) * k) * (1 - foam) + 0.96 * foam;
+            wCol[idx4 + 3] = Math.min(0.84, 0.42 + 0.42 * k + foam * 0.22);
           }
         }
       }
@@ -3573,111 +3750,97 @@ transformed.x += mBend;`
       terrainGeo.attributes.color.needsUpdate = true;
       terrainGeo.attributes.normal.needsUpdate = true;
 
-      // Border terraformed? Drag the surrounding world along so the seam holds.
+      // Border terraformed? Drag the surrounding world along if visible.
       if (perimSum !== lastPerimSum) {
-        if (!Number.isNaN(lastPerimSum)) reweldOuter(elev);
+        if (outerMesh.visible && !Number.isNaN(lastPerimSum)) reweldOuter(elev);
         lastPerimSum = perimSum;
       }
 
       waterGeo.attributes.position.needsUpdate = true;
       waterGeo.attributes.color.needsUpdate = true;
 
-      // ── The world outside the sandbox, reacting to the same weather ──────────
-      // Open water welds to the sandbox's OWN water level at ring 0 and relaxes
-      // outward to sea level, so a storm surge or a flood at the shore rolls on
-      // past the border instead of stopping at it. Only low-lying shoreline cells
-      // may push the level up — otherwise rain pooling on a hillside would drag
-      // the horizon's water up with it.
-      // How deep the rain is lying on the play area's land. The world outside has no
-      // simulation of its own, so it floods to this same depth — otherwise a
-      // downpour turns the sandbox into a dark lake inside a bone-dry landscape,
-      // which is the most glaring possible way to advertise where it ends.
+      // Update floating Option C cutaway earth skirt & translucent turquoise water wall
+      updateDioramaSlab(elev, wSurf, wPos);
+
       const targetDepth = landCells ? landWaterSum / landCells : 0;
       const prevDepth = bgDepth;
       bgDepth += (targetDepth - bgDepth) * 0.08;
 
-      let levelsChanged = Math.abs(bgDepth - prevDepth) > 0.0015;
-      for (let p = 0; p < P; p++) {
-        const bi = border[p].i;
-        const bs = wSurf[bi]; // the relaxed level, so the two sheets agree exactly
-        const lvl =
-          bs > SEA_LEVEL && bs > -1e30 && elev[bi] <= SEA_LEVEL + 0.8
-            ? Math.min(bs, SEA_LEVEL + 2.0)
-            : SEA_LEVEL;
-        if (Math.abs(lvl - outerBorderSurf[p]) > 0.002) levelsChanged = true;
-        outerBorderSurf[p] = lvl;
-      }
-      // Displacement is only worth uploading while the sea is actually moving.
-      const owAnimating = swellAmp > 0.09;
-      if (levelsChanged || owAnimating || owWasAnimating) {
-        owWasAnimating = owAnimating;
-        const ct1 = Math.cos(time * 1.25), st1 = Math.sin(time * 1.25);
-        const ct2 = Math.cos(time * 0.92), st2 = Math.sin(time * 0.92);
-        const ct3 = Math.cos(time * 2.05), st3 = Math.sin(time * 2.05);
-        const jMax = owAnimating ? owSwellRings : 0;
+      if (outerMesh.visible) {
+        let levelsChanged = Math.abs(bgDepth - prevDepth) > 0.0015;
         for (let p = 0; p < P; p++) {
-          const sw = outerBorderSurf[p];
-          for (let j = 0; j <= OR; j++) {
-            const k = j * P + p;
-            const h = outBaseY[k];
-            const sm = outSmoothY[k];
-            const sea = sw + (SEA_LEVEL - sw) * waterRelax[j];
-            // Rain lies at a level set by the smoothed ground, and fades out as that
-            // ground drops to the waterline so flooded land meets the open sea flush
-            // instead of standing above it. Depth is measured against the REAL
-            // ground, so high ground still emerges as dry islands.
-            const level = Math.max(sea, sea + (sm + bgDepth - sea) * _smooth(-0.2, 0.9, sm));
-            const depth = level - h;
-            if (depth <= 0) { owPos[k * 3 + 1] = level; continue; }
-            if (j > jMax) { owPos[k * 3 + 1] = level; continue; }
-            const b6 = k * 6;
-            const sw3 =
-              (owBasis[b6] * ct1 + owBasis[b6 + 1] * st1) * 0.55 +
-              (owBasis[b6 + 2] * ct2 - owBasis[b6 + 3] * st2) * 0.36 +
-              (owBasis[b6 + 4] * ct3 + owBasis[b6 + 5] * st3) * 0.2;
-            owPos[k * 3 + 1] = level + sw3 * swellAmp * Math.min(1, depth / 0.8);
+          const bi = border[p].i;
+          const bs = wSurf[bi];
+          const lvl =
+            bs > SEA_LEVEL && bs > -1e30 && elev[bi] <= SEA_LEVEL + 0.8
+              ? Math.min(bs, SEA_LEVEL + 2.0)
+              : SEA_LEVEL;
+          if (Math.abs(lvl - outerBorderSurf[p]) > 0.002) levelsChanged = true;
+          outerBorderSurf[p] = lvl;
+        }
+        const owAnimating = swellAmp > 0.09;
+        if (levelsChanged || owAnimating || owWasAnimating) {
+          owWasAnimating = owAnimating;
+          const ct1 = Math.cos(time * 1.25), st1 = Math.sin(time * 1.25);
+          const ct2 = Math.cos(time * 0.92), st2 = Math.sin(time * 0.92);
+          const ct3 = Math.cos(time * 2.05), st3 = Math.sin(time * 2.05);
+          const jMax = owAnimating ? owSwellRings : 0;
+          for (let p = 0; p < P; p++) {
+            const sw = outerBorderSurf[p];
+            for (let j = 0; j <= OR; j++) {
+              const k = j * P + p;
+              const h = outBaseY[k];
+              const sm = outSmoothY[k];
+              const sea = sw + (SEA_LEVEL - sw) * waterRelax[j];
+              const level = Math.max(sea, sea + (sm + bgDepth - sea) * _smooth(-0.2, 0.9, sm));
+              const depth = level - h;
+              if (depth <= 0) { owPos[k * 3 + 1] = level; continue; }
+              if (j > jMax) { owPos[k * 3 + 1] = level; continue; }
+              const b6 = k * 6;
+              const sw3 =
+                (owBasis[b6] * ct1 + owBasis[b6 + 1] * st1) * 0.55 +
+                (owBasis[b6 + 2] * ct2 - owBasis[b6 + 3] * st2) * 0.36 +
+                (owBasis[b6 + 4] * ct3 + owBasis[b6 + 5] * st3) * 0.2;
+              owPos[k * 3 + 1] = level + sw3 * swellAmp * Math.min(1, depth / 0.8);
+            }
           }
+          owGeo.attributes.position.needsUpdate = true;
         }
-        owGeo.attributes.position.needsUpdate = true;
-      }
-      // Colours only depend on depth, so they only need rewriting when a level moved.
-      if (levelsChanged || owColDirty) {
-        owColDirty = false;
-        for (let p = 0; p < P; p++) {
-          const sw = outerBorderSurf[p];
-          for (let j = 0; j <= OR; j++) {
-            const k = j * P + p;
-            const sm = outSmoothY[k];
-            const sea = sw + (SEA_LEVEL - sw) * waterRelax[j];
-            const depth =
-              Math.max(sea, sea + (sm + bgDepth - sea) * _smooth(-0.2, 0.9, sm)) - outBaseY[k];
-            if (depth <= 0) { owCol[k * 4 + 3] = 0; continue; }
-            const kk = Math.min(1, Math.max(0, _smooth(0.02, 1.7, depth) + owTint[k] * 1.1));
-            owCol[k * 4] = wcS[0] + (wcD[0] - wcS[0]) * kk;
-            owCol[k * 4 + 1] = wcS[1] + (wcD[1] - wcS[1]) * kk;
-            owCol[k * 4 + 2] = wcS[2] + (wcD[2] - wcS[2]) * kk;
-            owCol[k * 4 + 3] = 0.25 + 0.7 * kk;
+        if (levelsChanged || owColDirty) {
+          owColDirty = false;
+          for (let p = 0; p < P; p++) {
+            const sw = outerBorderSurf[p];
+            for (let j = 0; j <= OR; j++) {
+              const k = j * P + p;
+              const sm = outSmoothY[k];
+              const sea = sw + (SEA_LEVEL - sw) * waterRelax[j];
+              const depth =
+                Math.max(sea, sea + (sm + bgDepth - sea) * _smooth(-0.2, 0.9, sm)) - outBaseY[k];
+              if (depth <= 0) { owCol[k * 4 + 3] = 0; continue; }
+              const kk = Math.min(1, Math.max(0, _smooth(0.02, 1.7, depth) + owTint[k] * 1.1));
+              owCol[k * 4] = wcS[0] + (wcD[0] - wcS[0]) * kk;
+              owCol[k * 4 + 1] = wcS[1] + (wcD[1] - wcS[1]) * kk;
+              owCol[k * 4 + 2] = wcS[2] + (wcD[2] - wcS[2]) * kk;
+              owCol[k * 4 + 3] = 0.25 + 0.7 * kk;
+            }
           }
+          owGeo.attributes.color.needsUpdate = true;
         }
-        owGeo.attributes.color.needsUpdate = true;
-      }
-
-      // The surrounding land soaks through with the play area. Its colours are
-      // static geometry, so only repaint when the wetness has actually moved.
-      if (Math.abs(wetness - lastWetness) > 0.004) {
-        lastWetness = wetness;
-        for (let k = 0; k < (OR + 1) * P; k++) {
-          const base = outBaseCol[k * 3], baseG = outBaseCol[k * 3 + 1], baseB = outBaseCol[k * 3 + 2];
-          outCol[k * 3] = base * wetMul;
-          outCol[k * 3 + 1] = baseG * wetMul;
-          outCol[k * 3 + 2] = baseB * wetMul * wetCool;
+        if (Math.abs(wetness - lastWetness) > 0.004) {
+          lastWetness = wetness;
+          for (let k = 0; k < (OR + 1) * P; k++) {
+            const base = outBaseCol[k * 3], baseG = outBaseCol[k * 3 + 1], baseB = outBaseCol[k * 3 + 2];
+            outCol[k * 3] = base * wetMul;
+            outCol[k * 3 + 1] = baseG * wetMul;
+            outCol[k * 3 + 2] = baseB * wetMul * wetCool;
+          }
+          outGeo.attributes.color.needsUpdate = true;
         }
-        outGeo.attributes.color.needsUpdate = true;
       }
 
       // Boats ride the surface they're floating on, swell and all.
       for (const b of boatAnchors) {
-        b.obj.position.y = SEA_LEVEL + swellAt(b.x, b.z, time) * swellAmp;
+        b.obj.position.y = SEA_LEVEL + 0.05 + swellAt(b.x, b.z, time) * swellAmp;
         b.obj.rotation.z = swellAt(b.x + 1.2, b.z, time) * swellAmp * 0.35;
       }
 
@@ -3712,20 +3875,163 @@ transformed.x += mBend;`
         }
       }
 
-      // Populate Props
+      // Populate Props & Architectural Stone Quays
       if (lastPresetType !== presetType) {
         lastPresetType = presetType;
         propsGroup.clear();
+        quayGroup.clear();
         boatAnchors.length = 0;
 
-        // Seeded: props must land in the same spots every rebuild (adding one
-        // house re-runs this effect) or the whole world visibly reshuffles.
+        // Seeded: props must land in the same spots every rebuild
         const prnd = seededRng(strSeed("props:" + presetType));
 
-        // The court is a rigid 4x3-cell slab, so it needs genuinely flat, dry
-        // ground. It used to be hard-coded to x = 0.48W — which on the urban map
-        // is exactly where the canal runs, so it spawned in the water.
+        // ── Automatic Cut-Stone Harbor Quays, Coping Caps, Connected Oak Railings & Recessed Steps ──
         {
+          const qStoneGeos = [];
+          const qCapGeos = [];
+          const qWoodGeos = [];
+          const pushBox = (arr, w, h, d, x, y, z) => {
+            const g = new THREE.BoxGeometry(w, h, d);
+            g.translate(x, y, z);
+            arr.push(g);
+          };
+          const liveElemsNow = elementsRef.current || [];
+          const nearBridgeOrPier = (gx, gy) =>
+            liveElemsNow.some((el) => {
+              if (el.kind === "footbridge") return Math.hypot(el.x - gx, el.y - gy) < 6.0;
+              if (el.kind === "rescue_dock" || el.kind === "boardwalk_pier") return Math.hypot(el.x - gx, el.y - gy) < 4.5;
+              return false;
+            });
+          const coastalStairs =
+            presetType === "coastal"
+              ? [
+                  { gx: 59.5, gy: 36.4, steps: 5 },
+                  { gx: 36.5, gy: 42.2, steps: 4 },
+                ]
+              : [];
+          const nearStair = (gx, gy) =>
+            coastalStairs.some((st) => Math.hypot(st.gx - gx, st.gy - gy) < 2.4);
+
+          const paveBuf = sim.pave;
+          const quayMap = new Map();
+          if (paveBuf) {
+            const dirs = [[0, 1], [1, 0], [-1, 0], [0, -1]];
+            for (let gy = 1; gy < H - 1; gy++) {
+              for (let gx = 1; gx < W - 1; gx++) {
+                const idx = gy * W + gx;
+                const e = elev[idx];
+                if (e < 0.85 || paveBuf[idx] !== 3 || nearStair(gx, gy)) continue;
+                const waterDirs = [];
+                for (const [dx, dy] of dirs) {
+                  if (elev[(gy + dy) * W + (gx + dx)] < 0.45) waterDirs.push([dx, dy]);
+                }
+                if (!waterDirs.length) continue;
+                quayMap.set(idx, {
+                  gx,
+                  gy,
+                  wx: gx - W / 2 + 0.5,
+                  wz: gy - H / 2 + 0.5,
+                  e,
+                  waterDirs,
+                });
+              }
+            }
+            for (const q of quayMap.values()) {
+              const { gx, gy, wx, wz, e, waterDirs } = q;
+              const wallH = e + 0.12 - (-1.45);
+              pushBox(qStoneGeos, 1.10, wallH, 1.10, wx, -1.45 + wallH / 2, wz);
+              pushBox(qCapGeos, 1.16, 0.14, 1.16, wx, e + 0.15, wz);
+              if (!nearBridgeOrPier(gx, gy)) {
+                const [dx, dy] = waterDirs[0];
+                const px = wx + dx * 0.42;
+                const pz = wz + dy * 0.42;
+                pushBox(qWoodGeos, 0.13, 0.62, 0.13, px, e + 0.46, pz);
+                const nk = (gy + (dx !== 0 ? 1 : 0)) * W + (gx + (dy !== 0 ? 1 : 0));
+                const nq = quayMap.get(nk);
+                if (nq && !nearBridgeOrPier(nq.gx, nq.gy) && nq.waterDirs[0][0] === dx && nq.waterDirs[0][1] === dy) {
+                  const alongX = dy !== 0;
+                  const mx = px + (alongX ? 0.5 : 0);
+                  const mz = pz + (alongX ? 0 : 0.5);
+                  const my = (e + nq.e) * 0.5;
+                  pushBox(qWoodGeos, alongX ? 1.08 : 0.08, 0.08, alongX ? 0.08 : 1.08, mx, my + 0.72, mz);
+                  pushBox(qWoodGeos, alongX ? 1.08 : 0.06, 0.06, alongX ? 0.06 : 1.08, mx, my + 0.44, mz);
+                }
+              }
+            }
+          }
+
+          if (presetType === "coastal") {
+            // 2 recessed cut-stone waterfront stairways hugging the headland shore edge cleanly
+            const addStoneStairs = (gx, gy, steps = 5) => {
+              const baseE = Math.max(1.15, elev[Math.floor(gy) * W + Math.floor(gx)] || 1.42);
+              const wx = gx - W / 2 + 0.5;
+              const wz = gy - H / 2 + 0.5;
+              const pitch = 0.42;
+              for (let s = 0; s < steps; s++) {
+                const t = steps > 1 ? s / (steps - 1) : 0;
+                const topY = baseE + 0.08 - t * (baseE + 0.20);
+                const sh = topY - (-1.45);
+                pushBox(qStoneGeos, 2.5, sh, 0.48, wx, -1.45 + sh / 2, wz + s * pitch);
+                pushBox(qCapGeos, 2.56, 0.08, 0.50, wx, topY + 0.01, wz + s * pitch);
+              }
+              // Low sloped stone cheek walls seated snugly along the stairs
+              const totalLen = (steps - 1) * pitch + 0.48;
+              const wallMidZ = wz + ((steps - 1) * pitch) / 2;
+              for (const ox of [-1.34, 1.34]) {
+                const ch = baseE * 0.65 + 1.45;
+                pushBox(qStoneGeos, 0.24, ch, totalLen, wx + ox, -1.45 + ch / 2, wallMidZ);
+                pushBox(qCapGeos, 0.28, 0.10, totalLen + 0.04, wx + ox, -1.45 + ch + 0.03, wallMidZ);
+              }
+            };
+            for (const st of coastalStairs) {
+              addStoneStairs(st.gx, st.gy, st.steps);
+            }
+            // Low stone garden retaining wall beside the East pocket beach
+            for (let gx = 83; gx <= 88; gx += 1.0) {
+              const e = elev[35 * W + Math.floor(gx)] || 1.35;
+              pushBox(qStoneGeos, 1.06, 1.15, 0.52, gx - W / 2 + 0.5, e - 0.18, 35.8 - H / 2 + 0.5);
+              pushBox(qCapGeos, 1.12, 0.12, 0.62, gx - W / 2 + 0.5, e + 0.42, 35.8 - H / 2 + 0.5);
+            }
+          }
+
+          if (qStoneGeos.length) {
+            const sm = new THREE.Mesh(
+              mergeGeometries(qStoneGeos, false),
+              new THREE.MeshStandardMaterial({
+                color: 0xc8c2b6, roughness: 0.90,
+                map: texLib?.stoneQuayMap || null, bumpMap: texLib?.stoneQuayBump || null, bumpScale: 0.09,
+              })
+            );
+            sm.castShadow = true;
+            sm.receiveShadow = true;
+            quayGroup.add(sm);
+          }
+          if (qCapGeos.length) {
+            const cm = new THREE.Mesh(
+              mergeGeometries(qCapGeos, false),
+              new THREE.MeshStandardMaterial({ color: 0xdad3c6, roughness: 0.90 })
+            );
+            cm.castShadow = true;
+            cm.receiveShadow = true;
+            quayGroup.add(cm);
+          }
+          if (qWoodGeos.length) {
+            const wm = new THREE.Mesh(
+              mergeGeometries(qWoodGeos, false),
+              new THREE.MeshStandardMaterial({
+                color: 0x8a6340, roughness: 0.86,
+                map: texLib?.timberPlankMap || null, bumpMap: texLib?.timberPlankBump || null, bumpScale: 0.04,
+              })
+            );
+            wm.castShadow = true;
+            wm.receiveShadow = true;
+            quayGroup.add(wm);
+          }
+        }
+
+        // Only auto-spawn decorative court if the barangay doesn't already place an interactive court element
+        const hasCourtElement = (elementsRef.current || []).some((el) => el.kind === "court");
+        if (!hasCourtElement) {
           let best = null;
           for (let gy = 6; gy < H - 6; gy++) {
             for (let gx = 6; gx < W - 6; gx++) {
@@ -3737,8 +4043,7 @@ transformed.x += mBend;`
                   if (e > hi) hi = e;
                 }
               }
-              if (lo < 0.45) continue; // must be dry, with freeboard
-              // Prefer flat, and prefer sitting near the middle of the barangay.
+              if (lo < 0.45) continue;
               const score = (hi - lo) + Math.hypot(gx - W * 0.5, gy - H * 0.5) * 0.012;
               if (!best || score < best.score) best = { gx, gy, hi, score };
             }
@@ -3752,8 +4057,7 @@ transformed.x += mBend;`
           }
         }
 
-        // Bilinear height lookup in world space — roads and paths have to follow
-        // the ground exactly or they slice through every rise they cross.
+        // Bilinear height lookup in world space
         const elevAt = (wx, wz) => {
           const fx = Math.min(Math.max(wx + W / 2, 0), W - 1.001);
           const fz = Math.min(Math.max(wz + H / 2, 0), H - 1.001);
@@ -3764,27 +4068,26 @@ transformed.x += mBend;`
           return (e00 * (1 - tx) + e10 * tx) * (1 - tz) + (e01 * (1 - tx) + e11 * tx) * tz;
         };
 
-        // Keep the scatter out of people's yards: anything within this many cells
-        // of a house is reserved, so bushes never grow through a wall.
+        // Keep cobblestone streets, plazas, houses & elements 100% clear of trees/bushes
         const occupied = new Set();
         const reserve = (cx, cy, r) => {
           for (let dy = -r; dy <= r; dy++) {
             for (let dx = -r; dx <= r; dx++) occupied.add((cy + dy) * W + (cx + dx));
           }
         };
-        housesRef.current.forEach((h) => reserve(Math.floor(h.x), Math.floor(h.y), 2));
+        housesRef.current.forEach((h) => reserve(Math.floor(h.x), Math.floor(h.y), 3));
+        (elementsRef.current || []).forEach((el) => reserve(Math.floor(el.x), Math.floor(el.y), el.kind === "court" ? 4 : 3));
 
-        // Generic scatter: sample random cells, keep the ones that pass `ok`, and
-        // return placements ready for one InstancedMesh.
         const gather = (want, ok, opts = {}) => {
           const out = [];
-          const tries = want * 24;
+          const tries = want * 36;
           const { minS = 0.85, maxS = 1.2, jitter = 0.42, reserveR = 0, yOff = 0 } = opts;
           for (let a = 0; a < tries && out.length < want; a++) {
             const px = 3 + Math.floor(prnd() * (W - 6));
             const py = 3 + Math.floor(prnd() * (H - 6));
             const i = py * W + px;
             if (occupied.has(i)) continue;
+            if (sim.pave && sim.pave[i] > 0) continue;
             if (!ok(elev[i], px, py)) continue;
             if (reserveR) reserve(px, py, reserveR);
             out.push({
@@ -3804,35 +4107,82 @@ transformed.x += mBend;`
         };
 
         const isVillage = presetType !== "urban" && presetType !== "basin";
-        // Dry, walkable ground: the band everything vegetal and man-made lives in.
         const dryLand = (e) => e > 0.35 && e < 3.4;
 
         if (isVillage) {
-          // Sculptural Option C foliage: serene spacing, curved palms, cloud trees, zero confetti
-          const palmSpots = gather(26, (e) => e > 0.42 && e < 3.0, { minS: 0.86, maxS: 1.18, reserveR: 2 });
-          const cloudSpots = gather(22, (e) => e > 0.48 && e < 3.2, { minS: 0.85, maxS: 1.18, reserveR: 2 });
+          let palmSpots = [];
+          let cloudSpots = [];
+          if (presetType === "coastal") {
+            // Curated Option C perimeter groves: framing north ridge, west park, east garden & pocket beaches
+            const toSpot = (gx, gy, s = 1.0) => ({
+              x: gx - W / 2 + 0.5,
+              y: elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) - 0.04,
+              z: gy - H / 2 + 0.5,
+              ry: prnd() * Math.PI * 2,
+              s,
+            });
+            const curatedClouds = [
+              // North upland ridge cluster
+              [8, 8, 1.05], [14, 6, 1.15], [22, 5, 0.96], [31, 4, 1.12],
+              [48, 4, 1.06], [59, 6, 1.10], [67, 5, 1.0], [76, 6, 1.15], [84, 7, 1.04],
+              [90, 7, 1.08],
+              // West park corner
+              [5, 18, 1.02], [4, 28, 1.10], [5, 36, 0.95], [6, 44, 1.05],
+              // East garden border
+              [91, 12, 1.08], [89, 16, 1.02], [92, 20, 0.98], [91, 29, 1.02],
+            ];
+            cloudSpots = curatedClouds
+              .filter(([gx, gy]) => elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.45)
+              .map(([gx, gy, s]) => {
+                reserve(Math.round(gx), Math.round(gy), 2);
+                return toSpot(gx, gy, s);
+              });
+            const curatedPalms = [
+              // West beach & park framing
+              [10, 46, 1.06], [19, 44, 0.96], [26, 46, 0.98], [18, 30, 0.94], [4, 41, 0.98],
+              // North ridge accents
+              [18, 9, 1.0], [37, 4, 1.02], [55, 8, 1.05], [70, 9, 0.98], [85, 11, 0.96], [88, 9, 1.04],
+              // Iconic central headland palm overlooking lower bridge & bay
+              [55, 33, 0.96],
+              // East pocket beach framing & seaside corner
+              [84, 32, 1.02], [89, 36, 0.96], [90, 26, 0.98], [6, 51, 0.95],
+              // Framing basketball court & west street
+              [28, 38, 0.92], [11, 13, 0.98],
+            ];
+            palmSpots = curatedPalms
+              .filter(([gx, gy]) => elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.35)
+              .map(([gx, gy, s]) => {
+                reserve(Math.round(gx), Math.round(gy), 1);
+                return toSpot(gx, gy, s);
+              });
+          } else {
+            palmSpots = gather(24, (e) => e > 0.42 && e < 3.0, { minS: 0.86, maxS: 1.12, reserveR: 2 });
+            cloudSpots = gather(20, (e) => e > 0.48 && e < 3.2, { minS: 0.85, maxS: 1.12, reserveR: 2 });
+          }
+
           addScatter("palm", () => createSculptedPalm(prnd, foliageMats), palmSpots);
           addScatter("ctree", () => createCloudTree(prnd, foliageMats), cloudSpots);
-          addScatter("banana", () => createSculptedBanana(prnd, foliageMats),
-            gather(10, (e) => e > 0.52 && e < 2.6, { minS: 0.86, maxS: 1.14, reserveR: 1 }));
 
-          // Purposeful flowering & green shrub clusters tucked near tree bases & yard corners
+          // Soft pillowy matte bushes tucked cleanly near tree trunks, house corners & stone walls
           const bushPlain = [];
           const bushFlower = [];
           const anchors = [
             ...cloudSpots.map((t) => ({ x: t.x, z: t.z })),
             ...housesRef.current.map((h) => ({ x: h.x - W / 2 + 0.5, z: h.y - H / 2 + 0.5 })),
           ];
-          for (let bi = 0; bi < 28 && anchors.length > 0; bi++) {
+          for (let bi = 0; bi < 26 && anchors.length > 0; bi++) {
             const a = anchors[bi % anchors.length];
             const ang = prnd() * Math.PI * 2;
-            const r = 1.6 + prnd() * 1.1;
+            const r = 1.9 + prnd() * 1.1;
             const wx = Math.min(Math.max(a.x + Math.cos(ang) * r, -W / 2 + 2.5), W / 2 - 2.5);
             const wz = Math.min(Math.max(a.z + Math.sin(ang) * r, -H / 2 + 2.5), H / 2 - 2.5);
+            const gx = Math.max(0, Math.min(W - 1, Math.floor(wx + W / 2)));
+            const gy = Math.max(0, Math.min(H - 1, Math.floor(wz + H / 2)));
+            if (sim.pave && sim.pave[gy * W + gx] > 0) continue;
             const wy = elevAt(wx, wz);
             if (wy <= 0.35 || wy >= 3.4) continue;
-            const spot = { x: wx, y: wy - 0.02, z: wz, ry: prnd() * Math.PI * 2, s: 0.8 + prnd() * 0.35 };
-            if (bi % 2 === 0) bushFlower.push(spot);
+            const spot = { x: wx, y: wy - 0.04, z: wz, ry: prnd() * Math.PI * 2, s: 0.86 + prnd() * 0.32 };
+            if (bi % 3 === 0) bushFlower.push(spot);
             else bushPlain.push(spot);
           }
           addScatter("bush", () => createSculptedBush(prnd, foliageMats, false), bushPlain, { shadow: false });
@@ -3840,28 +4190,27 @@ transformed.x += mBend;`
 
           // Smooth limestone boulders strictly along the shoreline
           addScatter("rock", () => createSmoothCoastalRock(prnd, foliageMats),
-            gather(14, (e) => e > -0.15 && e < 0.65, { minS: 0.85, maxS: 1.35 }), { shadow: false });
+            gather(10, (e) => e > -0.15 && e < 0.55, { minS: 0.8, maxS: 1.25 }), { shadow: false });
 
-          // Yards: a fence and a laundry line beside some of the homes. Placed
-          // relative to the houses rather than at random, because the point of
-          // them is to make the houses look lived in.
-          const fenceSpots = [];
-          const laundrySpots = [];
-          housesRef.current.forEach((h, hi) => {
-            const e = elev[Math.floor(h.y) * W + Math.floor(h.x)];
-            if (e < 0.45) return;
-            const bx = h.x - W / 2 + 0.5, bz = h.y - H / 2 + 0.5;
-            if (hi % 2 === 0) {
-              const a = prnd() * Math.PI * 2;
-              fenceSpots.push({ x: bx + Math.cos(a) * 2.3, y: e, z: bz + Math.sin(a) * 2.3, ry: a + Math.PI / 2, s: 1 });
-            }
-            if (hi % 3 === 1) {
-              const a = prnd() * Math.PI * 2;
-              laundrySpots.push({ x: bx + Math.cos(a) * 2.6, y: e, z: bz + Math.sin(a) * 2.6, ry: prnd() * Math.PI, s: 1 });
-            }
-          });
-          addScatter("fence", () => createFence(), fenceSpots, { shadow: false });
-          addScatter("laundry", () => createLaundryLine(prnd), laundrySpots, { shadow: false });
+          if (presetType !== "coastal") {
+            const fenceSpots = [];
+            const laundrySpots = [];
+            housesRef.current.forEach((h, hi) => {
+              const e = elev[Math.floor(h.y) * W + Math.floor(h.x)];
+              if (e < 0.45) return;
+              const bx = h.x - W / 2 + 0.5, bz = h.y - H / 2 + 0.5;
+              if (hi % 2 === 0) {
+                const a = prnd() * Math.PI * 2;
+                fenceSpots.push({ x: bx + Math.cos(a) * 2.3, y: e, z: bz + Math.sin(a) * 2.3, ry: a + Math.PI / 2, s: 1 });
+              }
+              if (hi % 3 === 1) {
+                const a = prnd() * Math.PI * 2;
+                laundrySpots.push({ x: bx + Math.cos(a) * 2.6, y: e, z: bz + Math.sin(a) * 2.6, ry: prnd() * Math.PI, s: 1 });
+              }
+            });
+            addScatter("fence", () => createFence(), fenceSpots, { shadow: false });
+            addScatter("laundry", () => createLaundryLine(prnd), laundrySpots, { shadow: false });
+          }
         } else {
           // ── Urban: streets, poles and street furniture ──────────────────────
           // The city preset was the worst offender — a flat grey plane with dark
@@ -4005,33 +4354,50 @@ transformed.x += mBend;`
               { minS: 0.82, maxS: 1.08, reserveR: 1 }));
         }
 
-        // Boats belong in water. They used to be dropped at fixed columns on one
-        // fixed row, which on both water maps left them beached on dry grass.
-        // Kept as individual meshes rather than instanced: each one rides the
-        // swell independently, so each needs its own transform every frame.
+        // Boats belong in deep clear water, well clear of piers and bridge arches.
         {
-          let placed = 0;
-          const want = isVillage ? 8 : 3;
+          const liveElemsNow = elementsRef.current || [];
+          const clearOfDocks = (px, py) =>
+            liveElemsNow.every((el) => {
+              if (el.kind === "rescue_dock" || el.kind === "boardwalk_pier" || el.kind === "footbridge") {
+                return Math.hypot(el.x - px, el.y - py) > 5.5;
+              }
+              return true;
+            });
           const taken = [];
-          for (let attempt = 0; attempt < 900 && placed < want; attempt++) {
-            const px = 6 + Math.floor(prnd() * (W - 12));
-            const py = 6 + Math.floor(prnd() * (H - 12));
-            const e = elev[py * W + px];
-            // The hull is 0.34 deep and the outriggers sit lower still, so a
-            // boat needs real draught under it — the old -0.3 cut-off left them
-            // sitting on the beach shelf looking stranded. Spread them out too:
-            // eight boats in one huddle is not a fishing village.
-            const clear = taken.every((t) => Math.hypot(t.x - px, t.y - py) > 7);
-            if (e > -2.6 && e < -0.85 && clear) {
-              taken.push({ x: px, y: py });
-              const bproto = getProto("boat" + (placed % 4), () => createBangkaBoat(prnd));
-              const boat = new THREE.Mesh(bproto.geometry, bproto.material);
-              boat.rotation.y = prnd() * Math.PI * 2;
-              boat.castShadow = true;
-              boat.position.set(px - W / 2, SEA_LEVEL, py - H / 2);
-              propsGroup.add(boat);
-              boatAnchors.push({ obj: boat, x: px - W / 2, z: py - H / 2 });
-              placed++;
+          const spawnBoatAt = (px, py, yaw = null) => {
+            taken.push({ x: px, y: py });
+            const bproto = getProto("boat" + (taken.length % 3), () => createBangkaBoat(prnd));
+            const boat = new THREE.Mesh(bproto.geometry, bproto.material);
+            boat.rotation.y = yaw !== null ? yaw : prnd() * Math.PI * 2;
+            boat.castShadow = true;
+            boat.position.set(px - W / 2, SEA_LEVEL, py - H / 2);
+            propsGroup.add(boat);
+            boatAnchors.push({ obj: boat, x: px - W / 2, z: py - H / 2 });
+          };
+          if (presetType === "coastal") {
+            const curatedBoats = [
+              [48, 28, Math.PI * 0.48],   // upper canal between the two arched bridges
+              [54, 48, -0.35],            // central harbor mouth
+              [60, 56, 0.25],             // mid turquoise bay
+              [31, 56, 0.52],             // west harbor approach
+              [78, 52, -0.45],            // east turquoise bay
+              [84, 59, 0.12],             // front-right cutaway corner bay
+            ];
+            for (const [bx, by, yaw] of curatedBoats) {
+              const e = elev[Math.floor(by) * W + Math.floor(bx)];
+              if (e < -0.9) spawnBoatAt(bx, by, yaw);
+            }
+          } else {
+            const want = isVillage ? 6 : 3;
+            for (let attempt = 0; attempt < 900 && taken.length < want; attempt++) {
+              const px = 6 + Math.floor(prnd() * (W - 12));
+              const py = 6 + Math.floor(prnd() * (H - 12));
+              const e = elev[py * W + px];
+              const clear = taken.every((t) => Math.hypot(t.x - px, t.y - py) > 8) && clearOfDocks(px, py);
+              if (e > -2.8 && e < -0.9 && clear) {
+                spawnBoatAt(px, py);
+              }
             }
           }
         }
@@ -4509,12 +4875,37 @@ transformed.x += mBend;`
         }
       }
 
+      const liveElemsRes = elementsRef.current || [];
+      const isWalkable = (gx, gy) =>
+        elevAtW(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.35 ||
+        liveElemsRes.some(
+          (el) => el.kind === "footbridge" && Math.abs(gx - el.x) < 6.2 && Math.abs(gy - el.y) < 1.8
+        );
+      const dryHangouts = hangouts.filter(
+        (ho) => elevAtW(ho.x - W / 2 + 0.5, ho.y - H / 2 + 0.5) > 0.45
+      );
+      const dryHouseList = (housesRef.current || []).filter(
+        (hh) => elevAtW(hh.x - W / 2 + 0.5, hh.y - H / 2 + 0.5) > 0.45
+      );
+
       const sel = selectedRef.current;
       let evacCount = 0;
       let shelteredCount = 0;
       let selectedResObj = null;
       for (let i = 0; i < residents.length; i++) {
         const r = residents[i];
+        if (!isWalkable(r.x, r.y) && dryHouseList.length) {
+          let nearestH = dryHouseList[0];
+          let nearestD = Infinity;
+          for (const hh of dryHouseList) {
+            const dd = Math.hypot(hh.x - r.x, hh.y - r.y);
+            if (dd < nearestD) { nearestD = dd; nearestH = hh; }
+          }
+          r.x = nearestH.x;
+          r.y = nearestH.y;
+          r.tx = nearestH.x;
+          r.ty = nearestH.y;
+        }
         const localW = waterAtGrid(r.x, r.y);
         const nearSiren = sirens.some((s) => Math.hypot(s.x - r.x, s.y - r.y) <= 18);
         const wantEvac = isStorm || currentRainVal >= 6 || localW > 0.03 || (nearSiren && (currentRainVal >= 3 || localW > 0.01));
@@ -4569,11 +4960,22 @@ transformed.x += mBend;`
           if (dTgt < 0.8 || r.wait <= 0) {
             if (r.wait > 0) {
               r.wait -= dt;
-            } else if (hangouts.length) {
-              const pick = hangouts[(i * 7 + Math.floor(time * 0.5)) % hangouts.length];
-              const ang = ((i * 1.9 + time * 0.13) % (Math.PI * 2));
-              r.tx = Math.max(4, Math.min(W - 5, pick.x + Math.cos(ang) * 2.1));
-              r.ty = Math.max(4, Math.min(H - 5, pick.y + Math.sin(ang) * 2.1));
+            } else if (dryHangouts.length) {
+              const pick = dryHangouts[(i * 7 + Math.floor(time * 0.5)) % dryHangouts.length];
+              let chosenX = pick.x;
+              let chosenY = pick.y;
+              for (let aIdx = 0; aIdx < 6; aIdx++) {
+                const ang = ((i * 1.9 + time * 0.13 + aIdx * 1.047) % (Math.PI * 2));
+                const cx = Math.max(4, Math.min(W - 5, pick.x + Math.cos(ang) * 2.1));
+                const cy = Math.max(4, Math.min(H - 5, pick.y + Math.sin(ang) * 2.1));
+                if (isWalkable(cx, cy)) {
+                  chosenX = cx;
+                  chosenY = cy;
+                  break;
+                }
+              }
+              r.tx = chosenX;
+              r.ty = chosenY;
               r.wait = 1.6 + (i % 5) * 0.65;
             }
           }
@@ -4585,9 +4987,17 @@ transformed.x += mBend;`
         const speed = r.evacuating ? 4.8 : 1.75;
         if (dist > 0.25) {
           const stepLen = Math.min(dist, speed * dt);
-          r.x += (dx / dist) * stepLen;
-          r.y += (dy / dist) * stepLen;
-          r.mesh.rotation.y = Math.atan2(dx, dy);
+          const nx = r.x + (dx / dist) * stepLen;
+          const ny = r.y + (dy / dist) * stepLen;
+          if (!r.evacuating && !isWalkable(nx, ny)) {
+            r.wait = 0;
+            r.tx = r.x;
+            r.ty = r.y;
+          } else {
+            r.x = nx;
+            r.y = ny;
+            r.mesh.rotation.y = Math.atan2(dx, dy);
+          }
         }
         const wx = r.x - W / 2 + 0.5;
         const wz = r.y - H / 2 + 0.5;

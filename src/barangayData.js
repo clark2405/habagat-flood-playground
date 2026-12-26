@@ -11,11 +11,43 @@ export const BARANGAYS = {
     id: "coastal",
     name: "Brgy. Dalampasigan",
     shortName: "Dalampasigan",
-    subtitle: "Coastal fishing sitio · Surge front",
+    subtitle: "Coastal harbor village · Connected quay & canal",
     startBudget: 18000,
+    starterHouses: [
+      // West Barrio Row (facing West Main Street +X -> rotation -90, or Bay +Z -> 0)
+      { id: 1, x: 11, y: 31, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: -90, addons: ["garden"] },
+      { id: 2, x: 12, y: 23, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: -90, addons: ["awning"] },
+      { id: 3, x: 19, y: 16, style: "house", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#88B899", roofColor: "#D16A42", accentColor: "#F3EAD8", balconyStyle: "front", rotation: 0, addons: ["garden"] },
+      { id: 4, x: 27, y: 14, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 5, x: 36, y: 14, style: "hall", name: "Brgy. Dalampasigan Hall", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["solar"] },
+      // West Inner Peninsula (lining canal & harbor plaza)
+      { id: 6, x: 29, y: 26, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 7, x: 37, y: 26, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#88B899", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "none", rotation: 0, addons: ["awning"] },
+      { id: 8, x: 39, y: 33, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: -90, addons: ["awning"] },
+      { id: 9, x: 39, y: 40, style: "chapel", name: "Kapilya ng Dalampasigan", floors: 1, stilts: 0, roofStyle: "gable", wallColor: "#F6F0E4", roofColor: "#D16A42", accentColor: "#E9B85C", balconyStyle: "none", rotation: 0, addons: ["garden"] },
+      // North Upland Lookout overlooking the canal
+      { id: 10, x: 42, y: 6, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning", "garden"] },
+      // Central Canal Headland & East Village Terrace
+      { id: 11, x: 58, y: 26, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#88B899", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 12, x: 61, y: 14, style: "bahay_villa", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "wrap", rotation: 0, addons: ["garden"] },
+      // East Seaside Barrio & Market Row
+      { id: 13, x: 65, y: 27, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 14, x: 72, y: 28, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#DF7E6B", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 15, x: 71, y: 14, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 16, x: 79, y: 15, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 17, x: 87, y: 22, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 90, addons: ["garden"] },
+      { id: 18, x: 78, y: 27, style: "bahay_bato", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F1DFAC", roofColor: "#4B9B96", accentColor: "#9E7048", balconyStyle: "front", rotation: 0, addons: [] },
+    ],
     starterElements: [
-      { id: 1001, kind: "siren", x: 40, y: 39, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#3BA99C" },
-      { id: 1002, kind: "sandbags", x: 48, y: 49, rotation: 0, tier: 1, lengthScale: 1, variant: "sandbag", color: "#D9C5A0" },
+      { id: 1001, kind: "footbridge", x: 52, y: 19, rotation: 0, tier: 1, lengthScale: 3, variant: "bamboo", color: "#A8784C" },
+      { id: 1002, kind: "footbridge", x: 47, y: 37, rotation: 0, tier: 1, lengthScale: 3, variant: "bamboo", color: "#A8784C" },
+      { id: 1003, kind: "court", x: 23, y: 35, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#D2B28E" },
+      { id: 1004, kind: "shed", x: 14, y: 39, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
+      { id: 1005, kind: "shed", x: 31, y: 42, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
+      { id: 1006, kind: "shed", x: 79, y: 35, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
+      { id: 1007, kind: "rescue_dock", x: 40, y: 46.5, rotation: 90, tier: 1, lengthScale: 2, variant: "timber", color: "#D16A42" },
+      { id: 1008, kind: "rescue_dock", x: 68, y: 41.5, rotation: 90, tier: 1, lengthScale: 2, variant: "timber", color: "#4B9B96" },
+      { id: 1009, kind: "siren", x: 31, y: 20, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#4B9B96" },
     ],
   },
   river: {
@@ -55,42 +87,43 @@ export const BARANGAYS = {
 };
 
 export const WALL_SWATCHES = [
-  { hex: "#F3E8D6", name: "Capiz Cream" },
-  { hex: "#D87A56", name: "Terracotta" },
-  { hex: "#9BC19B", name: "Pandan Sage" },
-  { hex: "#8BB8D6", name: "Bahay Sky" },
-  { hex: "#E8B45A", name: "Mango Ochre" },
-  { hex: "#E28877", name: "Coral Plaster" },
-  { hex: "#CFC5B4", name: "Riverstone" },
+  { hex: "#F3EAD8", name: "Capiz Cream" },
+  { hex: "#E9B85C", name: "Mango Ochre" },
+  { hex: "#88B899", name: "Pandan Sage" },
+  { hex: "#DF7E6B", name: "Coral Plaster" },
+  { hex: "#F1DFAC", name: "Buttercream" },
+  { hex: "#A4C7CF", name: "Bahay Sky" },
+  { hex: "#D4C9B8", name: "Riverstone" },
   { hex: "#9E6B43", name: "Narra Wood" },
 ];
 
 export const ROOF_SWATCHES = [
-  { hex: "#A94432", name: "Rust GI" },
-  { hex: "#C45C3B", name: "Heritage Clay" },
-  { hex: "#4A7048", name: "Moss GI" },
-  { hex: "#9DA6AE", name: "Zinc Sheet" },
+  { hex: "#D16A42", name: "Heritage Clay" },
+  { hex: "#4B9B96", name: "Coastal Teal" },
+  { hex: "#C45C3B", name: "Terracotta" },
   { hex: "#B58E52", name: "Nipa Thatch" },
-  { hex: "#3E434C", name: "Slate" },
+  { hex: "#6F8F6A", name: "Moss GI" },
+  { hex: "#545B66", name: "Slate" },
 ];
 
 export const ACCENT_SWATCHES = [
-  { hex: "#3BA99C", name: "Coastal Teal" },
-  { hex: "#F4B942", name: "Sunshine" },
-  { hex: "#D9442B", name: "Fiesta Red" },
+  { hex: "#4B9B96", name: "Coastal Teal" },
+  { hex: "#E9B85C", name: "Sunshine" },
+  { hex: "#D16A42", name: "Terracotta" },
   { hex: "#F5F2EB", name: "White Trim" },
   { hex: "#2D4A68", name: "Deep Navy" },
   { hex: "#4B6E3B", name: "Palm Forest" },
 ];
 
 export const COLOR_PRESETS = [
-  { id: "vigan", label: "Vigan", wallColor: "#F3E8D6", roofColor: "#C45C3B", accentColor: "#6B4423" },
-  { id: "siargao", label: "Siargao", wallColor: "#F7F1E5", roofColor: "#5AA8A4", accentColor: "#E9B44C" },
-  { id: "batanes", label: "Batanes", wallColor: "#CFC5B4", roofColor: "#3E434C", accentColor: "#74A878" },
-  { id: "fiesta", label: "Fiesta", wallColor: "#E8B45A", roofColor: "#A94432", accentColor: "#3BA99C" },
+  { id: "vigan", label: "Vigan", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#6B4423" },
+  { id: "siargao", label: "Siargao", wallColor: "#F7F1E5", roofColor: "#4B9B96", accentColor: "#E9B85C" },
+  { id: "batanes", label: "Batanes", wallColor: "#D4C9B8", roofColor: "#545B66", accentColor: "#88B899" },
+  { id: "fiesta", label: "Fiesta", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96" },
 ];
 
 export const COURT_SWATCHES = [
+  { hex: "#D2B28E", name: "Sandstone Court" },
   { hex: "#C87A62", name: "Terracotta" },
   { hex: "#3B6FA0", name: "Barangay Blue" },
   { hex: "#3B8C78", name: "Teal Court" },
@@ -165,12 +198,13 @@ export const BUILDING_CATALOG = {
     isShelter: false,
     defaults: {
       stilts: 0,
-      floors: 1,
+      floors: 2,
       widthScale: 1.0,
-      roofStyle: "hipped",
-      wallColor: "#F3E8D6",
-      roofColor: "#A94432",
-      accentColor: "#3BA99C",
+      roofStyle: "gable",
+      balconyStyle: "front",
+      wallColor: "#F3EAD8",
+      roofColor: "#D16A42",
+      accentColor: "#4B9B96",
       addons: ["awning"],
     },
   },
@@ -189,8 +223,8 @@ export const BUILDING_CATALOG = {
       floors: 3,
       widthScale: 1.05,
       roofStyle: "flat",
-      wallColor: "#CFC5B4",
-      roofColor: "#3E434C",
+      wallColor: "#D4C9B8",
+      roofColor: "#545B66",
       accentColor: "#2D4A68",
       addons: ["tank"],
     },
@@ -207,12 +241,12 @@ export const BUILDING_CATALOG = {
     isShelter: false,
     defaults: {
       stilts: 0,
-      floors: 1,
+      floors: 2,
       widthScale: 1.0,
-      roofStyle: "shed",
-      wallColor: "#E8B45A",
-      roofColor: "#9DA6AE",
-      accentColor: "#D9442B",
+      roofStyle: "gable",
+      wallColor: "#E9B85C",
+      roofColor: "#4B9B96",
+      accentColor: "#D16A42",
       addons: ["awning"],
     },
   },
@@ -590,7 +624,7 @@ export const ELEMENT_CATALOG = {
     boostPct: 12,
     specCategory: "parks",
     variants: [{ id: "concrete", label: "Half/Full" }],
-    defaults: { tier: 1, lengthScale: 1, variant: "concrete", color: "#C87A62" },
+    defaults: { tier: 1, lengthScale: 1, variant: "concrete", color: "#D2B28E" },
     readout: () => `Barangay social hub · +9 morale · +12% parks boost`,
   },
   rain_garden: {
@@ -804,9 +838,9 @@ export function normalizeHouse(h, idx = 0) {
   const spec = BUILDING_CATALOG[style];
   const d = spec.defaults;
   const seed = quickHash(`${h.id ?? idx}:${h.x}:${h.y}:${style}`);
-  const wallPick = style === "nipa" ? "#9E6B43" : WALL_SWATCHES[seed % WALL_SWATCHES.length].hex;
-  const roofPick = style === "nipa" ? "#B58E52" : ROOF_SWATCHES[(seed >>> 3) % (ROOF_SWATCHES.length - 1)].hex;
-  const accentPick = ACCENT_SWATCHES[(seed >>> 6) % ACCENT_SWATCHES.length].hex;
+  const wallPick = style === "nipa" ? "#9E6B43" : WALL_SWATCHES[seed % 5].hex;
+  const roofPick = style === "nipa" ? "#B58E52" : ((seed >>> 3) % 3 === 0 ? "#4B9B96" : "#D16A42");
+  const accentPick = ACCENT_SWATCHES[(seed >>> 6) % 4].hex;
   const deterministicYaw = Math.round((((seed % 1000) / 1000 - 0.5) * 28) / 5) * 5;
 
   const defaultName =
@@ -1289,5 +1323,239 @@ export function computeFloodReadiness({
       { id: "barriers", title: "Surge Barriers & Gates", status: bStatus, score: bScore, detail: bMsg },
     ],
   };
+}
+
+function clamp01(t) {
+  return Math.max(0, Math.min(1, t));
+}
+
+function smooth01(a, b, x) {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+}
+
+function distToSegment(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) return Math.hypot(px - ax, py - ay);
+  const t = clamp01(((px - ax) * dx + (py - ay) * dy) / lenSq);
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function paintLane(sim, pts, halfW = 1.35, paveVal = 3, minElev = 0.35) {
+  if (!sim || !sim.pave || !pts || pts.length < 2) return;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i];
+    const [bx, by] = pts[i + 1];
+    const minX = Math.max(0, Math.floor(Math.min(ax, bx) - halfW - 1));
+    const maxX = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + halfW + 1));
+    const minY = Math.max(0, Math.floor(Math.min(ay, by) - halfW - 1));
+    const maxY = Math.min(H - 1, Math.ceil(Math.max(ay, by) + halfW + 1));
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const idx = y * W + x;
+        if (sim.elev[idx] <= minElev) continue;
+        if (distToSegment(x, y, ax, ay, bx, by) <= halfW) {
+          sim.pave[idx] = paveVal;
+        }
+      }
+    }
+  }
+}
+
+function paintPlazaRect(sim, x0, y0, x1, y1, paveVal = 3, minElev = 0.35) {
+  if (!sim || !sim.pave) return;
+  for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(H - 1, Math.ceil(y1)); y++) {
+    for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W - 1, Math.ceil(x1)); x++) {
+      const idx = y * W + x;
+      if (sim.elev[idx] > minElev) sim.pave[idx] = paveVal;
+    }
+  }
+}
+
+/**
+ * Option C presentation-only starter layout applied after `createSim(key)`.
+ * Never modifies `src/sim.js` or C# parity fingerprint files.
+ */
+export function applyBarangayStarterLayout(sim, key = "coastal") {
+  if (!sim || !sim.elev) return;
+  if (!sim.pave) sim.pave = new Uint8Array(W * H);
+  sim.pave.fill(0);
+
+  if (key === "coastal") {
+    // Smooth terraced coastal harbor diorama on the full 96×64 playable block
+    const canalCenterAt = (y) => 49.5 + Math.sin(y * 0.10) * 2.5 - (y > 24 ? (y - 24) * 0.08 : 0);
+
+    const bayShoreY = (x) => {
+      if (x <= 8) return 56.5 + (8 - x) * 0.15;
+      if (x <= 25) {
+        // Gentle west sandy pocket beach recessing from y=56 to y=46
+        const t = smooth01(8, 25, x);
+        return 56.0 - t * 10.0;
+      }
+      if (x <= 44) {
+        // West waterfront stone quay curving gently into harbor mouth
+        const t = smooth01(25, 44, x);
+        return 46.0 - t * 3.5;
+      }
+      if (x <= 54) {
+        return 41.0;
+      }
+      if (x <= 66) {
+        // Central harbor headland plaza jutting cleanly into the turquoise bay
+        const bulge = Math.sin(smooth01(54, 66, x) * Math.PI);
+        return 39.5 - bulge * 2.2;
+      }
+      if (x <= 84) {
+        // East waterfront quay promenade
+        const t = smooth01(66, 84, x);
+        return 39.5 - t * 2.5;
+      }
+      // East corner curving gently down to x=95, y=43.5 for pocket beach
+      const t = smooth01(84, 95, x);
+      return 37.0 + t * 6.5;
+    };
+
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const idx = y * W + x;
+        const gentleWave =
+          Math.sin(x * 0.09 + 0.6) * Math.cos(y * 0.11 - 0.3) * 0.07 +
+          Math.sin((x - y) * 0.06) * 0.04;
+
+        // Smooth village plateau (~1.45) rising calmly to north upland ridge (~2.55)
+        const northLift = smooth01(22, 0, y) * 1.15;
+        let landE = 1.44 + northLift + gentleWave * (0.65 + northLift * 0.45);
+        // Subtle gentle berm near far-west & far-east garden corners
+        if (x < 10) landE += smooth01(10, 0, x) * 0.25;
+        if (x > 87 && y < 34) landE += smooth01(87, 95, x) * 0.18;
+
+        // Crescent harbor bay carving
+        const shore = bayShoreY(x);
+        const signedBay = y - shore; // negative = land, positive = sea
+        const isWestBeach = x >= 8 && x <= 26.5;
+        const isEastBeach = x >= 82.5 && x <= 95;
+        let e = landE;
+
+        if (isWestBeach || isEastBeach) {
+          // Gentle sandy cove beaches (compact transition so sand stays clean and tight)
+          const slopeT = smooth01(-2.4, 7.2, signedBay);
+          const beachTarget = -1.75 - smooth01(0, 18, signedBay) * 0.55;
+          e = landE * (1 - slopeT) + beachTarget * slopeT;
+          // Blend smoothly near x=26.5 (west quay junction) & x=82.5 (east quay junction)
+          if (isWestBeach && x > 24.2) {
+            const blend = smooth01(24.2, 26.5, x);
+            const steepT = smooth01(-0.85, 1.55, signedBay);
+            const quayE = landE * (1 - steepT) + (-1.45 - smooth01(0, 22, signedBay) * 1.0) * steepT;
+            e = e * (1 - blend) + quayE * blend;
+          }
+          if (isEastBeach && x < 84.8) {
+            const blend = smooth01(84.8, 82.5, x);
+            const steepT = smooth01(-0.85, 1.55, signedBay);
+            const quayE = landE * (1 - steepT) + (-1.45 - smooth01(0, 22, signedBay) * 1.0) * steepT;
+            e = e * (1 - blend) + quayE * blend;
+          }
+        } else {
+          // Crisp steep harbor drop so cut-stone quay walls hug crystal water cleanly
+          const bayDrop = smooth01(-0.85, 1.55, signedBay);
+          const seaDepth = -1.45 - smooth01(0, 24, signedBay) * 0.85 - smooth01(50, 95, x) * 0.3;
+          e = landE * (1 - bayDrop) + seaDepth * bayDrop;
+        }
+
+        // Ensure front-right cutaway corner (x=95, y=44..63 & y=63, x=24..95) is clean deep turquoise
+        if (y >= 46 && x >= 76) {
+          const cornerDepth = -1.85 - smooth01(46, 63, y) * 0.55;
+          if (e > cornerDepth) e = e * 0.15 + cornerDepth * 0.85;
+        }
+
+        // Winding central turquoise river canal flowing straight into harbor bay
+        const cx = canalCenterAt(y);
+        const cd = Math.abs(x - cx);
+        const halfCanal = 4.25;
+        if (y <= 46 && cd < halfCanal + 1.8) {
+          const bankT = smooth01(halfCanal + 1.4, halfCanal - 1.05, cd);
+          const bedE = -1.65 - smooth01(0, 44, y) * 0.25;
+          e = Math.min(e, e * (1 - bankT) + bedE * bankT);
+        }
+
+        // Keep far-west corner park dry for lush pocket beach framing
+        if (x <= 7 && y >= 48) {
+          const parkE = 0.72 + smooth01(7, 0, x) * 0.32 + smooth01(63, 46, y) * 0.4;
+          e = Math.max(e, parkE);
+        }
+
+        sim.elev[idx] = e;
+      }
+    }
+
+    // Clear the rigid straight mangrove line at y=50 and tuck 2 natural clusters at the west cove edge
+    sim.mang.fill(0);
+    sim.absorb.fill(0);
+    for (const [mx, my] of [
+      [7, 50], [8, 51], [9, 52],
+      [7, 53], [8, 54],
+    ]) {
+      const i = my * W + mx;
+      if (sim.elev[i] > 0.05 && sim.elev[i] < 1.2) {
+        sim.mang[i] = 1;
+        sim.absorb[i] = 0.008;
+      }
+    }
+
+    // Connected warm cobblestone streets & waterfront plazas (pave = 3)
+    // West Waterfront Quay Promenade (around Kapilya & West Pier)
+    paintLane(sim, [[24, 43], [33, 44], [42, 42], [44, 37]], 1.85, 3);
+    paintPlazaRect(sim, 34, 39, 44, 43, 3);
+    // West Poblacion Main Street (houses, court, park pavilion, hall plaza, upper bridge)
+    paintLane(sim, [[24, 43], [17, 36], [17, 23], [24, 18], [36, 19], [46, 19]], 1.45, 3);
+    // West inner peninsula cross-lane linking houses #6/#7/#8 to Lower Bridge
+    paintLane(sim, [[33, 19], [33, 30], [38, 36], [44, 37]], 1.35, 3);
+    // North Upland Garden Loop connecting hilltop house #10
+    paintLane(sim, [[23, 18], [26, 11], [38, 10], [43, 10]], 1.15, 3);
+    // Central & East Waterfront Quay Promenade (bridges → store → East Pier → East Gazebo)
+    paintPlazaRect(sim, 52, 31, 66, 38, 3);
+    paintLane(sim, [[52, 37], [60, 37], [71, 37], [81, 34]], 1.85, 3);
+    // East Seaside Barrio Street linking Villa, East rowhouses, and East Promenade
+    paintLane(sim, [[57, 19], [68, 19], [80, 20], [82, 33]], 1.45, 3);
+    // East cross-lane between headland plaza and upper street
+    paintLane(sim, [[62, 19], [61, 31]], 1.25, 3);
+    // Approach plazas to both bridges
+    paintPlazaRect(sim, 43, 17, 48, 21, 3);
+    paintPlazaRect(sim, 55, 17, 60, 21, 3);
+    paintPlazaRect(sim, 41, 35, 45, 39, 3);
+    paintPlazaRect(sim, 51, 35, 56, 39, 3);
+    return;
+  }
+
+  if (key === "river") {
+    paintLane(sim, [[22, 16], [27, 24], [30, 34], [33, 45]], 1.5, 3, 0.25);
+    paintLane(sim, [[30, 32], [41, 32]], 1.4, 3, 0.25);
+    paintLane(sim, [[55, 32], [68, 32]], 1.4, 3, 0.25);
+    paintLane(sim, [[66, 18], [69, 30], [72, 42], [75, 50]], 1.5, 3, 0.25);
+    paintLane(sim, [[16, 30], [27, 30]], 1.2, 3, 0.25);
+    paintLane(sim, [[18, 42], [31, 42]], 1.2, 3, 0.25);
+    paintLane(sim, [[70, 22], [80, 22]], 1.2, 3, 0.25);
+    paintLane(sim, [[71, 38], [82, 38]], 1.2, 3, 0.25);
+    return;
+  }
+
+  if (key === "urban") {
+    for (const ry of [20, 30, 40]) {
+      paintLane(sim, [[20, ry + 3], [43, ry + 3]], 1.4, 1, 0.15);
+      paintLane(sim, [[52, ry + 3], [70, ry + 3]], 1.4, 1, 0.15);
+    }
+    paintLane(sim, [[36, 17], [36, 46]], 1.35, 1, 0.15);
+    paintLane(sim, [[60, 17], [60, 46]], 1.35, 1, 0.15);
+    paintPlazaRect(sim, 39, 18, 44, 24, 3, 0.15);
+    return;
+  }
+
+  if (key === "island") {
+    paintLane(sim, [[34, 32], [39, 25], [48, 23], [58, 25], [63, 32], [60, 41], [48, 45], [37, 42], [34, 32]], 1.35, 3, 0.25);
+    paintLane(sim, [[48, 23], [48, 45]], 1.3, 3, 0.25);
+    paintLane(sim, [[34, 32], [63, 32]], 1.3, 3, 0.25);
+    paintPlazaRect(sim, 45, 29, 51, 35, 3, 0.25);
+  }
 }
 

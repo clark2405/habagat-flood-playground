@@ -6,18 +6,20 @@ A cozy, Filipino-inspired 3D barangay builder and deterministic flood cellular-a
 
 ## Before vs. After Graphics Overhaul (Townscaper Crisp)
 
-Inspired by **Townscaper**, **Paralives**, **Tiny Glade**, **Timberborn**, and **SimCity BuildIt**, the Three.js rendering pipeline defaults to **Townscaper Crisp** — clean tactile architecture, soft GTAO corner shadows, sculptural cloud trees, curved coconut palms, and luminous turquoise water (with zero ink outlines by default; cycle between **Townscaper Crisp**, **Diorama Tilt**, **Paralives Ink**, and **Soft Pastel** anytime):
+Inspired by **Townscaper**, **Paralives**, **Tiny Glade**, **Timberborn**, and **SimCity BuildIt**, the Three.js rendering pipeline defaults to **Townscaper Crisp** — a floating **96 × 64** cutaway coastal diorama slab over a soft studio backdrop, with clean tactile architecture, continuous cut-stone quays and oak railings, recessed waterfront stairs, arched oak bridges, sculptural cloud trees, curved coconut palms, and translucent turquoise cutaway water walls (zero ink outlines by default; cycle between **Townscaper Crisp**, **Diorama Tilt**, **Paralives Ink**, and **Soft Pastel** anytime):
 
 | Before | After (Option C — Townscaper Crisp) |
 | :---: | :---: |
 | ![Before graphics overhaul](docs/screenshots/before-graphics.png) | ![After graphics overhaul](docs/screenshots/after-graphics.png) |
 
 **What changed under the hood:**
-- **Procedural Tactile Texture Atlas (`src/proceduralTextures.js`)**: cached tileable `<canvas>` albedo and bump maps for troweled plaster, barrel clay roof tiles, corrugated GI sheets, layered nipa thatch, woven sawali matting, coastal stone quays, timber planks, and sky-tinted reflective window glass with muntins.
-- **Architectural Redesign (`src/buildingFactory.js`)**: bolder toycraft footprints (~1.16–1.20×), true ridge-capped hipped roofs with overhanging cream fascia and residential chimneys, flared two-tier nipa thatch roofs with bamboo ridge finials, deeply recessed framed windows with louvered shutters and paneled doors with canopy hoods, deep stone plinths (`0.30u` below `y = 0`) grounded on slopes, quay bollards on concrete seawalls, and a sun-faded terracotta basketball court (`#C87A62`).
-- **Sculptural Foliage & Calm Lawns (`src/foliageFactory.js`)**: `CatmullRomCurve3` curved coconut palms with arched V-creased fronds, puff-normal pillowy cloud trees and mangroves with warm backlit shader lift, curved broad-leaf banana plants, smooth shoreline limestone boulders, and a de-cluttered lawn (`160` curved grass ribbon clumps + `36` yard-edge blooms).
-- **Selective GBuffer & Linear Coastal Palette**: excludes water, mangroves, scatter props, and distant outerland from GTAO/ink edge detection (eliminating the river-mouth seam and foliage halos even in **Paralives Ink** mode), paired with calibrated linear-space meadow greens, golden cream beaches, turquoise caustics/foam water, and balanced daytime bloom.
-- **Diorama Tilt-Shift & Living Fauna**: **Diorama Tilt** adds a 5-tap vertical focus-band miniature blur, while pettable Askal dogs, Itik ducks, and Carabao wander the village.
+- **Floating Cutaway Diorama Slab (`src/ThreeCanvas.jsx`)**: full `96 × 64` playable block floating cleanly over a warm cream studio backdrop (`#fbf5ea`) with a soft studio drop shadow and shadow catcher, warm sandstone earth cutaway walls with a turf/sand lip, translucent turquoise glass water walls with bright aqua meniscus, and outer infinite terrain/trees hidden for a crisp tabletop miniature silhouette.
+- **Coherent Connected Community (`src/barangayData.js`)**: `applyBarangayStarterLayout` sculpts a smooth coastal plateau, winding central canal, crescent harbor bay, two sandy pocket beaches, and connected warm cobblestone streets & plazas (`pave = 3`). `Brgy. Dalampasigan` launches with **18 street-facing homes & civic buildings**, 2 curved arched oak footbridges, a sandstone basketball court, 3 open-air timber pavilions, 2 timber bangka piers, and curated perimeter groves.
+- **Dressed Stone Quays & Continuous Oak Railings (`src/ThreeCanvas.jsx`)**: two-pass `quayMap` auto-generates tight limestone quay embankments along paved waterfront banks with neighbor-connected oak railings (zero orphan posts/bars) and two recessed stone stairways seated flush to the shoreline.
+- **Procedural Tactile Texture Atlas (`src/proceduralTextures.js`)**: cached tileable `<canvas>` albedo and bump maps for troweled plaster, barrel clay roof tiles, corrugated GI sheets, layered nipa thatch, woven sawali matting, warm limestone stone quays, golden-oak timber planks, and sky-tinted reflective window glass with muntins.
+- **Architectural Redesign (`src/buildingFactory.js`)**: bold ~1.42× toycraft footprints, steeper ridge-capped gable/hipped roofs with deep overhangs and cream fascia, cedar balconies with terracotta flower boxes, striped cloth awnings with scalloped valences, a whitewashed Kapilya bell tower with rose window and gold cross, sunlit arched oak footbridges, deep seabed pier pilings with moored white-hull bangkas, and a sandstone basketball court (`#D2B28E`).
+- **Sculptural Foliage & Water (`src/foliageFactory.js`, `src/ThreeCanvas.jsx`)**: `CatmullRomCurve3` curved coconut palms with arched broad fronds, puff-normal pillowy cloud trees and mangroves with warm backlit lift, smooth shoreline boulders, saturated turquoise shallow-to-deep water with delicate beach surf curls and caustics, and dry-land/bridge-constrained residents.
+- **Selective GBuffer & Photo Studio**: excludes water, mangroves, scatter props, and cutaway water walls from GTAO/ink edge detection, paired with **Diorama Tilt** 5-tap focus blur and pettable Askal dogs, Itik ducks, and Carabao.
 
 ## Photo Studio
 
@@ -30,7 +32,7 @@ Press **`H`** (or click the camera icon) to enter the **Photo Studio** with live
 ## Features
 
 ### 4 Filipino Barangay Scenarios & Cluster Saves
-- **Brgy. Dalampasigan** — Coastal fishing sitio facing storm surge.
+- **Brgy. Dalampasigan** — Coherent coastal harbor village with winding canal, stone quays, recessed stairs, 2 arched oak bridges, 2 piers, 3 pavilions, sandstone court, and 18 street-facing homes.
 - **Brgy. Ilog Luntian** — Highland river valley prone to flash swells.
 - **Brgy. Kalye Siete** — Dense urban estero grid with paved streets.
 - **Brgy. Pulo Amihan** — Exposed reef island facing 360° surge.

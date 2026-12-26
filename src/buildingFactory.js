@@ -10,7 +10,7 @@ import { applyPuffNormals, buildCurvedFrondGeo } from "./foliageFactory";
 
 const TEX_MAP_CONFIG = {
   plaster: (lib) => (lib.plasterMap ? { map: lib.plasterMap } : null),
-  tile: (lib) => (lib.tileRoofMap ? { map: lib.tileRoofMap, bumpMap: lib.tileRoofBump, bumpScale: 0.06 } : null),
+  tile: (lib) => (lib.tileRoofMap ? { map: lib.tileRoofMap, bumpMap: lib.tileRoofBump, bumpScale: 0.11 } : null),
   corrugated: (lib) => (lib.corrugatedMap ? { map: lib.corrugatedMap, bumpMap: lib.corrugatedBump, bumpScale: 0.05 } : null),
   thatch: (lib) => (lib.thatchMap ? { map: lib.thatchMap, bumpMap: lib.thatchBump, bumpScale: 0.08 } : null),
   sawali: (lib) => (lib.sawaliMap ? { map: lib.sawaliMap } : null),
@@ -134,7 +134,7 @@ function addChimney(group, W, D, roofBaseY, peakH, wallMat, stoneMat, trimMat) {
 }
 
 function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat, mats, floors = 1, buildingStyle = "house") {
-  const overhang = 0.32;
+  const overhang = 0.40;
   const RW = W + overhang * 2;
   const RD = D + overhang * 2;
   const stoneMat = mats.getSwatch("#C8C0B2", { roughness: 0.9, tex: "stone" });
@@ -240,19 +240,19 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
   }
 
   if (roofStyle === "gable") {
-    const peakH = Math.min(1.42, Math.max(0.84, D * 0.48));
+    const peakH = Math.min(2.05, Math.max(1.22, D * 0.48));
     const slopeLen = Math.hypot(RD / 2, peakH);
     const angle = Math.atan2(peakH, RD / 2);
 
-    addBox(group, RW + 0.08, 0.12, slopeLen + 0.1, roofMat, 0, roofBaseY + peakH / 2, RD / 4).rotation.x = angle;
-    addBox(group, RW + 0.08, 0.12, slopeLen + 0.1, roofMat, 0, roofBaseY + peakH / 2, -RD / 4).rotation.x = -angle;
-    // Crisp ridge cap tiles
-    addBox(group, RW + 0.14, 0.12, 0.16, trimMat, 0, roofBaseY + peakH + 0.03, 0);
+    addBox(group, RW + 0.1, 0.14, slopeLen + 0.12, roofMat, 0, roofBaseY + peakH / 2, RD / 4).rotation.x = angle;
+    addBox(group, RW + 0.1, 0.14, slopeLen + 0.12, roofMat, 0, roofBaseY + peakH / 2, -RD / 4).rotation.x = -angle;
+    // Crisp terracotta/cream ridge cap tiles
+    addBox(group, RW + 0.16, 0.15, 0.2, trimMat, 0, roofBaseY + peakH + 0.04, 0);
 
     // Cream bargeboard trim framing both gable ends
-    for (const sx of [-RW / 2 - 0.02, RW / 2 + 0.02]) {
-      addBox(group, 0.08, 0.14, slopeLen + 0.12, trimMat, sx, roofBaseY + peakH / 2, RD / 4, false).rotation.x = angle;
-      addBox(group, 0.08, 0.14, slopeLen + 0.12, trimMat, sx, roofBaseY + peakH / 2, -RD / 4, false).rotation.x = -angle;
+    for (const sx of [-RW / 2 - 0.03, RW / 2 + 0.03]) {
+      addBox(group, 0.1, 0.18, slopeLen + 0.14, trimMat, sx, roofBaseY + peakH / 2, RD / 4, false).rotation.x = angle;
+      addBox(group, 0.1, 0.18, slopeLen + 0.14, trimMat, sx, roofBaseY + peakH / 2, -RD / 4, false).rotation.x = -angle;
     }
 
     const tri = new THREE.Shape();
@@ -268,15 +268,15 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
     gableWall.receiveShadow = true;
     group.add(gableWall);
 
-    if (W >= 2.3 && floors >= 2) {
-      addBox(group, 0.72, 0.5, 0.58, wallMat, 0, roofBaseY + peakH * 0.42, RD * 0.24);
-      addBox(group, 0.44, 0.32, 0.08, mats.windowLitMat, 0, roofBaseY + peakH * 0.42, RD * 0.24 + 0.28, false, false);
-      addBox(group, 0.88, 0.11, 0.7, roofMat, 0, roofBaseY + peakH * 0.42 + 0.28, RD * 0.24);
+    if (W >= 3.2 && floors >= 2 && buildingStyle !== "chapel") {
+      addBox(group, 0.88, 0.62, 0.68, wallMat, 0, roofBaseY + peakH * 0.4, RD * 0.25);
+      addBox(group, 0.54, 0.38, 0.09, mats.windowLitMat, 0, roofBaseY + peakH * 0.4, RD * 0.25 + 0.33, false, false);
+      addBox(group, 1.06, 0.12, 0.82, roofMat, 0, roofBaseY + peakH * 0.4 + 0.34, RD * 0.25);
     }
     if (buildingStyle === "house" || buildingStyle === "bahay_bato" || buildingStyle === "bahay_villa") {
       addChimney(group, W, D, roofBaseY, peakH, wallMat, stoneMat, trimMat);
     }
-    return roofBaseY + peakH + 0.1;
+    return roofBaseY + peakH + 0.12;
   }
 
   // Nipa default: flared two-tier layered thatch roof + projecting bamboo ridge pole
@@ -314,27 +314,27 @@ function buildRoof(group, roofStyle, W, D, roofBaseY, roofMat, trimMat, wallMat,
   }
 
   // Default: TRUE ridge-capped hipped roof with thick overhanging fascia + optional chimney
-  const peakH = Math.min(1.42, Math.max(0.88, Math.min(W, D) * 0.48));
+  const peakH = Math.min(2.05, Math.max(1.22, Math.min(W, D) * 0.48));
   const { geo, alongX, ridgeLen } = buildTruncatedHipRoofGeo(RW, RD, peakH);
   const roof = new THREE.Mesh(geo, roofMat);
-  roof.position.y = roofBaseY + 0.08;
+  roof.position.y = roofBaseY + 0.09;
   roof.castShadow = true;
   roof.receiveShadow = true;
   group.add(roof);
   // Crisp overhanging fascia eaves lip
-  addBox(group, RW + 0.04, 0.12, RD + 0.04, trimMat, 0, roofBaseY + 0.04, 0);
+  addBox(group, RW + 0.06, 0.15, RD + 0.06, trimMat, 0, roofBaseY + 0.04, 0);
   // Horizontal ridge beam cap
-  addBox(group, alongX ? ridgeLen + 0.16 : 0.16, 0.12, alongX ? 0.16 : ridgeLen + 0.16, trimMat, 0, roofBaseY + peakH + 0.1, 0, false, false);
+  addBox(group, alongX ? ridgeLen + 0.2 : 0.2, 0.15, alongX ? 0.2 : ridgeLen + 0.2, trimMat, 0, roofBaseY + peakH + 0.11, 0, false, false);
 
   if (buildingStyle === "house" || buildingStyle === "bahay_bato" || buildingStyle === "bahay_villa") {
     addChimney(group, W, D, roofBaseY, peakH, wallMat, stoneMat, trimMat);
   }
-  if (W >= 2.4 && floors >= 2) {
-    addBox(group, 0.72, 0.48, 0.56, wallMat, 0.18, roofBaseY + peakH * 0.4, RD * 0.24);
-    addBox(group, 0.44, 0.3, 0.08, mats.windowLitMat, 0.18, roofBaseY + peakH * 0.4, RD * 0.24 + 0.28, false, false);
-    addBox(group, 0.88, 0.11, 0.68, roofMat, 0.18, roofBaseY + peakH * 0.4 + 0.27, RD * 0.24);
+  if (W >= 3.2 && floors >= 2) {
+    addBox(group, 0.86, 0.58, 0.66, wallMat, 0.2, roofBaseY + peakH * 0.4, RD * 0.24);
+    addBox(group, 0.52, 0.36, 0.09, mats.windowLitMat, 0.2, roofBaseY + peakH * 0.4, RD * 0.24 + 0.33, false, false);
+    addBox(group, 1.04, 0.12, 0.8, roofMat, 0.2, roofBaseY + peakH * 0.4 + 0.32, RD * 0.24);
   }
-  return roofBaseY + peakH + 0.14;
+  return roofBaseY + peakH + 0.16;
 }
 
 function addWindowRow(group, y, W, D, countX, winMat, frameMat, frontSkipCenter = false, shutterMat = null) {
@@ -399,42 +399,42 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     : (h.roofStyle === "shed" || style === "store" || style === "evac_gym")
       ? "corrugated"
       : "tile";
-  const wallMat = getMat(h.wallColor || "#F3E8D6", {
-    roughness: style === "nipa" ? 0.9 : 0.78,
+  const wallMat = getMat(h.wallColor || "#F3EAD8", {
+    roughness: style === "nipa" ? 0.92 : 0.86,
     tex: style === "nipa" ? "sawali" : "plaster",
   });
-  const roofMat = getMat(h.roofColor || "#A94432", {
-    roughness: style === "nipa" ? 0.94 : 0.62,
-    metalness: style === "nipa" ? 0.02 : 0.08,
+  const roofMat = getMat(h.roofColor || "#D16A42", {
+    roughness: style === "nipa" ? 0.94 : 0.72,
+    metalness: style === "nipa" ? 0.02 : 0.04,
     tex: roofTex,
   });
-  const accentMat = getMat(h.accentColor || "#3BA99C", { roughness: 0.68, tex: "plaster" });
-  const stonePlinthMat = getMat("#CBC3B5", { roughness: 0.9, tex: "stone" });
-  const timberDeckMat = getMat("#9B724E", { roughness: 0.82, tex: "timber" });
+  const accentMat = getMat(h.accentColor || "#4B9B96", { roughness: 0.85, tex: "plaster" });
+  const stonePlinthMat = getMat("#D2CABD", { roughness: 0.92, tex: "stone" });
+  const timberDeckMat = getMat("#9B724E", { roughness: 0.86, tex: "timber" });
   const winMat = mats.windowLitMat;
   const concrete = stonePlinthMat;
   const bamboo = mats.bambooMat;
   const trim = mats.trimMat;
   const wood = timberDeckMat;
 
-  // Base footprint boosted (~1.16–1.20x) for bold Townscaper toycraft scale
-  let baseW = 2.50;
-  let baseD = 2.35;
-  let floorH = 1.18;
-  if (style === "nipa") { baseW = 2.25; baseD = 2.15; floorH = 1.12; }
-  else if (style === "apartment") { baseW = 2.70; baseD = 2.40; floorH = 1.10; }
-  else if (style === "store") { baseW = 2.60; baseD = 2.25; floorH = 1.20; }
-  else if (style === "hall") { baseW = 3.45; baseD = 2.75; floorH = 1.28; }
-  else if (style === "school") { baseW = 3.90; baseD = 2.65; floorH = 1.26; }
-  else if (style === "clinic") { baseW = 2.95; baseD = 2.40; floorH = 1.22; }
-  else if (style === "chapel") { baseW = 2.60; baseD = 3.15; floorH = 1.38; }
-  else if (style === "bahay_bato") { baseW = 3.10; baseD = 2.60; floorH = 1.26; }
-  else if (style === "evac_gym") { baseW = 4.35; baseD = 3.10; floorH = 1.48; }
-  else if (style === "palengke") { baseW = 3.85; baseD = 2.85; floorH = 1.30; }
-  else if (style === "bahay_villa") { baseW = 3.40; baseD = 2.75; floorH = 1.26; }
-  else if (style === "lighthouse") { baseW = 2.45; baseD = 2.45; floorH = 1.32; }
-  else if (style === "plaza_gazebo") { baseW = 3.35; baseD = 3.35; floorH = 1.24; }
-  else if (style === "ferris_wheel") { baseW = 3.70; baseD = 2.60; floorH = 1.14; }
+  // Base footprint boosted (~1.42x) for chunky Option C Townscaper diorama presence on 96x64
+  let baseW = 3.55;
+  let baseD = 3.05;
+  let floorH = 1.50;
+  if (style === "nipa") { baseW = 3.00; baseD = 2.80; floorH = 1.38; }
+  else if (style === "apartment") { baseW = 3.75; baseD = 3.25; floorH = 1.42; }
+  else if (style === "store") { baseW = 3.65; baseD = 3.05; floorH = 1.52; }
+  else if (style === "hall") { baseW = 4.65; baseD = 3.60; floorH = 1.58; }
+  else if (style === "school") { baseW = 5.10; baseD = 3.45; floorH = 1.56; }
+  else if (style === "clinic") { baseW = 3.95; baseD = 3.20; floorH = 1.52; }
+  else if (style === "chapel") { baseW = 3.55; baseD = 4.35; floorH = 1.75; }
+  else if (style === "bahay_bato") { baseW = 4.20; baseD = 3.45; floorH = 1.56; }
+  else if (style === "evac_gym") { baseW = 5.60; baseD = 3.95; floorH = 1.78; }
+  else if (style === "palengke") { baseW = 5.05; baseD = 3.70; floorH = 1.60; }
+  else if (style === "bahay_villa") { baseW = 4.55; baseD = 3.60; floorH = 1.56; }
+  else if (style === "lighthouse") { baseW = 3.10; baseD = 3.10; floorH = 1.60; }
+  else if (style === "plaza_gazebo") { baseW = 4.30; baseD = 4.30; floorH = 1.52; }
+  else if (style === "ferris_wheel") { baseW = 4.75; baseD = 3.35; floorH = 1.40; }
 
   const W = baseW * ws;
   const D = baseD * (0.9 + ws * 0.1);
@@ -602,11 +602,11 @@ export function buildParametricBuilding(h, mats, flattenProp) {
   // Foundation / Flood Stilt Clearance: matches sim.js `0.08 + stilts * 0.30`
   const stiltH = stilts === 0 ? 0.22 : 0.18 + stilts * 0.34;
   if (stilts === 0) {
-    // Grounded stone plinth extending 0.30u below y=0 + beveled sandstone apron + front doorstep
-    addBox(g, W + 0.36, stiltH + 0.30, D + 0.36, stonePlinthMat, 0, (stiltH - 0.30) / 2, 0, false, true);
-    addBox(g, W + 0.56, 0.14, D + 0.56, getMat("#D8D0C2", { roughness: 0.92, tex: "stone" }), 0, -0.05, 0, false, true);
+    // Grounded stone plinth extending 0.50u below y=0 + beveled sandstone apron + front doorstep
+    addBox(g, W + 0.42, stiltH + 0.50, D + 0.42, stonePlinthMat, 0, (stiltH - 0.50) / 2, 0, false, true);
+    addBox(g, W + 0.64, 0.24, D + 0.64, getMat("#DED6C8", { roughness: 0.92, tex: "stone" }), 0, -0.10, 0, false, true);
     if (style !== "evac_gym" && style !== "palengke") {
-      addBox(g, 0.84, 0.16, 0.42, stonePlinthMat, 0, stiltH * 0.45, D / 2 + 0.32, false, true);
+      addBox(g, 0.98, 0.18, 0.48, stonePlinthMat, 0, stiltH * 0.45, D / 2 + 0.36, false, true);
     }
   } else {
     const colMat = style === "nipa" ? bamboo : stonePlinthMat;
@@ -733,20 +733,21 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     addBox(g, W + 0.1, 0.18, D + 0.1, cornerMat, 0, baseY + 0.09, 0, false, true);
 
     const balconyStyle = h.balconyStyle || "none";
+    const railMat = style === "nipa" ? bamboo : timberDeckMat;
     const addBalustrade = (bx, by, bz, len, alongX = true) => {
       if (alongX) {
-        addBox(g, len, 0.06, 0.06, accentMat, bx, by + 0.34, bz, false);
-        const posts = Math.max(2, Math.round(len / 0.48));
+        addBox(g, len, 0.08, 0.08, railMat, bx, by + 0.42, bz, false);
+        const posts = Math.max(2, Math.round(len / 0.46));
         for (let p = 0; p <= posts; p++) {
           const px = bx - len / 2 + (p / posts) * len;
-          addBox(g, 0.045, 0.34, 0.045, accentMat, px, by + 0.17, bz, false);
+          addBox(g, 0.06, 0.42, 0.06, railMat, px, by + 0.21, bz, false);
         }
       } else {
-        addBox(g, 0.06, 0.06, len, accentMat, bx, by + 0.34, bz, false);
-        const posts = Math.max(2, Math.round(len / 0.48));
+        addBox(g, 0.08, 0.08, len, railMat, bx, by + 0.42, bz, false);
+        const posts = Math.max(2, Math.round(len / 0.46));
         for (let p = 0; p <= posts; p++) {
           const pz = bz - len / 2 + (p / posts) * len;
-          addBox(g, 0.045, 0.34, 0.045, accentMat, bx, by + 0.17, pz, false);
+          addBox(g, 0.06, 0.42, 0.06, railMat, bx, by + 0.21, pz, false);
         }
       }
     };
@@ -757,7 +758,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
       addBalustrade(-deckW * 0.3, baseY + 0.05, D / 2 + 0.58, deckW * 0.32, true);
       addBalustrade(deckW * 0.3, baseY + 0.05, D / 2 + 0.58, deckW * 0.32, true);
       for (const sgn of [-1, 1]) {
-        addBox(g, 0.07, floorH * 0.9, 0.07, trim, sgn * (deckW / 2 - 0.06), baseY + floorH * 0.45, D / 2 + 0.56, false);
+        addBox(g, 0.08, floorH * 0.9, 0.08, railMat, sgn * (deckW / 2 - 0.06), baseY + floorH * 0.45, D / 2 + 0.56, false);
       }
     }
 
@@ -765,33 +766,35 @@ export function buildParametricBuilding(h, mats, flattenProp) {
       const fy = baseY + f * floorH;
       const fw = style === "bahay_bato" ? W + 0.34 : W;
       const fd = style === "bahay_bato" ? D + 0.34 : D;
-      addBox(g, fw + 0.12, 0.1, fd + 0.12, trim, 0, fy, 0, false, true);
+      addBox(g, fw + 0.14, 0.12, fd + 0.14, trim, 0, fy, 0, false, true);
 
       if (balconyStyle === "front") {
-        const bw = fw * 0.88;
-        addBox(g, bw, 0.09, 0.5, concrete, 0, fy + 0.02, fd / 2 + 0.25);
-        addBalustrade(0, fy + 0.05, fd / 2 + 0.47, bw, true);
-        addBalustrade(-bw / 2, fy + 0.05, fd / 2 + 0.25, 0.46, false);
-        addBalustrade(bw / 2, fy + 0.05, fd / 2 + 0.25, 0.46, false);
-        addBox(g, 0.46, 0.14, 0.16, mats.getSwatch("#D87A56", { roughness: 0.85 }), bw * 0.28, fy + 0.14, fd / 2 + 0.46, false);
-        addPuff(g, 0.12, mats.leafLightMat, bw * 0.28, fy + 0.27, fd / 2 + 0.46, 0.82, 7);
+        const bw = fw * 0.72;
+        addBox(g, bw, 0.12, 0.66, wood, 0, fy + 0.02, fd / 2 + 0.32);
+        addBalustrade(0, fy + 0.06, fd / 2 + 0.62, bw, true);
+        addBalustrade(-bw / 2, fy + 0.06, fd / 2 + 0.32, 0.62, false);
+        addBalustrade(bw / 2, fy + 0.06, fd / 2 + 0.32, 0.62, false);
+        // Terracotta flower boxes tucked on warm cedar balcony
+        addBox(g, 0.56, 0.18, 0.2, mats.getSwatch("#D16A42", { roughness: 0.88 }), bw * 0.26, fy + 0.16, fd / 2 + 0.58, false);
+        addPuff(g, 0.15, mats.leafLightMat, bw * 0.26 - 0.1, fy + 0.34, fd / 2 + 0.58, 0.82, 7);
+        addPuff(g, 0.13, mats.leafMidMat, bw * 0.26 + 0.12, fy + 0.32, fd / 2 + 0.58, 0.82, 7);
       } else if (balconyStyle === "wrap") {
-        const ext = 0.52;
-        addBox(g, fw + ext * 2, 0.09, ext, concrete, 0, fy + 0.02, fd / 2 + ext / 2);
-        addBox(g, ext, 0.09, fd + ext * 2, concrete, -fw / 2 - ext / 2, fy + 0.02, 0);
-        addBox(g, ext, 0.09, fd + ext * 2, concrete, fw / 2 + ext / 2, fy + 0.02, 0);
-        addBalustrade(0, fy + 0.05, fd / 2 + ext - 0.04, fw + ext * 2, true);
-        addBalustrade(-fw / 2 - ext + 0.04, fy + 0.05, 0, fd + ext * 2, false);
-        addBalustrade(fw / 2 + ext - 0.04, fy + 0.05, 0, fd + ext * 2, false);
-        for (const px of [-fw / 2 - ext + 0.08, fw / 2 + ext - 0.08]) {
-          addBox(g, 0.075, floorH * 0.96, 0.075, accentMat, px, fy + floorH * 0.48, fd / 2 + ext - 0.08, false);
-          addBox(g, 0.11, 0.11, 0.11, mats.lampGlowMat, px, fy + floorH - 0.14, fd / 2 + ext - 0.08, false, false);
+        const ext = 0.60;
+        addBox(g, fw + ext * 2, 0.12, ext, wood, 0, fy + 0.02, fd / 2 + ext / 2);
+        addBox(g, ext, 0.12, fd + ext * 2, wood, -fw / 2 - ext / 2, fy + 0.02, 0);
+        addBox(g, ext, 0.12, fd + ext * 2, wood, fw / 2 + ext / 2, fy + 0.02, 0);
+        addBalustrade(0, fy + 0.06, fd / 2 + ext - 0.05, fw + ext * 2, true);
+        addBalustrade(-fw / 2 - ext + 0.05, fy + 0.06, 0, fd + ext * 2, false);
+        addBalustrade(fw / 2 + ext - 0.05, fy + 0.06, 0, fd + ext * 2, false);
+        for (const px of [-fw / 2 - ext + 0.09, fw / 2 + ext - 0.09]) {
+          addBox(g, 0.09, floorH * 0.96, 0.09, railMat, px, fy + floorH * 0.48, fd / 2 + ext - 0.09, false);
+          addBox(g, 0.12, 0.12, 0.12, mats.lampGlowMat, px, fy + floorH - 0.16, fd / 2 + ext - 0.09, false, false);
         }
       } else if (balconyStyle === "juliet") {
         const jw = fw * 0.72;
-        addBalustrade(0, fy + 0.12, fd / 2 + 0.16, jw, true);
-        addBox(g, 0.52, 0.12, 0.14, mats.getSwatch("#D87A56", { roughness: 0.85 }), 0, fy + 0.14, fd / 2 + 0.14, false);
-        addPuff(g, 0.12, mats.leafLightMat, 0, fy + 0.27, fd / 2 + 0.14, 0.82, 7);
+        addBalustrade(0, fy + 0.12, fd / 2 + 0.18, jw, true);
+        addBox(g, 0.56, 0.16, 0.16, mats.getSwatch("#D16A42", { roughness: 0.88 }), 0, fy + 0.16, fd / 2 + 0.16, false);
+        addPuff(g, 0.14, mats.leafLightMat, 0, fy + 0.32, fd / 2 + 0.16, 0.82, 7);
       }
     }
 
@@ -853,10 +856,41 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     addBox(g, 0.16, 0.46, 0.09, crossMat, 0, baseY + bodyH + 0.45, D / 2 + 0.04, false);
     addBox(g, 0.46, 0.16, 0.09, crossMat, 0, baseY + bodyH + 0.45, D / 2 + 0.04, false);
   } else if (style === "chapel") {
-    addBox(g, 0.68, 0.95, 0.68, wallMat, 0, baseY + bodyH + 0.85, D * 0.24);
-    addBox(g, 0.42, 0.42, 0.72, winMat, 0, baseY + bodyH + 0.85, D * 0.24, false);
-    addBox(g, 0.1, 0.65, 0.08, accentMat, 0, baseY + bodyH + 1.6, D * 0.24, false);
-    addBox(g, 0.42, 0.1, 0.08, accentMat, 0, baseY + bodyH + 1.72, D * 0.24, false);
+    const stoneTrim = mats.getSwatch("#CFC7B8", { roughness: 0.9, tex: "stone" });
+    const goldCross = mats.getSwatch("#E5B34A", { roughness: 0.35, metalness: 0.55 });
+    const zF = D / 2;
+    // Arched stone-framed wooden front portal
+    addBox(g, 1.32, 1.32, 0.22, stoneTrim, 0, baseY + 0.66, zF + 0.06, true, true);
+    const archTop = addCyl(g, 0.66, 0.66, 0.24, 12, stoneTrim, 0, baseY + 1.32, zF + 0.06, true);
+    archTop.rotation.x = Math.PI / 2;
+    addBox(g, 0.92, 1.18, 0.26, timberDeckMat, 0, baseY + 0.59, zF + 0.07, false, false);
+    const doorArch = addCyl(g, 0.46, 0.46, 0.27, 12, timberDeckMat, 0, baseY + 1.18, zF + 0.07, false);
+    doorArch.rotation.x = Math.PI / 2;
+    // Circular rose window above portal
+    const roseFrame = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 6, 16), stoneTrim);
+    roseFrame.position.set(0, baseY + bodyH + 0.35, zF + 0.09);
+    g.add(roseFrame);
+    const roseGlass = addCyl(g, 0.28, 0.28, 0.08, 12, winMat, 0, baseY + bodyH + 0.35, zF + 0.06, false);
+    roseGlass.rotation.x = Math.PI / 2;
+    // Tall whitewashed square bell tower rising above front gable
+    const tW = 1.24;
+    const tZ = zF - 0.52;
+    const tBase = baseY + bodyH + 0.35;
+    const tH = 2.65;
+    addBox(g, tW, tH, tW, wallMat, 0, tBase + tH / 2, tZ);
+    addBox(g, tW + 0.16, 0.14, tW + 0.16, trim, 0, tBase + tH - 0.06, tZ, false, true);
+    // Arched belfry openings on all 4 sides
+    addBox(g, 0.54, 0.72, tW + 0.08, mats.getSwatch("#2F3840", { roughness: 0.7 }), 0, tBase + tH * 0.62, tZ, false);
+    addBox(g, tW + 0.08, 0.72, 0.54, mats.getSwatch("#2F3840", { roughness: 0.7 }), 0, tBase + tH * 0.62, tZ, false);
+    addCyl(g, 0.08, 0.16, 0.26, 8, goldCross, 0, tBase + tH * 0.60, tZ, false);
+    // Steep terracotta pyramidal belfry cap + gold cross finial
+    const bCap = new THREE.Mesh(new THREE.ConeGeometry(tW * 0.84, 1.28, 4), roofMat);
+    bCap.position.set(0, tBase + tH + 0.64, tZ);
+    bCap.rotation.y = Math.PI / 4;
+    bCap.castShadow = true;
+    g.add(bCap);
+    addBox(g, 0.1, 0.82, 0.1, goldCross, 0, tBase + tH + 1.56, tZ, false);
+    addBox(g, 0.5, 0.1, 0.1, goldCross, 0, tBase + tH + 1.72, tZ, false);
   } else if (style === "evac_gym") {
     addBox(g, W * 0.48, 0.28, 0.1, mats.getSwatch("#E9B44C"), 0, baseY + bodyH + 0.56, D / 2 + 0.08, false);
   }
@@ -890,11 +924,28 @@ export function buildParametricBuilding(h, mats, flattenProp) {
   }
 
   const addons = h.addons || [];
-  if (addons.includes("awning")) {
-    const awningY = baseY + Math.min(0.98, floorH * 0.92);
-    const aw = addBox(g, W * 0.84, 0.07, 0.66, accentMat, 0, awningY, D / 2 + 0.34);
-    aw.rotation.x = 0.24;
-    addBox(g, 0.18, 0.14, 0.18, mats.lampGlowMat, 0, awningY - 0.12, D / 2 + 0.48, false, false);
+  if (addons.includes("awning") && style !== "chapel") {
+    // Option C striped cloth market awning (6 alternating cream & accent panels + hanging valence)
+    const awningY = baseY + Math.min(1.18, floorH * 0.82);
+    const awW = Math.min(W * 0.86, 3.15);
+    const awD = 0.88;
+    const stripes = 6;
+    const sw = awW / stripes;
+    const creamCloth = mats.getSwatch("#F8F3E8", { roughness: 0.92 });
+    const stripeCloth = mats.getSwatch(h.accentColor || "#4B9B96", { roughness: 0.92 });
+    for (let s = 0; s < stripes; s++) {
+      const sx = -awW / 2 + (s + 0.5) * sw;
+      const matS = s % 2 === 0 ? stripeCloth : creamCloth;
+      const p = addBox(g, sw, 0.06, awD, matS, sx, awningY, D / 2 + awD * 0.48, true, true);
+      p.rotation.x = 0.36;
+      // Scalloped hanging front valence flap
+      addBox(g, sw, 0.18, 0.05, matS, sx, awningY - 0.22, D / 2 + awD * 0.90, false, false);
+    }
+    // Slim wooden side brackets
+    for (const bx of [-awW / 2 + 0.06, awW / 2 - 0.06]) {
+      addBox(g, 0.06, 0.06, awD * 0.82, wood, bx, awningY - 0.12, D / 2 + awD * 0.38, false, false);
+    }
+    addBox(g, 0.16, 0.14, 0.16, mats.lampGlowMat, 0, awningY - 0.18, D / 2 + 0.56, false, false);
   }
 
   if (addons.includes("solar")) {
@@ -1126,11 +1177,55 @@ export function buildPlaceableElement(el, mats, flattenProp) {
   }
 
   if (el.kind === "footbridge") {
+    const stoneMat = getMat("#D2CABD", { roughness: 0.9, tex: "stone" });
+    if (el.variant === "bamboo") {
+      // Option C graceful 9-segment curved arched dark-oak pedestrian bridge
+      const span = 4.2 + lenScale * 2.2;
+      const bw = 2.35;
+      const archH = 1.05 + (tier - 1) * 0.25;
+      const baseDeckY = 1.15;
+      const oakMat = getMat(el.color || "#A8784C", { roughness: 0.86, tex: "timber" });
+      const railMat = getMat("#845834", { roughness: 0.88, tex: "timber" });
+      const segs = 9;
+      for (let i = 0; i < segs; i++) {
+        const t0 = i / segs - 0.5;
+        const t1 = (i + 1) / segs - 0.5;
+        const x0 = t0 * span;
+        const x1 = t1 * span;
+        const y0 = baseDeckY + archH * (1 - 4 * t0 * t0);
+        const y1 = baseDeckY + archH * (1 - 4 * t1 * t1);
+        const mx = (x0 + x1) / 2;
+        const my = (y0 + y1) / 2;
+        const len = Math.hypot(x1 - x0, y1 - y0) + 0.08;
+        const ang = Math.atan2(y1 - y0, x1 - x0);
+        const deckSeg = addBox(g, len, 0.24, bw, oakMat, mx, my, 0);
+        deckSeg.rotation.z = ang;
+        // Curved underside arch ribs & double side handrails
+        for (const rz of [-bw / 2 + 0.1, bw / 2 - 0.1]) {
+          const rib = addBox(g, len + 0.04, 0.22, 0.18, railMat, mx, my - 0.22, rz);
+          rib.rotation.z = ang;
+          const topRail = addBox(g, len + 0.04, 0.1, 0.1, railMat, mx, my + 0.72, rz, false);
+          topRail.rotation.z = ang;
+          const midRail = addBox(g, len + 0.04, 0.07, 0.07, oakMat, mx, my + 0.4, rz, false);
+          midRail.rotation.z = ang;
+          addBox(g, 0.1, 0.76, 0.1, railMat, x0, y0 + 0.36, rz, false);
+        }
+      }
+      // End rail posts + dressed stone abutments reaching into banks/water
+      for (const sgn of [-1, 1]) {
+        const ax = sgn * (span / 2);
+        addBox(g, 1.35, baseDeckY + 1.85, bw + 0.35, stoneMat, ax + sgn * 0.42, (baseDeckY - 1.85) / 2, 0);
+        addBox(g, 1.5, 0.18, bw + 0.5, mats.trimMat, ax + sgn * 0.42, baseDeckY + 0.06, 0);
+        for (const rz of [-bw / 2 + 0.1, bw / 2 - 0.1]) {
+          addBox(g, 0.16, 0.96, 0.16, railMat, ax, baseDeckY + 0.46, rz);
+          addBox(g, 0.22, 0.12, 0.22, mats.trimMat, ax, baseDeckY + 0.96, rz, false);
+        }
+      }
+      return { proto: flattenProp(g), radius: span * 0.52, hasBeacon: false };
+    }
     const span = 3 + lenScale * 2;
-    const stoneMat = getMat("#CCC4B6", { roughness: 0.88, tex: "stone" });
-    const timberMat = getMat("#A87A50", { roughness: 0.84, tex: "timber" });
-    const deckMat = el.variant === "bamboo" ? timberMat : stoneMat;
-    const railMat = el.variant === "bamboo" ? mats.sawaliMat : accentMat;
+    const deckMat = stoneMat;
+    const railMat = accentMat;
     const deckY = 1.05 + (tier - 1) * 0.28;
     addBox(g, span, 0.24, 1.85, deckMat, 0, deckY, 0);
     for (const rz of [-0.88, 0.88]) {
@@ -1148,50 +1243,80 @@ export function buildPlaceableElement(el, mats, flattenProp) {
   }
 
   if (el.kind === "shed") {
-    const stoneMat = getMat("#CCC4B6", { roughness: 0.88, tex: "stone" });
-    const timberMat = getMat("#9B724E", { roughness: 0.82, tex: "timber" });
-    addBox(g, 2.8, 0.42, 1.9, stoneMat, 0, -0.03, 0, false, true);
-    for (const sx of [-1.18, 1.18]) {
-      for (const sz of [-0.72, 0.72]) {
-        addCyl(g, 0.06, 0.07, 1.65, 6, mats.trimMat, sx, 0.9, sz);
+    // Option C open-air 4-post wooden park / waterfront pavilion gazebo
+    const stoneMat = getMat("#D2CABD", { roughness: 0.9, tex: "stone" });
+    const timberMat = getMat("#8C623E", { roughness: 0.86, tex: "timber" });
+    const roofMat = getMat(el.color || "#B58554", { roughness: 0.84, tex: "thatch" });
+    const pw = 3.5;
+    const pd = 3.5;
+    const deckH = 0.24;
+    addBox(g, pw, deckH + 0.42, pd, stoneMat, 0, (deckH - 0.42) / 2, 0, false, true);
+    addBox(g, pw + 0.2, 0.12, pd + 0.2, mats.trimMat, 0, deckH - 0.04, 0, false, true);
+    const postH = 2.05;
+    for (const sx of [-pw / 2 + 0.32, pw / 2 - 0.32]) {
+      for (const sz of [-pd / 2 + 0.32, pd / 2 - 0.32]) {
+        addBox(g, 0.2, postH, 0.2, timberMat, sx, deckH + postH / 2, sz);
+        addBox(g, 0.32, 0.18, 0.32, stoneMat, sx, deckH + 0.09, sz, false, true);
+        // Angled timber knee braces
+        const kx = sx < 0 ? 1 : -1;
+        const brace = addBox(g, 0.56, 0.1, 0.1, timberMat, sx + kx * 0.22, deckH + postH - 0.28, sz, false);
+        brace.rotation.z = kx * -0.78;
       }
     }
-    const roof = addBox(g, 3.2, 0.12, 2.25, getMat(el.color || "#3BA99C", { roughness: 0.62, tex: "corrugated" }), 0, 1.78, 0);
-    roof.rotation.x = 0.08;
-    addBox(g, 2.0, 0.12, 0.36, timberMat, 0, 0.48, -0.45);
-    addBox(g, 2.0, 0.4, 0.08, accentMat, 0, 0.72, -0.62, false);
-    addBox(g, 0.18, 0.12, 0.18, mats.lampGlowMat, 0, 1.66, 0, false, false);
-    addBox(g, 0.65, 0.48, 0.52, getMat("#D9442B"), 0.85, 0.4, 0.55);
-    addBox(g, 0.74, 0.06, 0.62, mats.rustMat, 0.85, 0.68, 0.55);
-    return { proto: flattenProp(g), radius: 1.7, hasBeacon: false, hasLamp: true };
+    // Overhanging 4-sided pitched hipped timber-shingle roof
+    const eavesY = deckH + postH;
+    addBox(g, pw + 0.72, 0.14, pd + 0.72, timberMat, 0, eavesY + 0.05, 0);
+    const { geo: rGeo, alongX, ridgeLen } = buildTruncatedHipRoofGeo(pw + 0.86, pd + 0.86, 1.38);
+    const roof = new THREE.Mesh(rGeo, roofMat);
+    roof.position.y = eavesY + 0.1;
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    g.add(roof);
+    addBox(g, alongX ? ridgeLen + 0.2 : 0.16, 0.14, alongX ? 0.16 : ridgeLen + 0.2, timberMat, 0, eavesY + 1.5, 0, false);
+    // Two inward-facing wooden park benches + warm hanging lantern
+    for (const bz of [-0.92, 0.92]) {
+      addBox(g, 1.75, 0.1, 0.44, timberMat, 0, deckH + 0.44, bz);
+      for (const lx of [-0.68, 0.68]) {
+        addBox(g, 0.12, 0.44, 0.36, timberMat, lx, deckH + 0.22, bz, false);
+      }
+    }
+    addBox(g, 0.24, 0.22, 0.24, mats.lampGlowMat, 0, eavesY - 0.22, 0, false, false);
+    return { proto: flattenProp(g), radius: 2.2, hasBeacon: false, hasLamp: true };
   }
 
   if (el.kind === "court") {
-    const CW = 6.6;
-    const CD = 4.0;
-    const stoneMat = getMat("#D4CCC0", { roughness: 0.9, tex: "stone" });
-    const courtMat = getMat(el.color || "#C87A62", { roughness: 0.84, tex: "plaster" });
+    const CW = 7.6;
+    const CD = 4.6;
+    const stoneMat = getMat("#D8D0C2", { roughness: 0.92, tex: "stone" });
+    const courtMat = getMat(el.color || "#D2B28E", { roughness: 0.88, tex: "plaster" });
+    const fenceMat = getMat("#9B724E", { roughness: 0.88, tex: "timber" });
     const lineMat = mats.trimMat;
-    // Low stone curb base extending 0.24u below y=0 so court sits grounded
-    addBox(g, CW + 0.32, 0.36, CD + 0.32, stoneMat, 0, -0.06, 0, false, true);
-    addBox(g, CW, 0.12, CD, courtMat, 0, 0.14, 0, false, true);
-    addBox(g, CW - 0.4, 0.03, 0.08, lineMat, 0, 0.21, -CD / 2 + 0.3, false, false);
-    addBox(g, CW - 0.4, 0.03, 0.08, lineMat, 0, 0.21, CD / 2 - 0.3, false, false);
-    addBox(g, 0.09, 0.03, CD - 0.6, lineMat, 0, 0.21, 0, false, false);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.045, 4, 18), lineMat);
+    // Low stone curb base extending 0.40u below y=0 so court sits grounded
+    addBox(g, CW + 0.42, 0.56, CD + 0.42, stoneMat, 0, -0.14, 0, false, true);
+    addBox(g, CW, 0.14, CD, courtMat, 0, 0.15, 0, false, true);
+    addBox(g, CW - 0.44, 0.03, 0.09, lineMat, 0, 0.23, -CD / 2 + 0.34, false, false);
+    addBox(g, CW - 0.44, 0.03, 0.09, lineMat, 0, 0.23, CD / 2 - 0.34, false, false);
+    addBox(g, 0.1, 0.03, CD - 0.68, lineMat, 0, 0.23, 0, false, false);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.05, 4, 20), lineMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(0, 0.22, 0);
+    ring.position.set(0, 0.24, 0);
     g.add(ring);
-    for (const side of [-CW / 2 - 0.1, CW / 2 + 0.1]) {
+    // Low wooden fence & corner posts along back edge
+    addBox(g, CW + 0.18, 0.08, 0.08, fenceMat, 0, 0.72, -CD / 2 - 0.14, false);
+    addBox(g, CW + 0.18, 0.07, 0.07, fenceMat, 0, 0.44, -CD / 2 - 0.14, false);
+    for (let fx = -CW / 2; fx <= CW / 2 + 0.01; fx += CW / 6) {
+      addBox(g, 0.12, 0.78, 0.12, fenceMat, fx, 0.52, -CD / 2 - 0.14, false);
+    }
+    for (const side of [-CW / 2 - 0.12, CW / 2 + 0.12]) {
       const inward = side > 0 ? -1 : 1;
-      addCyl(g, 0.08, 0.11, 2.7, 6, mats.drainBoxMat, side, 1.35, 0);
-      addBox(g, 0.09, 0.68, 0.96, lineMat, side + inward * 0.45, 2.35, 0);
-      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 4, 12), mats.warningFlagMat);
+      addCyl(g, 0.08, 0.11, 2.9, 6, mats.drainBoxMat, side, 1.45, 0);
+      addBox(g, 0.1, 0.74, 1.05, lineMat, side + inward * 0.5, 2.52, 0);
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 4, 12), mats.warningFlagMat);
       hoop.rotation.x = -Math.PI / 2;
-      hoop.position.set(side + inward * 0.72, 2.08, 0);
+      hoop.position.set(side + inward * 0.78, 2.22, 0);
       g.add(hoop);
     }
-    return { proto: flattenProp(g), radius: 3.4, hasBeacon: false };
+    return { proto: flattenProp(g), radius: 3.9, hasBeacon: false };
   }
 
   if (el.kind === "floodgate") {
@@ -1305,30 +1430,57 @@ export function buildPlaceableElement(el, mats, flattenProp) {
   }
 
   if (el.kind === "rescue_dock") {
-    const span = 3 + lenScale * 1.6;
-    const stoneMat = getMat("#CCC4B6", { roughness: 0.88, tex: "stone" });
-    const timberDeck = getMat("#B88C5B", { roughness: 0.84, tex: "timber" });
+    const span = 4.0 + lenScale * 1.9;
+    const dockW = 2.25;
+    const stoneMat = getMat("#D2CABD", { roughness: 0.9, tex: "stone" });
+    const timberDeck = getMat("#B88C5B", { roughness: 0.86, tex: "timber" });
+    const postWood = getMat("#6E4B2E", { roughness: 0.9, tex: "timber" });
     const deckMat = el.variant === "concrete" ? stoneMat : timberDeck;
-    const postMat = el.variant === "concrete" ? stoneMat : mats.woodMat;
-    const deckY = 0.62 + (tier - 1) * 0.16;
-    addBox(g, span, 0.18, 1.85, deckMat, 0, deckY, 0);
-    for (let px = -span / 2 + 0.35; px <= span / 2 - 0.25; px += 1.45) {
-      for (const pz of [-0.72, 0.72]) {
-        addCyl(g, 0.1, 0.12, deckY + 0.55, 6, postMat, px, (deckY + 0.55) / 2 - 0.2, pz);
+    const postMat = el.variant === "concrete" ? stoneMat : postWood;
+    const deckY = 0.78 + (tier - 1) * 0.16;
+    addBox(g, span, 0.22, dockW, deckMat, 0, deckY, 0);
+    // Deep sturdy pilings extending -2.0u below origin into harbor seabed
+    for (let px = -span / 2 + 0.45; px <= span / 2 - 0.35; px += 1.65) {
+      for (const pz of [-dockW * 0.4, dockW * 0.4]) {
+        addCyl(g, 0.13, 0.15, deckY + 2.35, 7, postMat, px, (deckY - 1.65) / 2, pz);
       }
     }
-    addCyl(g, 0.13, 0.14, 0.56, 6, mats.drainBoxMat, -span / 2 + 0.45, deckY + 0.32, 0.65);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.065, 6, 14), getMat("#D9442B", { roughness: 0.5 }));
-    ring.position.set(span / 2 - 0.55, deckY + 0.34, 0.92);
+    // Mooring bollards & wooden cargo crates on deck
+    for (const bx of [-span * 0.34, span * 0.36]) {
+      addCyl(g, 0.12, 0.14, 0.56, 7, postWood, bx, deckY + 0.36, -dockW * 0.38);
+      addCyl(g, 0.15, 0.15, 0.08, 7, mats.trimMat, bx, deckY + 0.64, -dockW * 0.38, false);
+    }
+    addBox(g, 0.56, 0.42, 0.52, getMat("#A87A4E", { roughness: 0.88, tex: "timber" }), -span * 0.12, deckY + 0.31, -dockW * 0.22);
+    addBox(g, 0.44, 0.34, 0.44, getMat("#8C623E", { roughness: 0.88, tex: "timber" }), -span * 0.12 + 0.52, deckY + 0.27, -dockW * 0.24);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.065, 6, 14), getMat("#D16A42", { roughness: 0.65 }));
+    ring.position.set(span / 2 - 0.6, deckY + 0.34, dockW / 2 + 0.05);
     g.add(ring);
-    addCyl(g, 0.06, 0.08, 2.25, 6, mats.drainBoxMat, -span / 2 + 0.4, deckY + 1.15, -0.65);
-    addBox(g, 0.28, 0.22, 0.28, mats.lampGlowMat, -span / 2 + 0.4, deckY + 2.3, -0.65, false, false);
-    const hullMat = getMat(el.color || "#D9442B", { roughness: 0.55 });
-    addBox(g, 1.65, 0.24, 0.48, hullMat, 0.15, 0.12, 1.38);
-    addBox(g, 1.55, 0.06, 0.54, mats.sawaliMat, 0.15, 0.24, 1.38, false);
-    for (const sgn of [-0.55, 0.55]) {
-      const fl = addCyl(g, 0.05, 0.05, 1.5, 5, mats.bambooMat, 0.15, 0.08, 1.38 + sgn, false);
+    addCyl(g, 0.065, 0.085, 2.3, 6, postWood, -span / 2 + 0.5, deckY + 1.18, -dockW * 0.38);
+    addBox(g, 0.28, 0.24, 0.28, mats.lampGlowMat, -span / 2 + 0.5, deckY + 2.36, -dockW * 0.38, false, false);
+    // Painted white-and-coral/teal wooden outrigger bangka moored alongside
+    const stripeMat = getMat(el.color || "#D16A42", { roughness: 0.65 });
+    const whiteHull = getMat("#FAF7F2", { roughness: 0.68 });
+    const bz = dockW * 0.5 + 1.25;
+    addBox(g, 2.3, 0.32, 0.64, whiteHull, 0.35, 0.14, bz);
+    addBox(g, 2.34, 0.12, 0.68, stripeMat, 0.35, 0.22, bz, false);
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.88, 4), whiteHull);
+    bow.rotation.z = -Math.PI / 2;
+    bow.rotation.y = Math.PI / 4;
+    bow.position.set(1.86, 0.16, bz);
+    g.add(bow);
+    const canopy = addBox(g, 1.05, 0.06, 0.72, stripeMat, 0.25, 0.88, bz, true);
+    canopy.rotation.x = 0.04;
+    for (const cx of [-0.2, 0.7]) {
+      for (const cz of [-0.28, 0.28]) {
+        addCyl(g, 0.03, 0.03, 0.56, 4, mats.bambooMat, cx, 0.58, bz + cz, false);
+      }
+    }
+    for (const sgn of [-0.88, 0.88]) {
+      const fl = addCyl(g, 0.075, 0.075, 2.05, 6, mats.bambooMat, 0.35, 0.08, bz + sgn, false);
       fl.rotation.z = Math.PI / 2;
+      for (const bx of [-0.35, 1.05]) {
+        addBox(g, 0.08, 0.07, Math.abs(sgn) + 0.1, mats.bambooMat, bx, 0.34, bz + sgn / 2, false);
+      }
     }
     return { proto: flattenProp(g), radius: span * 0.52, hasBeacon: false, hasLamp: true };
   }

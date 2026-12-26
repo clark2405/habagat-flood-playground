@@ -44,9 +44,9 @@ export function applySculptedFoliageShader(mat, cacheKey = "habagat-sculpt-folia
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <dithering_fragment>",
       `vec3 viewDirF = normalize(vViewPosition);
-float rimF = pow(1.0 - clamp(abs(dot(normalize(vNormal), viewDirF)), 0.0, 1.0), 2.5);
-gl_FragColor.rgb += vec3(0.06, 0.10, 0.03) * rimF;
-gl_FragColor.rgb = max(gl_FragColor.rgb, diffuseColor.rgb * vec3(0.24, 0.31, 0.21));
+float rimF = pow(1.0 - clamp(abs(dot(normalize(vNormal), viewDirF)), 0.0, 1.0), 2.6);
+gl_FragColor.rgb += vec3(0.05, 0.08, 0.025) * rimF;
+gl_FragColor.rgb = max(gl_FragColor.rgb, diffuseColor.rgb * vec3(0.32, 0.40, 0.24));
 #include <dithering_fragment>`
     );
   };
@@ -140,18 +140,18 @@ function buildTaperedCurveTube(curve, rBase, rTop, tubularSegs = 9, radialSegs =
 
 export function createSculptedPalm(rnd, mats) {
   const g = new THREE.Group();
-  const h = 4.1 + rnd() * 0.7;
-  const leanX = 0.45 + rnd() * 0.45;
-  const leanZ = (rnd() - 0.5) * 0.35;
+  const h = 5.4 + rnd() * 1.1;
+  const leanX = 0.58 + rnd() * 0.62;
+  const leanZ = (rnd() - 0.5) * 0.45;
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, -0.15, 0),
+    new THREE.Vector3(0, -0.25, 0),
     new THREE.Vector3(leanX * 0.12, h * 0.25, leanZ * 0.15),
     new THREE.Vector3(leanX * 0.38, h * 0.52, leanZ * 0.45),
     new THREE.Vector3(leanX * 0.72, h * 0.78, leanZ * 0.78),
     new THREE.Vector3(leanX, h, leanZ),
   ]);
   const trunkMat = mats.palmBarkMat || mats.woodMat;
-  const trunk = new THREE.Mesh(buildTaperedCurveTube(curve, 0.2, 0.085, 9, 7), trunkMat);
+  const trunk = new THREE.Mesh(buildTaperedCurveTube(curve, 0.27, 0.115, 9, 8), trunkMat);
   trunk.castShadow = true;
   trunk.receiveShadow = true;
   g.add(trunk);
@@ -160,25 +160,25 @@ export function createSculptedPalm(rnd, mats) {
   const crown = new THREE.Group();
   crown.position.copy(crownPos);
 
-  const outerFrondGeo = buildCurvedFrondGeo(2.05, 0.62, 0.92, 0.44, 6);
-  const innerFrondGeo = buildCurvedFrondGeo(1.52, 0.5, 0.36, 0.66, 5);
+  const outerFrondGeo = buildCurvedFrondGeo(2.65, 0.80, 1.0, 0.56, 6);
+  const innerFrondGeo = buildCurvedFrondGeo(1.85, 0.62, 0.42, 0.78, 5);
   const outerMat = mats.palmFrondMat || mats.leafMidMat;
   const innerMat = mats.leafTopMat || mats.leafLightMat;
 
-  for (let i = 0; i < 6; i++) {
-    const yaw = (i / 6) * Math.PI * 2 + (rnd() - 0.5) * 0.22;
+  for (let i = 0; i < 7; i++) {
+    const yaw = (i / 7) * Math.PI * 2 + (rnd() - 0.5) * 0.18;
     const f = new THREE.Mesh(outerFrondGeo, outerMat);
     f.rotation.y = yaw;
-    f.rotation.z = -0.14 - rnd() * 0.1;
+    f.rotation.z = -0.10 - rnd() * 0.1;
     f.castShadow = true;
     crown.add(f);
   }
   for (let i = 0; i < 3; i++) {
-    const yaw = (i / 3) * Math.PI * 2 + 0.5 + (rnd() - 0.5) * 0.28;
+    const yaw = (i / 3) * Math.PI * 2 + 0.5 + (rnd() - 0.5) * 0.24;
     const f = new THREE.Mesh(innerFrondGeo, innerMat);
     f.rotation.y = yaw;
     f.rotation.z = 0.22 + rnd() * 0.08;
-    f.position.y = 0.08;
+    f.position.y = 0.1;
     f.castShadow = true;
     crown.add(f);
   }
@@ -187,8 +187,8 @@ export function createSculptedPalm(rnd, mats) {
   const nutMat = mats.coconutMat || trunkMat;
   for (let c = 0; c < 3; c++) {
     const a = (c / 3) * Math.PI * 2;
-    const nut = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 7), nutMat);
-    nut.position.set(Math.cos(a) * 0.16, -0.14, Math.sin(a) * 0.16);
+    const nut = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 7), nutMat);
+    nut.position.set(Math.cos(a) * 0.2, -0.16, Math.sin(a) * 0.2);
     crown.add(nut);
   }
   g.add(crown);
@@ -199,18 +199,18 @@ export function createSculptedPalm(rnd, mats) {
 export function createCloudTree(rnd, mats, opts = {}) {
   const g = new THREE.Group();
   const compact = Boolean(opts.compact);
-  const trunkH = compact ? 1.0 + rnd() * 0.25 : 1.55 + rnd() * 0.4;
+  const trunkH = compact ? 1.25 + rnd() * 0.3 : 1.95 + rnd() * 0.45;
   const trunkMat = mats.palmBarkMat || mats.woodMat;
 
-  // Smooth tapered trunk with gentle lean
-  const lean = (rnd() - 0.5) * 0.22;
+  // Smooth tapered light-tan trunk with gentle lean
+  const lean = (rnd() - 0.5) * 0.24;
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, -0.15, 0),
+    new THREE.Vector3(0, -0.25, 0),
     new THREE.Vector3(lean * 0.35, trunkH * 0.5, lean * 0.25),
     new THREE.Vector3(lean, trunkH, 0),
   ]);
   const trunk = new THREE.Mesh(
-    buildTaperedCurveTube(curve, compact ? 0.16 : 0.22, compact ? 0.095 : 0.13, 6, 7),
+    buildTaperedCurveTube(curve, compact ? 0.2 : 0.28, compact ? 0.12 : 0.17, 6, 8),
     trunkMat
   );
   trunk.castShadow = !compact;
@@ -220,37 +220,37 @@ export function createCloudTree(rnd, mats, opts = {}) {
   // Subtle side branch fork on full-size hero trees
   if (!compact) {
     const fork = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.055, 0.095, 0.85, 6),
+      new THREE.CylinderGeometry(0.075, 0.125, 1.05, 6),
       trunkMat
     );
-    fork.position.set(lean + 0.26, trunkH * 0.82, 0.14);
-    fork.rotation.z = -0.58;
+    fork.position.set(lean + 0.34, trunkH * 0.84, 0.16);
+    fork.rotation.z = -0.56;
     fork.rotation.x = 0.22;
     g.add(fork);
   }
 
-  // Overlapping pillowy puff-normal cloud lobes (Iconic Option C silhouette)
-  const canopyBase = new THREE.Vector3(lean, trunkH + (compact ? 0.55 : 0.72), 0);
+  // Overlapping pillowy puff-normal cloud lobes (Iconic matte Option C silhouette)
+  const canopyBase = new THREE.Vector3(lean, trunkH + (compact ? 0.72 : 1.05), 0);
   const lobes = compact
     ? [
-        [0, 0.15, 0, 0.92, 0.88, mats.leafMidMat],
-        [0.52, -0.05, 0.22, 0.68, 0.82, mats.leafBaseMat || mats.leafMidMat],
-        [-0.48, 0.02, -0.24, 0.66, 0.84, mats.leafTopMat || mats.leafLightMat],
+        [0, 0.2, 0, 1.18, 0.90, mats.leafMidMat],
+        [0.65, -0.05, 0.28, 0.88, 0.84, mats.leafBaseMat || mats.leafMidMat],
+        [-0.62, 0.04, -0.28, 0.84, 0.86, mats.leafTopMat || mats.leafLightMat],
       ]
     : [
-        [0, 0.42, 0, 1.08, 0.86, mats.leafTopMat || mats.leafLightMat],
-        [0.74, -0.02, 0.28, 0.82, 0.82, mats.leafMidMat],
-        [-0.72, 0.04, 0.24, 0.78, 0.84, mats.leafMidMat],
-        [0.14, 0.0, -0.68, 0.8, 0.8, mats.leafBaseMat || mats.leafMidMat],
-        [-0.24, -0.08, 0.66, 0.72, 0.78, mats.leafBaseMat || mats.leafMidMat],
-        [0.34, 0.66, -0.18, 0.64, 0.86, mats.leafTopMat || mats.leafLightMat],
+        [0, 0.55, 0, 1.45, 0.90, mats.leafTopMat || mats.leafLightMat],
+        [1.02, -0.02, 0.36, 1.15, 0.86, mats.leafMidMat],
+        [-0.98, 0.06, 0.32, 1.08, 0.86, mats.leafMidMat],
+        [0.18, -0.02, -0.92, 1.12, 0.84, mats.leafBaseMat || mats.leafMidMat],
+        [-0.32, -0.10, 0.88, 0.98, 0.82, mats.leafBaseMat || mats.leafMidMat],
+        [0.44, 0.88, -0.22, 0.86, 0.90, mats.leafTopMat || mats.leafLightMat],
       ];
 
   for (const [ox, oy, oz, rad, sy, mat] of lobes) {
-    const geo = new THREE.SphereGeometry(rad, compact ? 9 : 12, compact ? 7 : 10);
+    const geo = new THREE.SphereGeometry(rad, compact ? 10 : 14, compact ? 8 : 11);
     geo.scale(1, sy, 1);
     const localCenter = new THREE.Vector3(-ox * 0.45, -oy * 0.45 - 0.18, -oz * 0.45);
-    applyPuffNormals(geo, localCenter, 0.78);
+    applyPuffNormals(geo, localCenter, 0.8);
     const puff = new THREE.Mesh(geo, mat);
     puff.position.set(canopyBase.x + ox, canopyBase.y + oy, canopyBase.z + oz);
     puff.castShadow = !compact;
@@ -302,16 +302,16 @@ export function createSculptedMangrove(mats) {
 export function createSculptedBush(rnd, mats, withFlowers = false) {
   const g = new THREE.Group();
   const lobes = [
-    [0, 0.28, 0, 0.42, mats.leafMidMat],
-    [0.34, 0.2, 0.16, 0.29, mats.leafBaseMat || mats.leafMidMat],
-    [-0.28, 0.22, -0.18, 0.31, mats.leafTopMat || mats.leafLightMat],
+    [0, 0.34, 0, 0.52, mats.leafMidMat],
+    [0.40, 0.24, 0.18, 0.35, mats.leafBaseMat || mats.leafMidMat],
+    [-0.34, 0.26, -0.20, 0.37, mats.leafTopMat || mats.leafLightMat],
   ];
   if (rnd() > 0.35) {
-    lobes.push([0.08, 0.2, -0.28, 0.25, mats.leafTopMat || mats.leafLightMat]);
+    lobes.push([0.10, 0.24, -0.32, 0.30, mats.leafTopMat || mats.leafLightMat]);
   }
   for (const [ox, oy, oz, rad, mat] of lobes) {
-    const geo = new THREE.SphereGeometry(rad, 10, 8);
-    geo.scale(1.08, 0.76, 1.05);
+    const geo = new THREE.SphereGeometry(rad, 11, 9);
+    geo.scale(1.08, 0.78, 1.06);
     applyPuffNormals(geo, new THREE.Vector3(-ox * 0.35, -0.18, -oz * 0.35), 0.8);
     const puff = new THREE.Mesh(geo, mat);
     puff.position.set(ox, oy, oz);
