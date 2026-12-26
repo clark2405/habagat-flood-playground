@@ -126,11 +126,15 @@ export const BUILDING_ADDONS = [
   { id: "awning", label: "Veranda Awning", cost: 180, desc: "Shade canopy & warm porch lantern" },
   { id: "garden", label: "Yard Garden", cost: 150, desc: "Absorbs local puddles & +2 morale" },
   { id: "boat", label: "Rescue Bangka", cost: 300, desc: "Floats in floods (+0.25m household safety)" },
+  { id: "parol", label: "Capiz Parol Lanterns", cost: 160, desc: "Glowing Filipino star lanterns on eaves (+3 morale)" },
+  { id: "laundry", label: "Sampayan & Clay Pots", cost: 120, desc: "Cozy yard clothesline & bougainvillea pots (+2 morale)" },
+  { id: "roof_sign", label: "Barangay Signboard", cost: 220, desc: "Painted timber fascia & rooftop crest (+3 morale)" },
 ];
 
 export const BUILDING_CATALOG = {
   nipa: {
     id: "nipa",
+    category: "homes",
     label: "Bahay Kubo",
     short: "Kubo",
     cost: 600,
@@ -151,6 +155,7 @@ export const BUILDING_CATALOG = {
   },
   house: {
     id: "house",
+    category: "homes",
     label: "Townhouse",
     short: "House",
     cost: 1100,
@@ -171,6 +176,7 @@ export const BUILDING_CATALOG = {
   },
   apartment: {
     id: "apartment",
+    category: "homes",
     label: "Barangay Apartment",
     short: "Apt",
     cost: 2200,
@@ -191,6 +197,7 @@ export const BUILDING_CATALOG = {
   },
   store: {
     id: "store",
+    category: "homes",
     label: "Sari-Sari & Carinderia",
     short: "Sari-Sari",
     cost: 950,
@@ -211,6 +218,7 @@ export const BUILDING_CATALOG = {
   },
   hall: {
     id: "hall",
+    category: "civic",
     label: "Barangay Hall",
     short: "Hall",
     cost: 2600,
@@ -218,6 +226,9 @@ export const BUILDING_CATALOG = {
     shelterCapacity: 30,
     happiness: 8,
     isShelter: true,
+    boostRadius: 12,
+    boostPct: 10,
+    specCategory: "civic",
     defaults: {
       stilts: 1,
       floors: 2,
@@ -231,6 +242,7 @@ export const BUILDING_CATALOG = {
   },
   school: {
     id: "school",
+    category: "civic",
     label: "Elevated Evac School",
     short: "School",
     cost: 3200,
@@ -238,6 +250,9 @@ export const BUILDING_CATALOG = {
     shelterCapacity: 55,
     happiness: 10,
     isShelter: true,
+    boostRadius: 14,
+    boostPct: 12,
+    specCategory: "civic",
     defaults: {
       stilts: 2,
       floors: 2,
@@ -251,6 +266,7 @@ export const BUILDING_CATALOG = {
   },
   clinic: {
     id: "clinic",
+    category: "civic",
     label: "Health & Rescue Post",
     short: "Clinic",
     cost: 2000,
@@ -258,6 +274,9 @@ export const BUILDING_CATALOG = {
     shelterCapacity: 18,
     happiness: 8,
     isShelter: true,
+    boostRadius: 12,
+    boostPct: 10,
+    specCategory: "civic",
     defaults: {
       stilts: 1,
       floors: 1,
@@ -271,6 +290,7 @@ export const BUILDING_CATALOG = {
   },
   chapel: {
     id: "chapel",
+    category: "civic",
     label: "Barangay Kapilya",
     short: "Kapilya",
     cost: 1600,
@@ -278,6 +298,9 @@ export const BUILDING_CATALOG = {
     shelterCapacity: 20,
     happiness: 10,
     isShelter: true,
+    boostRadius: 12,
+    boostPct: 10,
+    specCategory: "civic",
     defaults: {
       stilts: 1,
       floors: 1,
@@ -291,6 +314,7 @@ export const BUILDING_CATALOG = {
   },
   bahay_bato: {
     id: "bahay_bato",
+    category: "homes",
     label: "Bahay na Bato",
     short: "Heritage",
     cost: 1900,
@@ -311,6 +335,7 @@ export const BUILDING_CATALOG = {
   },
   evac_gym: {
     id: "evac_gym",
+    category: "civic",
     label: "Covered Evac Gym",
     short: "Evac Gym",
     cost: 3800,
@@ -318,6 +343,9 @@ export const BUILDING_CATALOG = {
     shelterCapacity: 75,
     happiness: 11,
     isShelter: true,
+    boostRadius: 14,
+    boostPct: 12,
+    specCategory: "civic",
     defaults: {
       stilts: 1,
       floors: 1,
@@ -331,6 +359,7 @@ export const BUILDING_CATALOG = {
   },
   palengke: {
     id: "palengke",
+    category: "civic",
     label: "Barangay Palengke",
     short: "Palengke",
     cost: 1750,
@@ -338,6 +367,9 @@ export const BUILDING_CATALOG = {
     shelterCapacity: 15,
     happiness: 10,
     isShelter: false,
+    boostRadius: 13,
+    boostPct: 15,
+    specCategory: "civic",
     defaults: {
       stilts: 1,
       floors: 1,
@@ -349,11 +381,106 @@ export const BUILDING_CATALOG = {
       addons: ["awning"],
     },
   },
+  bahay_villa: {
+    id: "bahay_villa",
+    category: "homes",
+    label: "Capiz Courtyard Villa",
+    short: "Villa",
+    cost: 2400,
+    residents: 8,
+    shelterCapacity: 0,
+    happiness: 9,
+    isShelter: false,
+    defaults: {
+      stilts: 1,
+      floors: 2,
+      widthScale: 1.2,
+      roofStyle: "dutch",
+      balconyStyle: "wrap",
+      wallColor: "#F3E8D6",
+      roofColor: "#C45C3B",
+      accentColor: "#3BA99C",
+      addons: ["garden", "parol"],
+    },
+  },
+  lighthouse: {
+    id: "lighthouse",
+    category: "landmarks",
+    label: "Cape Bojeador Lighthouse",
+    short: "Lighthouse",
+    cost: 3600,
+    residents: 0,
+    shelterCapacity: 20,
+    happiness: 18,
+    isShelter: true,
+    boostRadius: 16,
+    boostPct: 25,
+    specCategory: "coastal",
+    defaults: {
+      stilts: 1,
+      floors: 2,
+      widthScale: 1.05,
+      roofStyle: "flat",
+      wallColor: "#FAF5EC",
+      roofColor: "#A94432",
+      accentColor: "#E9B44C",
+      addons: ["solar"],
+    },
+  },
+  plaza_gazebo: {
+    id: "plaza_gazebo",
+    category: "landmarks",
+    label: "Rizal Kiosko & Monument",
+    short: "Kiosko",
+    cost: 2800,
+    residents: 0,
+    shelterCapacity: 10,
+    happiness: 16,
+    isShelter: false,
+    boostRadius: 14,
+    boostPct: 20,
+    specCategory: "landmarks",
+    defaults: {
+      stilts: 1,
+      floors: 1,
+      widthScale: 1.15,
+      roofStyle: "hipped",
+      wallColor: "#F3E8D6",
+      roofColor: "#4A7048",
+      accentColor: "#E9B44C",
+      addons: ["parol"],
+    },
+  },
+  ferris_wheel: {
+    id: "ferris_wheel",
+    category: "landmarks",
+    label: "Perya Fiesta Wheel",
+    short: "Perya",
+    cost: 4200,
+    residents: 0,
+    shelterCapacity: 0,
+    happiness: 22,
+    isShelter: false,
+    boostRadius: 16,
+    boostPct: 30,
+    specCategory: "landmarks",
+    defaults: {
+      stilts: 0,
+      floors: 1,
+      widthScale: 1.2,
+      roofStyle: "flat",
+      wallColor: "#FAF5EC",
+      roofColor: "#E06D53",
+      accentColor: "#E9B44C",
+      addons: ["parol"],
+    },
+  },
 };
 
 export const ELEMENT_CATALOG = {
   seawall: {
     id: "seawall",
+    category: "flood",
     label: "Seawall / Levee",
     short: "Seawall",
     cost: 750,
@@ -376,6 +503,7 @@ export const ELEMENT_CATALOG = {
   },
   sandbags: {
     id: "sandbags",
+    category: "flood",
     label: "Sandbag Barricade",
     short: "Sandbags",
     cost: 250,
@@ -390,6 +518,7 @@ export const ELEMENT_CATALOG = {
   },
   pumpstation: {
     id: "pumpstation",
+    category: "flood",
     label: "Heavy Pump Station",
     short: "Pump Stn",
     cost: 1400,
@@ -409,6 +538,7 @@ export const ELEMENT_CATALOG = {
   },
   siren: {
     id: "siren",
+    category: "flood",
     label: "Warning Siren & Lamp",
     short: "Siren",
     cost: 650,
@@ -420,6 +550,7 @@ export const ELEMENT_CATALOG = {
   },
   footbridge: {
     id: "footbridge",
+    category: "coastal",
     label: "Canal Footbridge",
     short: "Bridge",
     cost: 550,
@@ -434,42 +565,55 @@ export const ELEMENT_CATALOG = {
   },
   shed: {
     id: "shed",
+    category: "parks",
     label: "Waiting Shed & Trike",
     short: "Wait Shed",
     cost: 500,
     allowWater: false,
     happiness: 5,
+    boostRadius: 9,
+    boostPct: 8,
+    specCategory: "parks",
     variants: [{ id: "concrete", label: "Classic" }],
     defaults: { tier: 1, lengthScale: 1, variant: "concrete", color: "#3BA99C" },
-    readout: () => `Community stop · +5 morale · Lights up at night`,
+    readout: () => `Community stop · +5 morale · +8% parks boost`,
   },
   court: {
     id: "court",
+    category: "parks",
     label: "Basketball Court",
     short: "Court",
     cost: 900,
     allowWater: false,
     happiness: 9,
+    boostRadius: 11,
+    boostPct: 12,
+    specCategory: "parks",
     variants: [{ id: "concrete", label: "Half/Full" }],
     defaults: { tier: 1, lengthScale: 1, variant: "concrete", color: "#C23D27" },
-    readout: () => `Barangay social hub · +9 morale`,
+    readout: () => `Barangay social hub · +9 morale · +12% parks boost`,
   },
   rain_garden: {
     id: "rain_garden",
+    category: "parks",
     label: "Bioswale Rain Planter",
     short: "Rain Grdn",
     cost: 400,
     allowWater: false,
     happiness: 4,
+    boostRadius: 8,
+    boostPct: 8,
+    specCategory: "parks",
     variants: [{ id: "concrete", label: "Stone" }],
     defaults: { tier: 1, lengthScale: 1, variant: "concrete", color: "#4B6E3B" },
     readout: (el) => {
       const rate = (0.022 + ((el.tier || 1) - 1) * 0.012).toFixed(3);
-      return `3×3 sponge absorption (${rate}/tick) · +4 morale`;
+      return `3×3 sponge absorption (${rate}/tick) · +8% boost`;
     },
   },
   floodgate: {
     id: "floodgate",
+    category: "flood",
     label: "Canal Sluice Gate",
     short: "Floodgate",
     cost: 1100,
@@ -487,25 +631,33 @@ export const ELEMENT_CATALOG = {
   },
   fiesta_arch: {
     id: "fiesta_arch",
+    category: "parks",
     label: "Fiesta Banderitas",
     short: "Fiesta",
     cost: 350,
     allowWater: false,
     happiness: 8,
+    boostRadius: 10,
+    boostPct: 10,
+    specCategory: "parks",
     variants: [
       { id: "fiesta", label: "Bright" },
       { id: "pastel", label: "Pastel" },
     ],
     defaults: { tier: 1, lengthScale: 2, variant: "fiesta", color: "#E06D53" },
-    readout: () => "Festive street bunting · +8 morale · Night fairy lights",
+    readout: () => "Festive bunting · +10% parks boost · Night lights",
   },
   tree_cluster: {
     id: "tree_cluster",
+    category: "parks",
     label: "Acacia & Palm Grove",
     short: "Grove",
     cost: 300,
     allowWater: false,
     happiness: 5,
+    boostRadius: 9,
+    boostPct: 8,
+    specCategory: "parks",
     variants: [
       { id: "tropical", label: "Acacia & Palm" },
       { id: "flowering", label: "Fire Tree" },
@@ -513,31 +665,39 @@ export const ELEMENT_CATALOG = {
     defaults: { tier: 1, lengthScale: 1, variant: "tropical", color: "#5D8F54" },
     readout: (el) => {
       const rate = (0.014 + ((el.tier || 1) - 1) * 0.008).toFixed(3);
-      return `3×3 shade sponge (${rate}/tick) · +5 morale`;
+      return `3×3 shade sponge (${rate}/tick) · +8% boost`;
     },
   },
   rescue_dock: {
     id: "rescue_dock",
+    category: "coastal",
     label: "Rescue Bangka Pier",
     short: "Pier",
     cost: 850,
     allowWater: true,
     happiness: 4,
     shelterBonus: 12,
+    boostRadius: 11,
+    boostPct: 10,
+    specCategory: "coastal",
     variants: [
       { id: "timber", label: "Timber Pier" },
       { id: "concrete", label: "Concrete" },
     ],
     defaults: { tier: 1, lengthScale: 2, variant: "timber", color: "#D9442B" },
-    readout: (el) => `Emergency boat evac (+${12 * (el.tier || 1)} shelter) · Night pier lamp`,
+    readout: (el) => `Boat evac (+${12 * (el.tier || 1)} shelter) · +10% coastal boost`,
   },
   retention_pond: {
     id: "retention_pond",
+    category: "parks",
     label: "Retention Basin",
     short: "Basin",
     cost: 1200,
     allowWater: false,
     happiness: 6,
+    boostRadius: 12,
+    boostPct: 12,
+    specCategory: "parks",
     variants: [
       { id: "stone", label: "Stone Pond" },
       { id: "park", label: "Timber Deck" },
@@ -545,8 +705,63 @@ export const ELEMENT_CATALOG = {
     defaults: { tier: 1, lengthScale: 2, variant: "stone", color: "#5AA8A4" },
     readout: (el) => {
       const rate = (0.03 + ((el.tier || 1) - 1) * 0.015).toFixed(3);
-      return `5×5 catch basin (${rate}/tick) · +6 morale`;
+      return `5×5 catch basin (${rate}/tick) · +12% parks boost`;
     },
+  },
+  spillway: {
+    id: "spillway",
+    category: "flood",
+    label: "Spillway Weir",
+    short: "Spillway",
+    cost: 950,
+    allowWater: true,
+    happiness: 1,
+    variants: [
+      { id: "concrete", label: "Stepped" },
+      { id: "timber", label: "Timber Lip" },
+    ],
+    defaults: { tier: 1, lengthScale: 2, variant: "concrete", color: "#5AA8A4" },
+    readout: (el) => {
+      const t = el.tier || 1;
+      const h = t === 1 ? 0.45 : t === 2 ? 0.9 : 1.45;
+      return `Crest ${h.toFixed(2)}m · Holds canals, spills excess surge`;
+    },
+  },
+  parol_lamp: {
+    id: "parol_lamp",
+    category: "parks",
+    label: "Parol Lamp & Gauge",
+    short: "Parol Lamp",
+    cost: 220,
+    allowWater: false,
+    happiness: 4,
+    boostRadius: 7,
+    boostPct: 5,
+    specCategory: "parks",
+    variants: [
+      { id: "parol", label: "Parol Star" },
+      { id: "gauge", label: "Flood Gauge" },
+    ],
+    defaults: { tier: 1, lengthScale: 1, variant: "parol", color: "#E9B44C" },
+    readout: () => "Night street glow · +5% boost · PAGASA gauge option",
+  },
+  boardwalk_pier: {
+    id: "boardwalk_pier",
+    category: "coastal",
+    label: "Seaside Boardwalk",
+    short: "Boardwalk",
+    cost: 1350,
+    allowWater: true,
+    happiness: 12,
+    boostRadius: 13,
+    boostPct: 20,
+    specCategory: "coastal",
+    variants: [
+      { id: "cabana", label: "Cabanas" },
+      { id: "promenade", label: "Promenade" },
+    ],
+    defaults: { tier: 1, lengthScale: 2, variant: "cabana", color: "#E06D53" },
+    readout: () => "Coastal +20% pop boost · Striped beach cabanas",
   },
 };
 
@@ -609,6 +824,14 @@ export function normalizeHouse(h, idx = 0) {
       ? "Barangay Covered Gym"
       : style === "palengke"
       ? "Barangay Palengke"
+      : style === "bahay_villa"
+      ? "Villa Sampaguita"
+      : style === "lighthouse"
+      ? "Cape Bojeador Lighthouse"
+      : style === "plaza_gazebo"
+      ? "Plaza Rizal Kiosko"
+      : style === "ferris_wheel"
+      ? "Barangay Perya Wheel"
       : style === "store"
       ? idx % 2 === 0
         ? "Aling Nena's Sari-Sari"
@@ -630,7 +853,7 @@ export function normalizeHouse(h, idx = 0) {
     roofStyle: h.roofStyle || d.roofStyle,
     balconyStyle:
       h.balconyStyle ||
-      (style === "bahay_bato"
+      (style === "bahay_bato" || style === "bahay_villa"
         ? "wrap"
         : style === "apartment" || style === "house" || style === "school"
         ? "front"
@@ -639,6 +862,7 @@ export function normalizeHouse(h, idx = 0) {
     roofColor: h.roofColor || (style === "nipa" || style === "hall" || style === "school" ? d.roofColor : roofPick),
     accentColor: h.accentColor || (style === "clinic" || style === "chapel" ? d.accentColor : accentPick),
     addons: Array.isArray(h.addons) ? [...h.addons] : [...d.addons],
+    upgradeLevel: typeof h.upgradeLevel === "number" ? Math.max(1, Math.min(5, Math.round(h.upgradeLevel))) : 1,
   };
 }
 
@@ -684,7 +908,7 @@ export function createDefaultElement(kind, x, y, id, template) {
 
 export function houseSignature(h) {
   const addons = (h.addons || []).filter((a) => a !== "boat").slice().sort().join(",");
-  return `${h.style}|f${h.floors}|s${h.stilts}|w${Number(h.widthScale || 1).toFixed(2)}|r${h.roofStyle}|b${h.balconyStyle || "none"}|wc${h.wallColor}|rc${h.roofColor}|ac${h.accentColor}|a${addons}`;
+  return `${h.style}|f${h.floors}|s${h.stilts}|w${Number(h.widthScale || 1).toFixed(2)}|r${h.roofStyle}|b${h.balconyStyle || "none"}|wc${h.wallColor}|rc${h.roofColor}|ac${h.accentColor}|a${addons}|u${h.upgradeLevel || 1}`;
 }
 
 export function elementSignature(el) {
@@ -752,6 +976,21 @@ export function applyExtendedElementsToSim(sim, elements = []) {
           sim.elemAbsorb[py * W + px] += rate;
         }
       }
+    } else if (el.kind === "spillway") {
+      // Calibrated weir crest holds normal canal flow & lets excess typhoon surge spill over
+      const crestH = tier === 1 ? 0.45 : tier === 2 ? 0.9 : 1.45;
+      const totalCells = 1 + lenScale * 2;
+      const halfSpan = (totalCells - 1) * 0.5;
+      const rad = ((el.rotation || 0) * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+      for (let t = -halfSpan; t <= halfSpan + 0.001; t += 0.4) {
+        const px = Math.round(el.x + cosR * t);
+        const py = Math.round(el.y + sinR * t);
+        if (px < 0 || px >= W || py < 0 || py >= H) continue;
+        const i = py * W + px;
+        if (crestH > sim.wall[i]) sim.wall[i] = crestH;
+      }
     }
   }
 }
@@ -804,21 +1043,63 @@ export function gradeTyphoonRun({
   return { grade, title, tips: tips.slice(0, 2) };
 }
 
+/**
+ * Computes SimCity BuildIt-style stacked specialization boosts around a building
+ * from nearby Civic, Parks, Coastal, and Landmark boosters within their boostRadius.
+ */
+export function computeHouseBoost(house, houses = [], elements = []) {
+  const byCategory = { parks: 0, civic: 0, coastal: 0, landmarks: 0 };
+  if (!house) return { totalPct: 0, byCategory };
+  for (const other of houses) {
+    if (other.id === house.id) continue;
+    const spec = BUILDING_CATALOG[other.style];
+    if (!spec?.boostRadius || !spec?.boostPct || !spec?.specCategory) continue;
+    if (Math.hypot(other.x - house.x, other.y - house.y) <= spec.boostRadius) {
+      byCategory[spec.specCategory] = Math.min(40, (byCategory[spec.specCategory] || 0) + spec.boostPct);
+    }
+  }
+  for (const el of elements) {
+    const spec = ELEMENT_CATALOG[el.kind];
+    if (!spec?.boostRadius || !spec?.boostPct || !spec?.specCategory) continue;
+    if (Math.hypot(el.x - house.x, el.y - house.y) <= spec.boostRadius) {
+      byCategory[spec.specCategory] = Math.min(40, (byCategory[spec.specCategory] || 0) + spec.boostPct);
+    }
+  }
+  const totalPct = Math.min(
+    120,
+    byCategory.parks + byCategory.civic + byCategory.coastal + byCategory.landmarks
+  );
+  return { totalPct, byCategory };
+}
+
 export function computeBarangayMetrics(houses, elements, stats) {
   let population = 0;
   let shelterCapacity = 0;
   let happinessPoints = 62;
+  let boostSum = 0;
+  let epicCount = 0;
+  let landmarkCount = 0;
 
   for (const h of houses) {
     const spec = BUILDING_CATALOG[h.style] || BUILDING_CATALOG.house;
+    const lv = Math.max(1, Math.min(5, h.upgradeLevel || 1));
+    const lvMult = 1 + (lv - 1) * 0.22 + (lv >= 5 ? 0.15 : 0);
+    const boost = computeHouseBoost(h, houses, elements);
+    boostSum += boost.totalPct;
+    if (lv >= 5) epicCount++;
+    if (spec.category === "landmarks") landmarkCount++;
+    const boostMult = 1 + boost.totalPct / 100;
     const floorBonus = h.style === "apartment" ? Math.max(1, h.floors || 1) / 3 : 1 + ((h.floors || 1) - 1) * 0.35;
-    population += Math.round((spec.residents || 0) * floorBonus);
-    shelterCapacity += Math.round((spec.shelterCapacity || 0) * (1 + ((h.floors || 1) - 1) * 0.25));
-    happinessPoints += spec.happiness || 0;
+    population += Math.round((spec.residents || 0) * floorBonus * lvMult * boostMult);
+    shelterCapacity += Math.round((spec.shelterCapacity || 0) * (1 + ((h.floors || 1) - 1) * 0.25) * lvMult);
+    happinessPoints += (spec.happiness || 0) + (lv - 1);
     if (h.addons?.includes("garden")) happinessPoints += 2;
     if (h.addons?.includes("tank")) happinessPoints += 2;
     if (h.addons?.includes("solar")) happinessPoints += 1;
     if (h.addons?.includes("boat")) happinessPoints += 1;
+    if (h.addons?.includes("parol")) happinessPoints += 3;
+    if (h.addons?.includes("laundry")) happinessPoints += 2;
+    if (h.addons?.includes("roof_sign")) happinessPoints += 3;
     if ((h.stilts || 0) >= 2) happinessPoints += 1;
   }
 
@@ -834,8 +1115,9 @@ export function computeBarangayMetrics(houses, elements, stats) {
   happinessPoints -= (stats?.floodedHouses || 0) * 9;
   happinessPoints += (stats?.stiltProtectedHouses || 0) * 2;
   const morale = Math.max(10, Math.min(100, Math.round(happinessPoints)));
+  const avgBoostPct = houses.length ? Math.round(boostSum / houses.length) : 0;
 
-  return { population, shelterCapacity, morale };
+  return { population, shelterCapacity, morale, avgBoostPct, epicCount, landmarkCount };
 }
 
 export function encodeTypedArray(arr) {

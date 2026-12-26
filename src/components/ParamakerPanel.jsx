@@ -273,6 +273,8 @@ export default function ParamakerPanel({
   waterDepth = 0,
   sandboxMode = true,
   budget = 0,
+  houseBoost = null,
+  onUpgrade = null,
   onUpdate,
   onRotate,
   onClone,
@@ -363,6 +365,42 @@ export default function ParamakerPanel({
             <span className="pm-clearance-tag">Safe ≤ {safeMax.toFixed(2)}m</span>
           </div>
         )}
+
+        {mode === "selected" && (() => {
+          const lv = Math.max(1, Math.min(5, item.upgradeLevel || 1));
+          const upgradeCosts = [0, 450, 850, 1400, 2200];
+          const nextCost = upgradeCosts[lv] || 2200;
+          const cantAfford = !sandboxMode && budget < nextCost;
+          return (
+            <div className="pm-upgrade-bar">
+              <div className="pm-upgrade-meta">
+                <span className="pm-lv-pill">Lv.{lv}/5</span>
+                {lv >= 5 && (
+                  <span className="pm-epic-badge">
+                    <Icons.Star style={{ width: 10, height: 10 }} />
+                    EPIC
+                  </span>
+                )}
+                {houseBoost?.totalPct > 0 && (
+                  <span className="pm-boost-chip">+{houseBoost.totalPct}% boost</span>
+                )}
+              </div>
+              {lv < 5 && onUpgrade && (
+                <button
+                  id="pm-upgrade-btn"
+                  type="button"
+                  className="pm-upgrade-btn"
+                  disabled={cantAfford}
+                  onClick={() => onUpgrade(item.id, nextCost)}
+                  title={`Upgrade to Lv.${lv + 1}`}
+                >
+                  <Icons.ArrowUpCircle style={{ width: 12, height: 12 }} />
+                  Upgrade · {!sandboxMode ? `₱${nextCost}` : "Free"}
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
         {mode === "selected" && (
           <div className="pm-action-bar five-col">
@@ -757,7 +795,9 @@ export default function ParamakerPanel({
           item.kind === "floodgate" ||
           item.kind === "fiesta_arch" ||
           item.kind === "rescue_dock" ||
-          item.kind === "retention_pond") && (
+          item.kind === "retention_pond" ||
+          item.kind === "spillway" ||
+          item.kind === "boardwalk_pier") && (
           <div className="pm-field">
             <span className="pm-label">Span / Width</span>
             <div className="pm-grid-3">

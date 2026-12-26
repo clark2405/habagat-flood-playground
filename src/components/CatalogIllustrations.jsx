@@ -177,6 +177,65 @@ const ILLUSTRATIONS = {
       <circle cx="28" cy="26" r="1.6" fill="#FFF2B8" stroke={INK} strokeWidth="0.7" />
     </>
   ),
+  bahay_villa: (
+    <>
+      <ellipse cx="28" cy="41" rx="23" ry="4.2" fill="#E8DCC8" />
+      <rect x="10" y="24" width="36" height="15" rx="1" fill="#F4E8D4" stroke={INK} strokeWidth="1.6" />
+      <path d="M15 39v-6a3 3 0 0 1 6 0v6ZM25 39v-6a3 3 0 0 1 6 0v6ZM35 39v-6a3 3 0 0 1 6 0v6Z" fill="#5AA8A4" stroke={INK} strokeWidth="1.1" />
+      <rect x="8" y="15" width="40" height="10" rx="1.2" fill="#FAF2E3" stroke={INK} strokeWidth="1.5" />
+      <line x1="8" y1="25" x2="48" y2="25" stroke="#6B4423" strokeWidth="1.8" />
+      <path d="M5 16 16 6h24l11 10Z" fill="#C45C3B" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <circle cx="13" cy="26" r="2.2" fill="#E9B44C" stroke={INK} strokeWidth="0.8" />
+      <circle cx="43" cy="26" r="2.2" fill="#E9B44C" stroke={INK} strokeWidth="0.8" />
+    </>
+  ),
+  lighthouse: (
+    <>
+      <ellipse cx="28" cy="41" rx="19" ry="4" fill="#E8DCC8" />
+      <path d="M20 39 23 13h10l3 26Z" fill="#FAF5EC" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M21.4 30h13.2l.8 6H20.6Z" fill="#C45C3B" />
+      <path d="M22.5 19h11l.6 5H21.9Z" fill="#C45C3B" />
+      <rect x="20" y="11" width="16" height="3" rx="1" fill="#E9B44C" stroke={INK} strokeWidth="1.2" />
+      <rect x="23.5" y="6" width="9" height="5.5" rx="1" fill="#FFF2B8" stroke={INK} strokeWidth="1.3" />
+      <path d="M21 6.5 28 2l7 4.5Z" fill="#A94432" stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+      <polygon points="32,8 50,3 50,14" fill="#FFF2B8" opacity="0.55" />
+    </>
+  ),
+  plaza_gazebo: (
+    <>
+      <ellipse cx="28" cy="41" rx="22" ry="4" fill="#E8DCC8" />
+      <rect x="10" y="34" width="36" height="5" rx="1.2" fill="#DDD0BC" stroke={INK} strokeWidth="1.4" />
+      <line x1="15" y1="21" x2="15" y2="34" stroke={INK} strokeWidth="1.9" />
+      <line x1="41" y1="21" x2="41" y2="34" stroke={INK} strokeWidth="1.9" />
+      <rect x="24" y="25" width="8" height="9" fill="#E9B44C" stroke={INK} strokeWidth="1.2" />
+      <path d="M10 21 28 9l18 12Z" fill="#4A7048" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <circle cx="28" cy="7.5" r="2.6" fill="#E9B44C" stroke={INK} strokeWidth="1.1" />
+    </>
+  ),
+  ferris_wheel: (
+    <>
+      <ellipse cx="28" cy="42" rx="22" ry="3.5" fill="#E8DCC8" />
+      <line x1="18" y1="40" x2="28" y2="21" stroke="#5C6770" strokeWidth="2.4" strokeLinecap="round" />
+      <line x1="38" y1="40" x2="28" y2="21" stroke="#5C6770" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="28" cy="21" r="14" fill="none" stroke={INK} strokeWidth="2.2" />
+      <circle cx="28" cy="21" r="14" fill="none" stroke="#FAF5EC" strokeWidth="1" />
+      <line x1="14" y1="21" x2="42" y2="21" stroke="#8C7E74" strokeWidth="1.2" />
+      <line x1="28" y1="7" x2="28" y2="35" stroke="#8C7E74" strokeWidth="1.2" />
+      <line x1="18" y1="11" x2="38" y2="31" stroke="#8C7E74" strokeWidth="1.2" />
+      <line x1="38" y1="11" x2="18" y2="31" stroke="#8C7E74" strokeWidth="1.2" />
+      {[
+        [28, 7, "#E06D53"],
+        [42, 21, "#5AA8A4"],
+        [28, 35, "#E9B44C"],
+        [14, 21, "#74A878"],
+        [18, 11, "#6BA5CE"],
+        [38, 11, "#E8879C"],
+      ].map(([x, y, c], i) => (
+        <circle key={i} cx={x} cy={y} r="3" fill={c} stroke={INK} strokeWidth="1.1" />
+      ))}
+      <circle cx="28" cy="21" r="3" fill="#FFF2B8" stroke={INK} strokeWidth="1.2" />
+    </>
+  ),
 
   // ── Defenses & Yard Props ──────────────────────────────────
   seawall: (
@@ -332,6 +391,40 @@ const ILLUSTRATIONS = {
       <path d="M18 33l10-6 10 6-4 2-6-3.5-6 3.5Z" fill="#C9A06B" stroke={INK} strokeWidth="1" strokeLinejoin="round" />
       <circle cx="11" cy="20" r="2.2" fill="#FFF2B8" stroke={INK} strokeWidth="0.9" />
       <line x1="11" y1="22" x2="11" y2="29" stroke={INK} strokeWidth="1.5" />
+    </>
+  ),
+  spillway: (
+    <>
+      <path d="M4 33c7 2.5 14-2 22 0s14-2 26 0v8H4Z" fill="#7AC8C4" opacity="0.9" />
+      <path d="M8 18h10l6 15H8Z" fill="#CFC7B8" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M48 18H38l-6 15h16Z" fill="#CFC7B8" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+      <rect x="18" y="21" width="20" height="5" fill="#5AA8A4" stroke={INK} strokeWidth="1.3" />
+      <rect x="18" y="26" width="20" height="4" fill="#B5AFA2" stroke={INK} strokeWidth="1.1" />
+      <path d="M18 22h20" stroke="#FAF5EC" strokeWidth="2.1" strokeLinecap="round" strokeDasharray="3 2" />
+    </>
+  ),
+  parol_lamp: (
+    <>
+      <ellipse cx="28" cy="41" rx="14" ry="3.2" fill="#E8DCC8" />
+      <line x1="28" y1="18" x2="28" y2="40" stroke={INK} strokeWidth="2.4" strokeLinecap="round" />
+      <polygon points="28,6 31.2,13.5 39,14 33,19.2 35,27 28,22.8 21,27 23,19.2 17,14 24.8,13.5" fill="#FDE79D" stroke="#C45C3B" strokeWidth="1.5" strokeLinejoin="round" />
+      <circle cx="28" cy="17.2" r="3" fill="#E06D53" stroke={INK} strokeWidth="0.9" />
+      <line x1="23" y1="27" x2="21" y2="33" stroke="#E06D53" strokeWidth="1.6" strokeLinecap="round" />
+      <line x1="33" y1="27" x2="35" y2="33" stroke="#5AA8A4" strokeWidth="1.6" strokeLinecap="round" />
+    </>
+  ),
+  boardwalk_pier: (
+    <>
+      <path d="M4 34c7 2.5 14-2 22 0s14-2 26 0v8H4Z" fill="#7AC8C4" opacity="0.9" />
+      <line x1="10" y1="26" x2="10" y2="37" stroke="#6F4C33" strokeWidth="2.4" />
+      <line x1="28" y1="26" x2="28" y2="37" stroke="#6F4C33" strokeWidth="2.4" />
+      <line x1="46" y1="26" x2="46" y2="37" stroke="#6F4C33" strokeWidth="2.4" />
+      <rect x="6" y="23" width="44" height="5" rx="1" fill="#C9A06B" stroke={INK} strokeWidth="1.5" />
+      <path d="M10 23 19 13l9 10Z" fill="#E06D53" stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M15 23l4-10 4 10Z" fill="#FAF5EC" opacity="0.78" />
+      <path d="M31 23 39 14l8 9Z" fill="#5AA8A4" stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+      <line x1="49" y1="23" x2="49" y2="12" stroke={INK} strokeWidth="1.8" />
+      <circle cx="49" cy="10.5" r="2.6" fill="#FFF2B8" stroke={INK} strokeWidth="0.9" />
     </>
   ),
   mangrove: (

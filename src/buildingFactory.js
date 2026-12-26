@@ -280,9 +280,181 @@ export function buildParametricBuilding(h, mats, flattenProp) {
   else if (style === "bahay_bato") { baseW = 2.75; baseD = 2.35; floorH = 1.24; }
   else if (style === "evac_gym") { baseW = 4.1; baseD = 2.95; floorH = 1.48; }
   else if (style === "palengke") { baseW = 3.55; baseD = 2.65; floorH = 1.28; }
+  else if (style === "bahay_villa") { baseW = 3.15; baseD = 2.55; floorH = 1.24; }
+  else if (style === "lighthouse") { baseW = 2.2; baseD = 2.2; floorH = 1.3; }
+  else if (style === "plaza_gazebo") { baseW = 3.1; baseD = 3.1; floorH = 1.2; }
+  else if (style === "ferris_wheel") { baseW = 3.4; baseD = 2.4; floorH = 1.1; }
 
   const W = baseW * ws;
   const D = baseD * (0.9 + ws * 0.1);
+  const lv = Math.max(1, Math.min(5, h.upgradeLevel || 1));
+  const goldMat = getMat("#E9B44C", { roughness: 0.28, metalness: 0.58 });
+  const floorClearanceY = 0.08 + stilts * 0.3 + ((h.addons || []).includes("boat") ? 0.25 : 0);
+
+  // Bespoke Landmarks (exclude from rectangular box-wall/window/roof pipeline)
+  if (style === "lighthouse") {
+    const stoneMat = getMat("#C8BFB0", { roughness: 0.9 });
+    const stripeA = getMat(h.wallColor || "#FAF5EC", { roughness: 0.72 });
+    const stripeB = getMat(h.roofColor || "#A94432", { roughness: 0.62 });
+    const ironMat = getMat("#3B4046", { roughness: 0.45, metalness: 0.48 });
+    const plinthH = 0.42 + stilts * 0.25;
+    // Octagonal stone bastion foundation & seaside steps
+    addCyl(g, 1.48, 1.66, plinthH, 8, stoneMat, 0, plinthH / 2, 0);
+    addCyl(g, 1.54, 1.54, 0.12, 8, trim, 0, plinthH + 0.04, 0);
+    addBox(g, 0.78, 0.22, 0.5, stoneMat, 0, 0.11, 1.62);
+    // Tapered octagonal masonry tower with heritage cream/terracotta bands
+    const towerBands = 5;
+    const bandH = 0.86 + (floors - 1) * 0.22;
+    let cy = plinthH + 0.08;
+    for (let i = 0; i < towerBands; i++) {
+      const rBot = 0.92 - i * 0.095;
+      const rTop = 0.92 - (i + 1) * 0.095;
+      addCyl(g, rTop, rBot, bandH, 8, i % 2 === 0 ? stripeA : stripeB, 0, cy + bandH / 2, 0);
+      cy += bandH;
+    }
+    // Arched keeper doorway + porthole windows
+    addBox(g, 0.48, 0.72, 0.22, wood, 0, plinthH + 0.42, 0.86, false);
+    addBox(g, 0.58, 0.1, 0.26, accentMat, 0, plinthH + 0.8, 0.86, false);
+    for (let w = 0; w < 2; w++) {
+      addBox(g, 0.22, 0.3, 0.18, winMat, 0, plinthH + 1.5 + w * 1.4, 0.68 - w * 0.14, false, false);
+    }
+    // Gallery deck + circular dark railing
+    addCyl(g, 0.86, 0.72, 0.22, 10, stoneMat, 0, cy + 0.11, 0);
+    const rail = new THREE.Mesh(new THREE.TorusGeometry(0.79, 0.04, 5, 16), ironMat);
+    rail.rotation.x = Math.PI / 2;
+    rail.position.y = cy + 0.52;
+    g.add(rail);
+    for (let p = 0; p < 8; p++) {
+      const ang = (p / 8) * Math.PI * 2;
+      addCyl(g, 0.028, 0.028, 0.36, 4, ironMat, Math.cos(ang) * 0.78, cy + 0.34, Math.sin(ang) * 0.78, false);
+    }
+    // Glowing glass lantern cupola + crimson dome cap
+    const lanternY = cy + 0.6;
+    addCyl(g, 0.42, 0.42, 0.72, 10, mats.lampGlowMat, 0, lanternY, 0, false);
+    for (let m = 0; m < 4; m++) {
+      const a = (m / 4) * Math.PI * 2;
+      addBox(g, 0.05, 0.76, 0.05, ironMat, Math.cos(a) * 0.43, lanternY, Math.sin(a) * 0.43, false);
+    }
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), stripeB);
+    dome.position.y = lanternY + 0.34;
+    dome.castShadow = true;
+    g.add(dome);
+    addCyl(g, 0.03, 0.06, 0.52, 6, lv >= 5 ? goldMat : ironMat, 0, lanternY + 0.96, 0);
+    if (lv >= 5) {
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.055, 6, 16), goldMat);
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = lanternY - 0.36;
+      g.add(halo);
+    }
+    return {
+      proto: flattenProp(g),
+      roofTopY: lanternY + 1.24,
+      floorClearanceY,
+      width: 2.6,
+      depth: 2.6,
+      hasBoat: false,
+      hasLightBeam: true,
+      beaconY: lanternY,
+    };
+  }
+
+  if (style === "plaza_gazebo") {
+    const plinthH = 0.28 + stilts * 0.2;
+    const stoneMat = getMat("#DED5C6", { roughness: 0.88 });
+    const wallM = getMat(h.wallColor || "#F3E8D6", { roughness: 0.76 });
+    const domeMat = getMat(h.roofColor || "#4A7048", { roughness: 0.58, metalness: 0.16 });
+    // Stepped octagonal heritage plaza plinth
+    addCyl(g, 1.85, 2.02, 0.18, 8, stoneMat, 0, 0.09, 0, false);
+    addCyl(g, 1.56, 1.66, plinthH, 8, wallM, 0, 0.18 + plinthH / 2, 0);
+    const deckY = 0.18 + plinthH;
+    // 8 heritage columns + circular balustrade segments
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const cx = Math.cos(ang) * 1.28;
+      const cz = Math.sin(ang) * 1.28;
+      addCyl(g, 0.085, 0.105, 1.72, 6, trim, cx, deckY + 0.86, cz);
+      // Warm hanging eaves lamp on alternating bays
+      if (i % 2 === 0) {
+        addBox(g, 0.14, 0.14, 0.14, mats.lampGlowMat, cx * 0.84, deckY + 1.56, cz * 0.84, false, false);
+      }
+      if (i !== 2) {
+        const nextAng = ((i + 1) / 8) * Math.PI * 2 + Math.PI / 8;
+        const mx = (cx + Math.cos(nextAng) * 1.28) / 2;
+        const mz = (cz + Math.sin(nextAng) * 1.28) / 2;
+        const seg = addBox(g, 0.94, 0.34, 0.1, wallM, mx, deckY + 0.22, mz, false);
+        seg.rotation.y = -((ang + nextAng) / 2) + Math.PI / 2;
+      }
+    }
+    // Central Rizal-inspired obelisk pedestal inside the kiosko
+    addBox(g, 0.56, 0.65, 0.56, stoneMat, 0, deckY + 0.33, 0);
+    addCyl(g, 0.06, 0.18, 1.12, 4, wallM, 0, deckY + 1.16, 0);
+    // Scalloped octagonal domed pavilion roof + golden finial lantern
+    const eavesY = deckY + 1.72;
+    addCyl(g, 1.48, 1.62, 0.18, 8, trim, 0, eavesY + 0.09, 0);
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.68, 1.08, 8), domeMat);
+    canopy.position.y = eavesY + 0.72;
+    canopy.castShadow = true;
+    g.add(canopy);
+    addCyl(g, 0.24, 0.28, 0.34, 8, mats.lampGlowMat, 0, eavesY + 1.32, 0, false);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.42, 8), lv >= 5 ? goldMat : accentMat);
+    cap.position.y = eavesY + 1.66;
+    g.add(cap);
+    // Corner brass garden bollards
+    for (const [bx, bz] of [[-1.65, 1.65], [1.65, 1.65], [-1.65, -1.65], [1.65, -1.65]]) {
+      addCyl(g, 0.07, 0.09, 0.52, 6, stoneMat, bx, 0.26, bz, false);
+      addBox(g, 0.16, 0.12, 0.16, mats.lampGlowMat, bx, 0.56, bz, false, false);
+    }
+    return {
+      proto: flattenProp(g),
+      roofTopY: eavesY + 1.9,
+      floorClearanceY,
+      width: 3.4,
+      depth: 3.4,
+      hasBoat: false,
+    };
+  }
+
+  if (style === "ferris_wheel") {
+    const deckMat = getMat("#E6DDD0", { roughness: 0.85 });
+    const legMat = getMat(h.roofColor || "#E06D53", { roughness: 0.52, metalness: 0.28 });
+    const boothWall = getMat(h.wallColor || "#FAF5EC", { roughness: 0.72 });
+    const wheelCenterY = 3.25;
+    // Festive concrete plaza base
+    addBox(g, 4.1, 0.24, 2.8, deckMat, 0, 0.12, 0, false, true);
+    // Twin painted A-frame steel support towers rising to rotor axle
+    for (const side of [-0.62, 0.62]) {
+      for (const tilt of [-1, 1]) {
+        const leg = addBox(g, 0.16, 3.62, 0.18, legMat, side, 1.72, tilt * 0.72);
+        leg.rotation.x = tilt * 0.4;
+      }
+      addBox(g, 0.18, 0.16, 1.35, accentMat, side, 1.85, 0, false);
+    }
+    // Axle bearing hub
+    const axle = addCyl(g, 0.22, 0.22, 1.56, 8, lv >= 5 ? goldMat : accentMat, 0, wheelCenterY, 0);
+    axle.rotation.x = Math.PI / 2;
+    // Cute pastel Perya ticket booth in front
+    addBox(g, 1.25, 1.05, 0.85, boothWall, -1.25, 0.72, 0.96);
+    addBox(g, 1.44, 0.18, 1.04, legMat, -1.25, 1.32, 0.96);
+    addBox(g, 0.72, 0.42, 0.08, winMat, -1.25, 0.82, 1.39, false, false);
+    // Entrance arch with warm festoon bulbs
+    for (const px of [0.5, 1.65]) {
+      addCyl(g, 0.06, 0.075, 1.65, 6, trim, px, 0.92, 1.15);
+    }
+    addBox(g, 1.35, 0.16, 0.14, accentMat, 1.075, 1.74, 1.15, false);
+    for (const lx of [0.65, 1.075, 1.5]) {
+      addBox(g, 0.12, 0.12, 0.12, mats.lampGlowMat, lx, 1.62, 1.15, false, false);
+    }
+    return {
+      proto: flattenProp(g),
+      roofTopY: wheelCenterY + 2.35,
+      floorClearanceY,
+      width: 4.1,
+      depth: 2.8,
+      hasBoat: false,
+      hasFerrisRotor: true,
+      wheelCenterY,
+    };
+  }
 
   // Foundation / Flood Stilt Clearance: matches sim.js `0.08 + stilts * 0.30`
   const stiltH = stilts === 0 ? 0.18 : 0.18 + stilts * 0.34;
@@ -391,6 +563,30 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     for (const lx of [-W * 0.28, 0, W * 0.28]) {
       addBox(g, 0.2, 0.16, 0.2, mats.lampGlowMat, lx, baseY + bodyH - 0.22, D * 0.08, false, false);
     }
+  } else if (style === "bahay_villa") {
+    // Capiz Courtyard Villa: stone plinth colonnade, recessed veranda arches & cantilevered upper gallery
+    const groundH = floorH;
+    const stoneMat = getMat("#CFC5B4", { roughness: 0.9 });
+    addBox(g, W + 0.18, 0.2, D + 0.18, stoneMat, 0, baseY + 0.1, 0, false, true);
+    // Recessed ground-floor core behind front colonnade
+    addBox(g, W, groundH, D - 0.42, wallMat, 0, baseY + groundH / 2, -0.21);
+    // Front courtyard colonnade pillars + decorative lintel frieze
+    for (const px of [-W * 0.44, -W * 0.18, W * 0.18, W * 0.44]) {
+      addCyl(g, 0.1, 0.12, groundH, 6, trim, px, baseY + groundH / 2, D / 2 - 0.1);
+    }
+    addBox(g, W + 0.14, 0.16, 0.26, accentMat, 0, baseY + groundH - 0.08, D / 2 - 0.1, false);
+    // Courtyard twin bougainvillea clay planters
+    for (const cx of [-W * 0.31, W * 0.31]) {
+      addCyl(g, 0.14, 0.1, 0.24, 6, getMat("#D87A56", { roughness: 0.85 }), cx, baseY + 0.22, D / 2 + 0.08, false);
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), mats.leafLightMat);
+      bush.position.set(cx, baseY + 0.42, D / 2 + 0.08);
+      g.add(bush);
+    }
+    if (floors > 1) {
+      const upperH = bodyH - groundH;
+      addBox(g, W + 0.26, upperH, D + 0.22, wallMat, 0, baseY + groundH + upperH / 2, 0);
+      addBox(g, W + 0.32, 0.12, D + 0.28, trim, 0, baseY + groundH, 0, false, true);
+    }
   } else {
     addBox(g, W, bodyH, D, wallMat, 0, baseY + bodyH / 2, 0);
   }
@@ -491,7 +687,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     }
 
     // Windows per floor (pastel shutters on residential/cozy civic styles)
-    const useShutters = style === "house" || style === "nipa" || style === "store" || style === "chapel" || style === "school" || style === "bahay_bato";
+    const useShutters = style === "house" || style === "nipa" || style === "store" || style === "chapel" || style === "school" || style === "bahay_bato" || style === "bahay_villa";
     const winCount = W >= 3.0 ? 4 : W >= 2.25 ? 3 : 2;
     for (let f = 0; f < floors; f++) {
       const wy = baseY + f * floorH + floorH * 0.54;
@@ -628,10 +824,92 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     g.add(flower2);
   }
 
+  if (addons.includes("parol")) {
+    // 3 traditional glowing Filipino star parol lanterns along the front eaves
+    const eaveY = baseY + bodyH - 0.08;
+    const xs = W >= 2.6 ? [-W * 0.34, 0, W * 0.34] : [-W * 0.28, W * 0.28];
+    xs.forEach((px, idx) => {
+      const pCol = idx % 2 === 0 ? "#E06D53" : "#5AA8A4";
+      const z = D / 2 + 0.34;
+      addBox(g, 0.3, 0.3, 0.08, mats.lampGlowMat, px, eaveY - 0.22, z, false, false);
+      const diam = addBox(g, 0.3, 0.3, 0.09, getMat(pCol, { roughness: 0.48 }), px, eaveY - 0.22, z, false, false);
+      diam.rotation.z = Math.PI / 4;
+      addBox(g, 0.04, 0.2, 0.04, getMat("#E9B44C"), px - 0.08, eaveY - 0.44, z, false, false);
+      addBox(g, 0.04, 0.2, 0.04, getMat("#E06D53"), px + 0.08, eaveY - 0.44, z, false, false);
+    });
+  }
+
+  if (addons.includes("laundry")) {
+    // Side yard bamboo sampayan clothesline with colorful garments & bougainvillea clay pots
+    const sx = W / 2 + 0.42;
+    for (const pz of [-0.55, 0.55]) {
+      addCyl(g, 0.035, 0.045, 1.15, 5, bamboo, sx, 0.57, pz, false);
+      addCyl(g, 0.13, 0.1, 0.2, 6, getMat("#D87A56", { roughness: 0.85 }), sx, 0.1, pz * 1.32, false);
+      const bloom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 0), getMat("#E8879C", { roughness: 0.8 }));
+      bloom.position.set(sx, 0.28, pz * 1.32);
+      g.add(bloom);
+    }
+    addBox(g, 0.025, 0.025, 1.15, mats.drainBoxMat, sx, 1.06, 0, false, false);
+    const shirtCols = ["#FAF2E3", "#8BB8D6", "#F0A899", "#F5D78E"];
+    shirtCols.forEach((hex, idx) => {
+      addBox(g, 0.045, 0.34, 0.22, getMat(hex, { roughness: 0.88 }), sx, 0.86, -0.38 + idx * 0.25, false, false);
+    });
+  }
+
+  if (addons.includes("roof_sign")) {
+    // Painted wooden rooftop signboard with twin warm uplights
+    const signY = Math.min(roofTopY - 0.05, roofBaseY + 0.65);
+    const signW = Math.min(1.65, W * 0.68);
+    addBox(g, 0.06, 0.42, 0.06, mats.drainBoxMat, -signW * 0.36, signY - 0.12, D * 0.36, false);
+    addBox(g, 0.06, 0.42, 0.06, mats.drainBoxMat, signW * 0.36, signY - 0.12, D * 0.36, false);
+    addBox(g, signW, 0.38, 0.09, accentMat, 0, signY + 0.14, D * 0.36, true, false);
+    addBox(g, signW - 0.14, 0.24, 0.11, goldMat, 0, signY + 0.14, D * 0.36, false, false);
+    addBox(g, 0.12, 0.08, 0.12, mats.lampGlowMat, -signW * 0.3, signY - 0.07, D * 0.36 + 0.12, false, false);
+    addBox(g, 0.12, 0.08, 0.12, mats.lampGlowMat, signW * 0.3, signY - 0.07, D * 0.36 + 0.12, false, false);
+  }
+
+  // SimCity BuildIt-style Upgrade Level Visuals (Lv.2–5)
+  if (lv >= 2 && style !== "evac_gym" && style !== "palengke") {
+    // Front sill terracotta flower boxes with colorful marigold/coral blooms
+    const fxSpan = Math.min(W * 0.68, 1.8);
+    for (const fx of [-fxSpan * 0.5, fxSpan * 0.5]) {
+      const boxY = baseY + Math.min(floorH * 0.34, 0.42);
+      addBox(g, 0.44, 0.14, 0.18, getMat("#D87A56", { roughness: 0.85 }), fx, boxY, D / 2 + 0.12, false);
+      const b1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), mats.leafLightMat);
+      b1.position.set(fx - 0.08, boxY + 0.14, D / 2 + 0.12);
+      g.add(b1);
+      const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.085, 0), getMat(fx < 0 ? "#E06D53" : "#E9B44C"));
+      fl.position.set(fx + 0.08, boxY + 0.15, D / 2 + 0.12);
+      g.add(fl);
+    }
+  }
+
+  if (lv >= 4) {
+    // Warm architectural cornice uplights on all 4 upper corners
+    const upY = baseY + bodyH - 0.18;
+    for (const ux of [-W / 2 - 0.03, W / 2 + 0.03]) {
+      for (const uz of [-D / 2 - 0.03, D / 2 + 0.03]) {
+        addBox(g, 0.13, 0.16, 0.13, mats.lampGlowMat, ux, upY, uz, false, false);
+      }
+    }
+  }
+
+  if (lv >= 5) {
+    // Epic Bayanihan Crown cupola + gilded eaves trim band
+    addBox(g, W + 0.24, 0.08, D + 0.24, goldMat, 0, roofBaseY + 0.04, 0, false, false);
+    const crownY = roofTopY + 0.02;
+    addCyl(g, 0.3, 0.36, 0.22, 8, goldMat, 0, crownY + 0.11, 0, false);
+    addCyl(g, 0.19, 0.22, 0.22, 8, mats.lampGlowMat, 0, crownY + 0.31, 0, false);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.34, 8), goldMat);
+    spire.position.y = crownY + 0.56;
+    g.add(spire);
+    roofTopY = crownY + 0.72;
+  }
+
   return {
     proto: flattenProp(g),
     roofTopY,
-    floorClearanceY: 0.08 + stilts * 0.3 + (addons.includes("boat") ? 0.25 : 0),
+    floorClearanceY,
     width: W,
     depth: D,
     hasBoat: addons.includes("boat"),
@@ -1025,6 +1303,89 @@ export function buildPlaceableElement(el, mats, flattenProp) {
     return { proto: flattenProp(g), radius: span * 0.68, hasBeacon: false, hasLamp: true };
   }
 
+  if (el.kind === "spillway") {
+    const span = 1 + lenScale * 2;
+    const crestH = tier === 1 ? 0.52 : tier === 2 ? 0.96 : 1.5;
+    const lipMat = el.variant === "timber" ? mats.woodMat : mats.getSwatch("#5AA8A4", { roughness: 0.45 });
+    // Stepped concrete spillway apron & angled wing walls
+    addBox(g, span, crestH, 0.46, lipMat, 0, crestH / 2, -0.22);
+    addBox(g, span, crestH * 0.58, 0.58, mats.concreteMat, 0, (crestH * 0.58) / 2, 0.25);
+    addBox(g, span + 0.16, crestH * 0.28, 0.65, mats.concreteMat, 0, (crestH * 0.28) / 2, 0.72, false, true);
+    for (const sx of [-span / 2 - 0.16, span / 2 + 0.16]) {
+      addBox(g, 0.34, crestH + 0.34, 1.5, mats.concreteMat, sx, (crestH + 0.34) / 2, 0.18);
+    }
+    // Crisp white foam crest lip reading water spillover
+    addBox(g, span - 0.1, 0.08, 0.24, mats.getSwatch("#F5F9FA", { roughness: 0.35 }), 0, crestH + 0.03, -0.05, false, false);
+    return { proto: flattenProp(g), radius: span * 0.56, hasBeacon: false };
+  }
+
+  if (el.kind === "parol_lamp") {
+    if (el.variant === "gauge") {
+      // PAGASA-inspired striped flood-depth warning pole + solar cap lamp
+      addBox(g, 0.46, 0.14, 0.46, mats.concreteMat, 0, 0.07, 0, false, true);
+      const bands = ["#558B58", "#F4B942", "#E06D53", "#B54535"];
+      for (let i = 0; i < 4; i++) {
+        addCyl(g, 0.09, 0.09, 0.46, 6, getMat(bands[i], { roughness: 0.5 }), 0, 0.35 + i * 0.46, 0);
+      }
+      addBox(g, 0.26, 0.16, 0.26, mats.lampGlowMat, 0, 2.28, 0, false, false);
+      return { proto: flattenProp(g), radius: 0.85, hasBeacon: false, hasLamp: true };
+    }
+    // Traditional glowing Filipino star parol street lantern + tassels
+    addBox(g, 0.38, 0.16, 0.38, mats.concreteMat, 0, 0.08, 0, false, true);
+    addCyl(g, 0.06, 0.08, 2.35, 6, mats.drainBoxMat, 0, 1.25, 0);
+    const starA = addBox(g, 0.72, 0.72, 0.16, mats.lampGlowMat, 0, 2.52, 0, false, false);
+    const starB = addBox(g, 0.72, 0.72, 0.16, accentMat, 0, 2.52, 0, false, false);
+    starB.rotation.z = Math.PI / 4;
+    addBox(g, 0.3, 0.3, 0.22, getMat("#E06D53", { roughness: 0.45 }), 0, 2.52, 0, false, false);
+    addBox(g, 0.07, 0.44, 0.07, getMat("#E06D53"), -0.22, 1.98, 0, false, false);
+    addBox(g, 0.07, 0.44, 0.07, getMat("#5AA8A4"), 0.22, 1.98, 0, false, false);
+    return { proto: flattenProp(g), radius: 1.0, hasBeacon: false, hasLamp: true };
+  }
+
+  if (el.kind === "boardwalk_pier") {
+    const span = 4.2 + lenScale * 1.4;
+    const deckY = 0.56 + (tier - 1) * 0.14;
+    addBox(g, span, 0.18, 2.3, mats.getSwatch("#C89B64", { roughness: 0.86 }), 0, deckY, 0);
+    for (let px = -span / 2 + 0.45; px <= span / 2 - 0.3; px += 1.65) {
+      for (const pz of [-0.9, 0.9]) {
+        addCyl(g, 0.1, 0.12, deckY + 0.5, 6, mats.woodMat, px, (deckY + 0.5) / 2 - 0.2, pz);
+      }
+    }
+    // Back railing posts
+    addBox(g, span - 0.2, 0.07, 0.07, mats.trimMat, 0, deckY + 0.56, -1.04, false);
+    if (el.variant !== "promenade") {
+      // Striped pastel seaside cabanas
+      [-span * 0.24, span * 0.24].forEach((cx, idx) => {
+        const roofCol = idx === 0 ? el.color || "#E06D53" : "#5AA8A4";
+        for (const ox of [-0.62, 0.62]) {
+          for (const oz of [-0.52, 0.52]) {
+            addBox(g, 0.08, 1.25, 0.08, mats.trimMat, cx + ox, deckY + 0.66, oz, false);
+          }
+        }
+        const canopy = new THREE.Mesh(
+          new THREE.ConeGeometry(1.12, 0.68, 4).rotateY(Math.PI / 4),
+          getMat(roofCol, { roughness: 0.72 })
+        );
+        canopy.position.set(cx, deckY + 1.56, 0);
+        canopy.castShadow = true;
+        g.add(canopy);
+        addBox(g, 0.9, 0.12, 0.46, mats.trimMat, cx, deckY + 0.2, 0.28, false);
+      });
+    } else {
+      // Promenade benches & shade umbrellas
+      [-span * 0.26, 0, span * 0.26].forEach((bx) => {
+        addBox(g, 0.92, 0.09, 0.36, mats.woodMat, bx, deckY + 0.36, -0.45);
+        addBox(g, 0.92, 0.24, 0.06, accentMat, bx, deckY + 0.52, -0.6, false);
+      });
+    }
+    // Warm pier lamps at both ends
+    for (const lx of [-span / 2 + 0.36, span / 2 - 0.36]) {
+      addCyl(g, 0.06, 0.075, 2.0, 6, mats.drainBoxMat, lx, deckY + 1.0, 0.85);
+      addBox(g, 0.24, 0.2, 0.24, mats.lampGlowMat, lx, deckY + 2.06, 0.85, false, false);
+    }
+    return { proto: flattenProp(g), radius: span * 0.56, hasBeacon: false, hasLamp: true };
+  }
+
   // rain_garden (Bioswale Rain Planter)
   const size = 1.9 + (lenScale - 1) * 0.4;
   addBox(g, size, 0.28, size, mats.concreteMat, 0, 0.14, 0, false, true);
@@ -1162,3 +1523,128 @@ export function buildTricycleMesh(mats, colorHex = "#E06D53") {
 
   return g;
 }
+
+export function buildFerrisWheelRotor(mats) {
+  const g = new THREE.Group();
+  const rimMat = mats.getSwatch("#FAF5EC", { roughness: 0.45, metalness: 0.25 });
+  const spokeMat = mats.getSwatch("#8C7E74", { roughness: 0.6, metalness: 0.3 });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.085, 8, 28), rimMat);
+  rim.castShadow = true;
+  g.add(rim);
+  const innerRim = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.05, 6, 20), mats.getSwatch("#E9B44C", { roughness: 0.45, metalness: 0.35 }));
+  g.add(innerRim);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.42, 10).rotateX(Math.PI / 2), mats.lampGlowMat);
+  g.add(hub);
+  const gondolaCols = ["#E06D53", "#5AA8A4", "#E9B44C", "#74A878", "#6BA5CE", "#E8879C", "#F4B942", "#9BC19B"];
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    const spoke = addBox(g, 0.06, 4.3, 0.06, spokeMat, 0, 0, 0, false);
+    if (i < 4) spoke.rotation.z = ang;
+    else spoke.visible = false;
+    const gx = Math.cos(ang) * 2.15;
+    const gy = Math.sin(ang) * 2.15;
+    const cab = addBox(g, 0.44, 0.36, 0.44, mats.getSwatch(gondolaCols[i], { roughness: 0.52 }), gx, gy, 0, true, false);
+    cab.userData.isGondola = true;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 6, 6), mats.lampGlowMat);
+    bulb.position.set(gx * 0.92, gy * 0.92, 0.14);
+    g.add(bulb);
+  }
+  return g;
+}
+
+export function buildLighthouseBeam(mats) {
+  const g = new THREE.Group();
+  const beamMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uColor: { value: new THREE.Color(0xffeaa2) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      void main() {
+        // vUv.y = 1 at lighthouse lantern tip, 0 at wide far end
+        float fade = smoothstep(0.0, 0.92, vUv.y) * 0.22;
+        gl_FragColor = vec4(uColor, fade);
+      }
+    `,
+  });
+  const coneA = new THREE.Mesh(new THREE.ConeGeometry(2.1, 10.5, 16, 1, true), beamMat);
+  coneA.rotation.z = Math.PI / 2;
+  coneA.position.x = 5.25;
+  g.add(coneA);
+  const coneB = coneA.clone();
+  coneB.rotation.z = -Math.PI / 2;
+  coneB.position.x = -5.25;
+  g.add(coneB);
+  void mats;
+  return g;
+}
+
+export function buildDogMesh(mats, coatHex = "#C8955C") {
+  const g = new THREE.Group();
+  const coat = mats.getSwatch(coatHex, { roughness: 0.9 });
+  const snout = mats.getSwatch("#3A2B24", { roughness: 0.85 });
+  // Body & legs
+  addBox(g, 0.28, 0.22, 0.52, coat, 0, 0.24, 0, true, false);
+  for (const [lx, lz] of [[-0.09, 0.16], [0.09, 0.16], [-0.09, -0.16], [0.09, -0.16]]) {
+    addBox(g, 0.075, 0.16, 0.075, coat, lx, 0.08, lz, false, false);
+  }
+  // Head, muzzle, floppy ears
+  addBox(g, 0.24, 0.22, 0.24, coat, 0, 0.39, 0.28, true, false);
+  addBox(g, 0.12, 0.1, 0.12, mats.getSwatch("#F3E5CF", { roughness: 0.88 }), 0, 0.34, 0.42, false, false);
+  addBox(g, 0.06, 0.05, 0.04, snout, 0, 0.36, 0.49, false, false);
+  for (const ex of [-0.11, 0.11]) {
+    addBox(g, 0.06, 0.12, 0.08, snout, ex, 0.44, 0.24, false, false);
+  }
+  // Wagging tail
+  const tail = addBox(g, 0.06, 0.24, 0.06, coat, 0, 0.39, -0.28, false, false);
+  tail.rotation.x = -0.55;
+  g.userData.tailMesh = tail;
+  return g;
+}
+
+export function buildDuckMesh(mats) {
+  const g = new THREE.Group();
+  const body = mats.getSwatch("#F7F1E5", { roughness: 0.88 });
+  const beak = mats.getSwatch("#E9963A", { roughness: 0.65 });
+  const wing = mats.getSwatch("#D8CEBE", { roughness: 0.9 });
+  addBox(g, 0.24, 0.18, 0.34, body, 0, 0.12, 0, true, false);
+  addBox(g, 0.05, 0.11, 0.22, wing, -0.13, 0.14, -0.02, false, false);
+  addBox(g, 0.05, 0.11, 0.22, wing, 0.13, 0.14, -0.02, false, false);
+  addBox(g, 0.15, 0.16, 0.15, body, 0, 0.26, 0.16, true, false);
+  addBox(g, 0.09, 0.05, 0.12, beak, 0, 0.24, 0.27, false, false);
+  return g;
+}
+
+export function buildCarabaoMesh(mats) {
+  const g = new THREE.Group();
+  const hide = mats.getSwatch("#4F5258", { roughness: 0.92 });
+  const horn = mats.getSwatch("#CFC5B4", { roughness: 0.65 });
+  addBox(g, 0.68, 0.56, 1.2, hide, 0, 0.62, 0, true, true);
+  for (const [lx, lz] of [[-0.22, 0.38], [0.22, 0.38], [-0.22, -0.38], [0.22, -0.38]]) {
+    addBox(g, 0.16, 0.38, 0.16, hide, lx, 0.19, lz, true, false);
+  }
+  addBox(g, 0.44, 0.4, 0.44, hide, 0, 0.78, 0.72, true, false);
+  // Iconic wide curved carabao horns
+  for (const sgn of [-1, 1]) {
+    const h = addBox(g, 0.36, 0.08, 0.09, horn, sgn * 0.3, 0.96, 0.68, false, false);
+    h.rotation.z = sgn * 0.38;
+    h.rotation.y = -sgn * 0.25;
+  }
+  const tail = addBox(g, 0.08, 0.38, 0.08, hide, 0, 0.55, -0.64, false, false);
+  tail.rotation.x = 0.22;
+  g.userData.tailMesh = tail;
+  return g;
+}
+

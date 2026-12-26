@@ -23,6 +23,11 @@ import {
   buildPlaceableElement,
   buildResidentMesh,
   buildTricycleMesh,
+  buildFerrisWheelRotor,
+  buildLighthouseBeam,
+  buildDogMesh,
+  buildDuckMesh,
+  buildCarabaoMesh,
 } from "./buildingFactory";
 
 // ── Paralives Colored-Pencil Outline & Warm Storybook Shader ─────────────────
@@ -39,6 +44,8 @@ const ParalivesStylizeShader = {
     cameraFar: { value: 1000.0 },
     uInkStrength: { value: 0.62 },
     uWarmth: { value: 0.18 },
+    uTiltShift: { value: 0.0 },
+    uVignette: { value: 0.16 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -56,6 +63,8 @@ const ParalivesStylizeShader = {
     uniform float cameraFar;
     uniform float uInkStrength;
     uniform float uWarmth;
+    uniform float uTiltShift;
+    uniform float uVignette;
     varying vec2 vUv;
 
     float linearizeDepth(float d) {
@@ -68,16 +77,32 @@ const ParalivesStylizeShader = {
     }
 
     void main() {
+      vec2 texel = 1.0 / max(resolution, vec2(1.0));
       vec4 baseCol = texture2D(tDiffuse, vUv);
+
+      // Tiny Glade-inspired diorama tilt-shift focus band blur near top & bottom
+      if (uTiltShift > 0.01) {
+        float blurBand = smoothstep(0.16, 0.50, abs(vUv.y - 0.50)) * uTiltShift;
+        if (blurBand > 0.01) {
+          float rad = blurBand * 5.2;
+          vec3 acc = baseCol.rgb * 0.28;
+          acc += texture2D(tDiffuse, clamp(vUv + vec2(0.0, texel.y * rad), 0.001, 0.999)).rgb * 0.20;
+          acc += texture2D(tDiffuse, clamp(vUv - vec2(0.0, texel.y * rad), 0.001, 0.999)).rgb * 0.20;
+          acc += texture2D(tDiffuse, clamp(vUv + vec2(texel.x * rad * 0.7, texel.y * rad * 0.7), 0.001, 0.999)).rgb * 0.16;
+          acc += texture2D(tDiffuse, clamp(vUv - vec2(texel.x * rad * 0.7, texel.y * rad * 0.7), 0.001, 0.999)).rgb * 0.16;
+          baseCol.rgb = acc;
+        }
+      }
+
       float dC = texture2D(tDepth, vUv).x;
 
-      // Sky dome untouched
+      // Sky dome untouched except gentle vignette
       if (dC >= 0.9994) {
-        gl_FragColor = baseCol;
+        float vigSky = 1.0 - smoothstep(0.45, 0.92, length(vUv - 0.5) * 1.38) * uVignette * 0.55;
+        gl_FragColor = vec4(baseCol.rgb * mix(vec3(0.95, 0.90, 0.84), vec3(1.0), vigSky), baseCol.a);
         return;
       }
 
-      vec2 texel = 1.0 / max(resolution, vec2(1.0));
       float zC = linearizeDepth(dC);
       float zL = viewZAt(vUv - vec2(texel.x, 0.0));
       float zR = viewZAt(vUv + vec2(texel.x, 0.0));
@@ -109,6 +134,10 @@ const ParalivesStylizeShader = {
       col = mix(col, col * warmTint + vec3(0.014, 0.010, 0.006) * (1.0 - smoothstep(0.0, 0.55, luma)), uWarmth);
       // Slight gentle pastel desaturation only in deep harsh hues
       col = mix(vec3(luma), col, 1.04 - uWarmth * 0.14);
+
+      // Subtle warm oat-sepia corner framing vignette
+      float vig = 1.0 - smoothstep(0.42, 0.94, length(vUv - 0.5) * 1.38) * uVignette;
+      col *= mix(vec3(0.92, 0.86, 0.79), vec3(1.0), vig);
 
       gl_FragColor = vec4(max(col, vec3(0.0)), baseCol.a);
     }
@@ -327,6 +356,9 @@ export default function ThreeCanvas({
   timeOfDay = "day",
   visualStyle = "ink",
   overlayMode = "none",
+  sunAzimuth = 42,
+  cameraFov = 40,
+  tiltShift = false,
   brushRadius = 3,
   brushMode = "freehand",
   autoFaceStreet = true,
@@ -339,6 +371,7 @@ export default function ThreeCanvas({
   onPlaceItem,
   onResidentStats,
   onResidentInspect,
+  onPetFauna,
   onStrokeStart,
   onDragStart,
   onStopFollow,
@@ -362,6 +395,9 @@ export default function ThreeCanvas({
   const timeOfDayRef = useRef(timeOfDay);
   const visualStyleRef = useRef(visualStyle);
   const overlayModeRef = useRef(overlayMode);
+  const sunAzimuthRef = useRef(sunAzimuth);
+  const cameraFovRef = useRef(cameraFov);
+  const tiltShiftRef = useRef(tiltShift);
   const brushRadiusRef = useRef(brushRadius);
   const brushModeRef = useRef(brushMode);
   const autoFaceStreetRef = useRef(autoFaceStreet);
@@ -382,6 +418,7 @@ export default function ThreeCanvas({
   const onPlaceItemRef = useRef(onPlaceItem);
   const onResidentStatsRef = useRef(onResidentStats);
   const onResidentInspectRef = useRef(onResidentInspect);
+  const onPetFaunaRef = useRef(onPetFauna);
   const onStrokeStartRef = useRef(onStrokeStart);
   const onDragStartRef = useRef(onDragStart);
   const onStopFollowRef = useRef(onStopFollow);
@@ -400,6 +437,9 @@ export default function ThreeCanvas({
   timeOfDayRef.current = timeOfDay;
   visualStyleRef.current = visualStyle;
   overlayModeRef.current = overlayMode;
+  sunAzimuthRef.current = sunAzimuth;
+  cameraFovRef.current = cameraFov;
+  tiltShiftRef.current = tiltShift;
   brushRadiusRef.current = brushRadius;
   brushModeRef.current = brushMode;
   autoFaceStreetRef.current = autoFaceStreet;
@@ -420,6 +460,7 @@ export default function ThreeCanvas({
   onPlaceItemRef.current = onPlaceItem;
   onResidentStatsRef.current = onResidentStats;
   onResidentInspectRef.current = onResidentInspect;
+  onPetFaunaRef.current = onPetFauna;
   onStrokeStartRef.current = onStrokeStart;
   onDragStartRef.current = onDragStart;
   onStopFollowRef.current = onStopFollow;
@@ -461,10 +502,10 @@ export default function ThreeCanvas({
     try {
       const gl = renderer.getContext();
       const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-      if (dbg) {
-        const renStr = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "");
-        isSoftwareGL = /swiftshader|llvmpipe|software|angle.*swift/i.test(renStr);
-      }
+      const renStr = String(
+        dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || ""
+      );
+      isSoftwareGL = /swiftshader|llvmpipe|software|angle.*swift/i.test(renStr);
     } catch {
       isSoftwareGL = false;
     }
@@ -494,7 +535,7 @@ export default function ThreeCanvas({
       thickness: 5.0,
       distanceExponent: 0.7,
       scale: 1.3,
-      samples: isSoftwareGL ? 8 : 16,
+      samples: isSoftwareGL ? 6 : 16,
       screenSpaceRadius: false,
     });
     gtao.blendIntensity = 0.78;
@@ -769,11 +810,122 @@ export default function ThreeCanvas({
     // triangles catch the light differently, which corrugates every slope into a
     // herringbone of ribs — very obvious on riverbanks and coasts. The low-poly
     // character lives in the props and the coarse heightmap, not in the normals.
+    // Shared painterly gouache grain & stylized water shader patches (Three.js 0.185.1)
+    const waterShaderUniforms = {
+      uTime: { value: 0 },
+      uStorm: { value: 0 },
+      uNight: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.55, 0.72, -0.45).normalize() },
+    };
+    const applyTerrainGrainShader = (mat) => {
+      mat.customProgramCacheKey = () => "habagat-terr-grain-v1";
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace("void main() {", "varying vec3 vTerrWorldPos;\nvoid main() {")
+          .replace(
+            "#include <worldpos_vertex>",
+            "#include <worldpos_vertex>\nvTerrWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;"
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "void main() {",
+            `varying vec3 vTerrWorldPos;
+float terrHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+float terrVNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(terrHash(i + vec2(0.0, 0.0)), terrHash(i + vec2(1.0, 0.0)), u.x),
+    mix(terrHash(i + vec2(0.0, 1.0)), terrHash(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+void main() {`
+          )
+          .replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>
+float gFine = terrVNoise(vTerrWorldPos.xz * 1.35) - 0.5;
+float gBroad = terrVNoise(vTerrWorldPos.xz * 0.24 + vec2(17.3, 9.1)) - 0.5;
+diffuseColor.rgb *= (1.0 + gFine * 0.046 + gBroad * 0.038);`
+          );
+      };
+    };
+    const applyStylizedWaterShader = (mat) => {
+      mat.customProgramCacheKey = () => "habagat-water-stylized-v1";
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = waterShaderUniforms.uTime;
+        shader.uniforms.uStorm = waterShaderUniforms.uStorm;
+        shader.uniforms.uNight = waterShaderUniforms.uNight;
+        shader.uniforms.uSunDir = waterShaderUniforms.uSunDir;
+        shader.vertexShader = shader.vertexShader
+          .replace("void main() {", "varying vec3 vWaterWorldPos;\nvoid main() {")
+          .replace(
+            "#include <worldpos_vertex>",
+            "#include <worldpos_vertex>\nvWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;"
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "void main() {",
+            `uniform float uTime;
+uniform float uStorm;
+uniform float uNight;
+uniform vec3 uSunDir;
+varying vec3 vWaterWorldPos;
+float watHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+float watNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(watHash(i + vec2(0.0, 0.0)), watHash(i + vec2(1.0, 0.0)), u.x),
+    mix(watHash(i + vec2(0.0, 1.0)), watHash(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+void main() {`
+          )
+          .replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>
+// Stylized shoreline foam lace where water meets shallow ground
+float edgeBand = smoothstep(0.06, 0.22, diffuseColor.a) * (1.0 - smoothstep(0.42, 0.72, diffuseColor.a));
+float laceA = watNoise(vWaterWorldPos.xz * 1.45 + vec2(uTime * 0.35, -uTime * 0.22));
+float laceB = watNoise(vWaterWorldPos.xz * 2.8 - vec2(uTime * 0.48, uTime * 0.31));
+float waveCrest = sin(uTime * 2.1 + vWaterWorldPos.x * 0.55 + vWaterWorldPos.z * 0.48) * 0.5 + 0.5;
+float foamLace = edgeBand * smoothstep(0.32, 0.72, laceA * 0.65 + laceB * 0.35 + waveCrest * 0.28) * (0.72 + uStorm * 0.25);
+
+// Drifting sea-glass caustics shimmer inside shallow coastal water
+float shallowMask = smoothstep(0.12, 0.35, diffuseColor.a) * (1.0 - smoothstep(0.62, 0.94, diffuseColor.a));
+float caust1 = watNoise(vWaterWorldPos.xz * 0.95 + vec2(uTime * 0.42, uTime * 0.28));
+float caust2 = watNoise(vWaterWorldPos.xz * 1.25 - vec2(uTime * 0.34, -uTime * 0.4));
+float caustics = pow(max(0.0, 1.0 - abs(caust1 - caust2) * 2.6), 3.0) * shallowMask * (0.36 * (1.0 - uNight * 0.6));
+
+// Fresnel sky sheen & sunlit/moonlit water sparkles
+vec3 viewDirW = normalize(cameraPosition - vWaterWorldPos);
+float fresnel = pow(1.0 - clamp(viewDirW.y, 0.0, 1.0), 3.0);
+vec3 skyTint = mix(vec3(0.68, 0.89, 0.95), vec3(0.24, 0.34, 0.48), uNight);
+skyTint = mix(skyTint, vec3(0.55, 0.62, 0.68), uStorm * 0.75);
+vec3 halfDir = normalize(uSunDir + viewDirW);
+float specSpark = pow(max(0.0, halfDir.y), 90.0) * (0.65 + 0.45 * laceB) * (1.0 - uStorm * 0.65);
+float microGlint = smoothstep(0.84, 0.96, watNoise(vWaterWorldPos.xz * 2.2 + vec2(uTime * 0.9, -uTime * 0.6))) * (1.0 - uStorm * 0.7) * (0.28 + 0.14 * (1.0 - uNight));
+
+diffuseColor.rgb = mix(diffuseColor.rgb, skyTint, fresnel * 0.28 * step(0.05, diffuseColor.a));
+diffuseColor.rgb += vec3(0.46, 0.74, 0.70) * caustics;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.96, 0.93), clamp(foamLace, 0.0, 0.88));
+diffuseColor.rgb += mix(vec3(1.0, 0.96, 0.82), vec3(0.75, 0.86, 1.0), uNight) * (specSpark + microGlint * 0.35) * smoothstep(0.08, 0.25, diffuseColor.a);
+diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
+          );
+      };
+    };
+
     const terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.85,
       metalness: 0.05,
     });
+    applyTerrainGrainShader(terrainMat);
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.receiveShadow = true;
     terrainMesh.castShadow = true;
@@ -925,6 +1077,7 @@ export default function ThreeCanvas({
       metalness: 0.05,
       side: THREE.DoubleSide,
     });
+    applyTerrainGrainShader(outMat);
     const outerMesh = new THREE.Mesh(outGeo, outMat);
     // Deliberately NOT receiveShadow: the shadow frustum only covers the play
     // area, and sampling it out here paints a hard straight frustum edge across
@@ -964,6 +1117,7 @@ export default function ThreeCanvas({
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    applyStylizedWaterShader(owMat);
     const outerWater = new THREE.Mesh(owGeo, owMat);
     outerWater.renderOrder = 1;
     scene.add(outerWater);
@@ -1086,6 +1240,7 @@ export default function ThreeCanvas({
       metalness: 0.2,
       depthWrite: false,
     });
+    applyStylizedWaterShader(waterMat);
     {
       const wn = waterGeo.attributes.normal.array;
       for (let k = 0; k < wn.length; k += 3) { wn[k] = 0; wn[k + 1] = 1; wn[k + 2] = 0; }
@@ -1178,10 +1333,25 @@ export default function ThreeCanvas({
     selectionGroup.add(clearanceDisc);
     scene.add(selectionGroup);
 
-    // 13c. Ghost Placement Preview Group
+    // 13c. Ghost Placement Preview Group (+ subtle specialization boost radius ring)
     const ghostGroup = new THREE.Group();
     ghostGroup.visible = false;
     scene.add(ghostGroup);
+
+    const ghostBoostRingMat = new THREE.MeshBasicMaterial({
+      color: 0xe9b44c,
+      transparent: true,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ghostBoostRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.92, 1.0, 48).rotateX(-Math.PI / 2),
+      ghostBoostRingMat
+    );
+    ghostBoostRing.visible = false;
+    ghostBoostRing.renderOrder = 4;
+    scene.add(ghostBoostRing);
 
     // 13d. Data Lens Overlay & Selected Resident Ring & Build Puff Pool
     const overlayGroup = new THREE.Group();
@@ -1229,12 +1399,19 @@ export default function ThreeCanvas({
     const rescueFleetGroup = new THREE.Group();
     scene.add(rescueFleetGroup);
 
-    // Hide translucent gizmos & aerial ambience during GTAO depth/normal rendering
+    const meadowGroup = new THREE.Group();
+    scene.add(meadowGroup);
+
+    const faunaGroup = new THREE.Group();
+    scene.add(faunaGroup);
+
+    // Hide translucent gizmos, meadow tufts & aerial ambience during GTAO depth/normal rendering
     // so they never cast fake solid AO shadows or colored-pencil outline rings.
     const hideForGBuffer = [
       brushRing,
       selectionGroup,
       ghostGroup,
+      ghostBoostRing,
       overlayGroup,
       residentRing,
       puffGroup,
@@ -1243,13 +1420,22 @@ export default function ThreeCanvas({
       birdGroup,
       fireflyGroup,
       flowGroup,
+      meadowGroup,
     ];
     const origGtaoRender = gtao.render.bind(gtao);
     gtao.render = (r, wb, rb, dt, ma) => {
       const vis = hideForGBuffer.map((o) => o.visible);
       for (let i = 0; i < hideForGBuffer.length; i++) hideForGBuffer[i].visible = false;
+      const savedBeams = [];
+      for (const entry of houseEntries.values()) {
+        if (entry.lightBeam && entry.lightBeam.visible) {
+          savedBeams.push(entry.lightBeam);
+          entry.lightBeam.visible = false;
+        }
+      }
       origGtaoRender(r, wb, rb, dt, ma);
       for (let i = 0; i < hideForGBuffer.length; i++) hideForGBuffer[i].visible = vis[i];
+      for (let i = 0; i < savedBeams.length; i++) savedBeams[i].visible = true;
     };
 
     // 14. Low-Poly Props Groups
@@ -2699,6 +2885,166 @@ export default function ThreeCanvas({
     let lastResidentReport = 0;
     let lastFrameTime = 0;
 
+    // ── Tiny Glade Swaying Meadow (Instanced grass tufts + pastel wildflowers) ──
+    const meadowGrassCount = 380;
+    const meadowFlowerCount = 150;
+    const meadowUniforms = { uTime: { value: 0 }, uWind: { value: 1.0 } };
+    const tuftParts = [];
+    for (let b = 0; b < 3; b++) {
+      const ang = (b / 3) * Math.PI * 2;
+      const blade = new THREE.ConeGeometry(0.065, 0.34 + (b === 1 ? 0.08 : 0), 3);
+      blade.translate(Math.cos(ang) * 0.08, 0.17, Math.sin(ang) * 0.08);
+      blade.rotateZ((b - 1) * 0.22);
+      tuftParts.push(blade.index ? blade.toNonIndexed() : blade);
+    }
+    const meadowGrassGeo = mergeGeometries(tuftParts, false);
+    const meadowGrassMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.9,
+      metalness: 0.0,
+    });
+    meadowGrassMat.customProgramCacheKey = () => "habagat-meadow-sway-v1";
+    meadowGrassMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = meadowUniforms.uTime;
+      shader.uniforms.uWind = meadowUniforms.uWind;
+      shader.vertexShader = shader.vertexShader
+        .replace("void main() {", "uniform float uTime;\nuniform float uWind;\nvoid main() {")
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+float mPhase = instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.38;
+float mBend = max(0.0, position.y) * sin(uTime * (1.8 + uWind * 1.4) + mPhase) * (0.09 + uWind * 0.12);
+transformed.x += mBend;`
+        );
+    };
+    const meadowGrassInst = new THREE.InstancedMesh(meadowGrassGeo, meadowGrassMat, meadowGrassCount);
+    meadowGrassInst.count = 0;
+    meadowGrassInst.frustumCulled = false;
+    meadowGrassInst.receiveShadow = true;
+    meadowGroup.add(meadowGrassInst);
+
+    const meadowFlowerGeo = new THREE.DodecahedronGeometry(0.11, 0);
+    meadowFlowerGeo.translate(0, 0.26, 0);
+    const meadowFlowerMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.82,
+      metalness: 0.0,
+    });
+    meadowFlowerMat.customProgramCacheKey = () => "habagat-meadow-sway-v1";
+    meadowFlowerMat.onBeforeCompile = meadowGrassMat.onBeforeCompile;
+    const meadowFlowerInst = new THREE.InstancedMesh(meadowFlowerGeo, meadowFlowerMat, meadowFlowerCount);
+    meadowFlowerInst.count = 0;
+    meadowFlowerInst.frustumCulled = false;
+    meadowGroup.add(meadowFlowerInst);
+    const meadowBloomPalette = [0xe06d53, 0xfaf2e3, 0xe9b44c];
+    let lastMeadowRefresh = -10;
+    const meadowRng = seededRng(strSeed("meadow:" + presetType));
+    const meadowSeeds = [];
+    for (let m = 0; m < 1800; m++) {
+      meadowSeeds.push({
+        gx: 2 + Math.floor(meadowRng() * (W - 4)),
+        gy: 2 + Math.floor(meadowRng() * (H - 4)),
+        jx: (meadowRng() - 0.5) * 0.72,
+        jz: (meadowRng() - 0.5) * 0.72,
+        ry: meadowRng() * Math.PI * 2,
+        s: 0.72 + meadowRng() * 0.65,
+        col: meadowBloomPalette[m % meadowBloomPalette.length],
+        isFlower: m % 3 === 0,
+      });
+    }
+    const _mDummy = new THREE.Object3D();
+    const _mColor = new THREE.Color();
+    const refreshMeadow = (simObj) => {
+      if (!simObj) return;
+      const hs = housesRef.current;
+      let gIdx = 0;
+      let fIdx = 0;
+      for (let i = 0; i < meadowSeeds.length && (gIdx < meadowGrassCount || fIdx < meadowFlowerCount); i++) {
+        const sd = meadowSeeds[i];
+        const idx = sd.gy * W + sd.gx;
+        const e = simObj.elev[idx];
+        const w = simObj.water[idx];
+        const pv = simObj.pave ? simObj.pave[idx] : 0;
+        if (e <= 0.38 || pv !== 0 || simObj.mang[idx] || w >= 0.03) continue;
+        if (hs.some((h) => Math.hypot(h.x - sd.gx, h.y - sd.gy) < 2.3)) continue;
+        const wx = sd.gx - W / 2 + 0.5 + sd.jx;
+        const wz = sd.gy - H / 2 + 0.5 + sd.jz;
+        _mDummy.position.set(wx, e - 0.02, wz);
+        _mDummy.rotation.set(0, sd.ry, 0);
+        _mDummy.scale.set(sd.s, sd.s * (0.9 + (i % 5) * 0.08), sd.s);
+        _mDummy.updateMatrix();
+        if (sd.isFlower && fIdx < meadowFlowerCount) {
+          meadowFlowerInst.setMatrixAt(fIdx, _mDummy.matrix);
+          _mColor.setHex(sd.col);
+          meadowFlowerInst.setColorAt(fIdx, _mColor);
+          fIdx++;
+        } else if (gIdx < meadowGrassCount) {
+          meadowGrassInst.setMatrixAt(gIdx, _mDummy.matrix);
+          const shade = 0.88 + (i % 6) * 0.04;
+          _mColor.setRGB(0.50 * shade, 0.74 * shade, 0.39 * shade);
+          meadowGrassInst.setColorAt(gIdx, _mColor);
+          gIdx++;
+        }
+      }
+      meadowGrassInst.count = gIdx;
+      meadowGrassInst.instanceMatrix.needsUpdate = true;
+      if (meadowGrassInst.instanceColor) meadowGrassInst.instanceColor.needsUpdate = true;
+      meadowFlowerInst.count = fIdx;
+      meadowFlowerInst.instanceMatrix.needsUpdate = true;
+      if (meadowFlowerInst.instanceColor) meadowFlowerInst.instanceColor.needsUpdate = true;
+    };
+
+    // ── Living Interactive Barangay Fauna (Pettable Askal, Itik & Carabao) ───
+    const fauna = [];
+    const faunaSpecs = [
+      { id: "dog-1", species: "dog", name: "Bantay", coat: "#C8955C" },
+      { id: "dog-2", species: "dog", name: "Brownie", coat: "#8D5B3C" },
+      { id: "dog-3", species: "dog", name: "Tagpi", coat: "#E6DAC8" },
+      { id: "dog-4", species: "dog", name: "Choco", coat: "#5C3D2E" },
+      { id: "duck-1", species: "duck", name: "Itik Puti" },
+      { id: "duck-2", species: "duck", name: "Itik Pula" },
+      { id: "duck-3", species: "duck", name: "Sisiw" },
+      { id: "carabao-1", species: "carabao", name: "Kalabaw" },
+      { id: "carabao-2", species: "carabao", name: "Karding" },
+    ];
+    const faunaRng = seededRng(strSeed("fauna:" + presetType));
+    for (let f = 0; f < faunaSpecs.length; f++) {
+      const sp = faunaSpecs[f];
+      const fMesh =
+        sp.species === "dog"
+          ? buildDogMesh(factoryMats, sp.coat)
+          : sp.species === "duck"
+          ? buildDuckMesh(factoryMats)
+          : buildCarabaoMesh(factoryMats);
+      fMesh.userData = { pickKind: "fauna", pickId: sp.id, faunaName: sp.name, species: sp.species };
+      fMesh.traverse((ch) => {
+        if (ch.isMesh) ch.userData = { pickKind: "fauna", pickId: sp.id, faunaName: sp.name, species: sp.species };
+      });
+      faunaGroup.add(fMesh);
+      const sx = 24 + faunaRng() * 48;
+      const sy = 16 + faunaRng() * 32;
+      fauna.push({
+        ...sp,
+        mesh: fMesh,
+        x: sx,
+        y: sy,
+        tx: sx,
+        ty: sy,
+        wait: faunaRng() * 2,
+        phase: faunaRng() * Math.PI * 2,
+        hopAge: 0,
+      });
+    }
+    const triggerFaunaPet = (id) => {
+      const fn = fauna.find((it) => it.id === id);
+      if (!fn) return;
+      fn.hopAge = 0.55;
+      const fwx = fn.x - W / 2 + 0.5;
+      const fwz = fn.y - H / 2 + 0.5;
+      spawnPuffBurst(fwx, fn.mesh.position.y + 0.4, fwz, 0xf29f96);
+      onPetFaunaRef.current?.({ id: fn.id, name: fn.name, species: fn.species });
+    };
+
     // 15. Main Animation Render Loop
     let animId;
     let clock = new THREE.Clock();
@@ -2710,8 +3056,14 @@ export default function ThreeCanvas({
     const _tgtSun = new THREE.Color();
     const _tgtSunPos = new THREE.Vector3();
 
+    let lastRenderWall = 0;
     const animate = () => {
       animId = requestAnimationFrame(animate);
+      if (isSoftwareGL) {
+        const nowWall = performance.now();
+        if (nowWall - lastRenderWall < 150) return;
+        lastRenderWall = nowWall;
+      }
       const time = clock.getElapsedTime();
       const dt = Math.min(0.05, Math.max(0.001, time - lastFrameTime));
       lastFrameTime = time;
@@ -2853,18 +3205,43 @@ export default function ThreeCanvas({
       _tgtDir.setHex(tgtDirCol);
       dirLight.color.lerp(_tgtDir, 0.05);
 
-      // Update Paralives stylize pass (Ink / Pastel / Clean) & gentle bloom
+      // Smooth Photo Studio FOV lens zoom (Tiny Glade camera control)
+      const tgtFov = Math.max(24, Math.min(62, cameraFovRef.current || 40));
+      if (Math.abs(camera.fov - tgtFov) > 0.08) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, tgtFov, 0.14);
+        camera.updateProjectionMatrix();
+      }
+
+      // Update Paralives stylize pass (Ink / Pastel / Diorama Tilt / Clean) & gentle bloom
       const vStyle = visualStyleRef.current || "ink";
-      const tgtInk = vStyle === "ink" ? 0.62 : vStyle === "pastel" ? 0.24 : 0.0;
-      const tgtWarm = vStyle === "pastel" ? 0.26 : vStyle === "ink" ? 0.18 : 0.05;
+      const tgtInk = vStyle === "ink" ? 0.62 : vStyle === "diorama" ? 0.56 : vStyle === "pastel" ? 0.24 : 0.0;
+      const tgtWarm = vStyle === "pastel" ? 0.26 : vStyle === "diorama" ? 0.22 : vStyle === "ink" ? 0.18 : 0.05;
+      const tgtTilt = tiltShiftRef.current || vStyle === "diorama" ? 0.92 : 0.0;
       stylizePass.uniforms.uInkStrength.value = THREE.MathUtils.lerp(stylizePass.uniforms.uInkStrength.value, tgtInk, 0.12);
       stylizePass.uniforms.uWarmth.value = THREE.MathUtils.lerp(
         stylizePass.uniforms.uWarmth.value,
         mood === "night" ? tgtWarm * 0.45 : isStorm ? tgtWarm * 0.35 : tgtWarm,
         0.08
       );
+      stylizePass.uniforms.uTiltShift.value = THREE.MathUtils.lerp(stylizePass.uniforms.uTiltShift.value, tgtTilt, 0.12);
+      stylizePass.uniforms.uVignette.value = THREE.MathUtils.lerp(
+        stylizePass.uniforms.uVignette.value,
+        vStyle === "diorama" ? 0.28 : vStyle === "clean" ? 0.06 : 0.16,
+        0.08
+      );
       const tgtBloom = (mood === "night" ? 0.26 : mood === "sunset" ? 0.22 : isStorm ? 0.14 : 0.13) + (vStyle === "pastel" ? 0.05 : 0);
       bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, tgtBloom, 0.08);
+
+      // Update shared stylized water & swaying meadow shader uniforms
+      waterShaderUniforms.uTime.value = time;
+      waterShaderUniforms.uStorm.value = THREE.MathUtils.lerp(waterShaderUniforms.uStorm.value, isStorm ? 1 : wetness * 0.55, 0.06);
+      waterShaderUniforms.uNight.value = THREE.MathUtils.lerp(waterShaderUniforms.uNight.value, mood === "night" ? 1 : mood === "sunset" ? 0.35 : 0, 0.05);
+      meadowUniforms.uTime.value = time;
+      meadowUniforms.uWind.value = THREE.MathUtils.lerp(meadowUniforms.uWind.value, isStorm ? 1.8 : hasRain ? 0.95 : 0.35, 0.04);
+      if (time - lastMeadowRefresh > 2.5) {
+        lastMeadowRefresh = time;
+        refreshMeadow(sim);
+      }
 
       // Cozy window & lamp emissive glow during sunset, night, and storm
       const tgtWinGlow = mood === "night" ? TIME_ENV.night.winEmissive : mood === "sunset" ? TIME_ENV.sunset.winEmissive : isStorm ? 1.45 : 0.25;
@@ -2886,14 +3263,22 @@ export default function ThreeCanvas({
         dirLight.intensity = THREE.MathUtils.lerp(dirLight.intensity, tgtDirInt, 0.1);
       }
 
+      // Rotate directional key sun & sky sun disc by live sunAzimuth (default 42°)
+      const azRad = ((sunAzimuthRef.current ?? 42) * Math.PI) / 180;
+      const dDist = 56.6;
+      const dElev = mood === "sunset" ? 26 : 62;
+      dirLight.position.set(Math.sin(azRad) * dDist, dElev, Math.cos(azRad) * dDist);
+      waterShaderUniforms.uSunDir.value.copy(dirLight.position).normalize();
+
       if (tEnv) {
-        _tgtSunPos.set(...tEnv.sunPos);
-        sunMesh.position.lerp(_tgtSunPos, 0.05);
+        const sDist = Math.hypot(tEnv.sunPos[0], tEnv.sunPos[2]);
+        _tgtSunPos.set(Math.sin(azRad) * sDist, tEnv.sunPos[1], -Math.cos(azRad) * sDist);
+        sunMesh.position.lerp(_tgtSunPos, 0.08);
         _tgtSun.setHex(tEnv.sunColor);
         sunMat.color.lerp(_tgtSun, 0.05);
       } else {
-        _tgtSunPos.set(150, 200, -170);
-        sunMesh.position.lerp(_tgtSunPos, 0.05);
+        _tgtSunPos.set(Math.sin(azRad) * 226, 200, -Math.cos(azRad) * 226);
+        sunMesh.position.lerp(_tgtSunPos, 0.08);
         _tgtSun.setHex(0xffd166);
         sunMat.color.lerp(_tgtSun, 0.05);
       }
@@ -3706,8 +4091,28 @@ export default function ThreeCanvas({
             house.add(boatMesh);
           }
 
+          // Animated Perya Fiesta Wheel rotor
+          let ferrisRotor = null;
+          if (buildInfo.hasFerrisRotor) {
+            ferrisRotor = buildFerrisWheelRotor(factoryMats);
+            ferrisRotor.position.set(0, buildInfo.wheelCenterY || 3.25, 0);
+            ferrisRotor.traverse((ch) => {
+              if (ch.isMesh) ch.userData = { ...ch.userData, pickKind: "house", pickId: h.id };
+            });
+            house.add(ferrisRotor);
+          }
+
+          // Rotating Cape Bojeador Lighthouse beam
+          let lightBeam = null;
+          if (buildInfo.hasLightBeam) {
+            lightBeam = buildLighthouseBeam(factoryMats);
+            lightBeam.position.set(0, buildInfo.beaconY || 4.8, 0);
+            lightBeam.visible = false;
+            house.add(lightBeam);
+          }
+
           hseGroup.add(house);
-          entry = { group: house, sig, spec: buildInfo, boatMesh, flagMesh: flag, popAge: 0 };
+          entry = { group: house, sig, spec: buildInfo, boatMesh, ferrisRotor, lightBeam, flagMesh: flag, popAge: 0 };
           houseEntries.set(h.id, entry);
           const pwx = h.x - W / 2 + 0.5;
           const pwz = h.y - H / 2 + 0.5;
@@ -3739,8 +4144,28 @@ export default function ThreeCanvas({
           entry.boatMesh.position.y = floatOffset;
           entry.boatMesh.rotation.z = wDepth > 0.04 ? swellAt(wx + 0.8, wz, time) * swellAmp * 0.3 : 0;
         }
+        if (entry.ferrisRotor) {
+          const rotZ = time * (isStorm ? 0.14 : 0.42);
+          entry.ferrisRotor.rotation.z = rotZ;
+          for (const ch of entry.ferrisRotor.children) {
+            if (ch.userData?.isGondola) ch.rotation.z = -rotZ;
+          }
+        }
+        if (entry.lightBeam) {
+          entry.lightBeam.visible = mood === "sunset" || mood === "night" || isStorm;
+          entry.lightBeam.rotation.y = time * 0.65;
+        }
 
-        if (h.style === "hall" || h.style === "school" || h.style === "clinic" || h.style === "evac_gym" || h.style === "palengke") {
+        if (
+          h.style === "hall" ||
+          h.style === "school" ||
+          h.style === "clinic" ||
+          h.style === "evac_gym" ||
+          h.style === "palengke" ||
+          h.style === "lighthouse" ||
+          h.style === "plaza_gazebo" ||
+          h.style === "ferris_wheel"
+        ) {
           lightCandidates.push([wx, hy + 3.2, wz]);
         }
       }
@@ -3802,7 +4227,14 @@ export default function ThreeCanvas({
 
         const wx = el.x - W / 2 + 0.5;
         const wz = el.y - H / 2 + 0.5;
-        const allowLow = el.kind === "seawall" || el.kind === "footbridge" || el.kind === "sandbags" || el.kind === "floodgate" || el.kind === "rescue_dock";
+        const allowLow =
+          el.kind === "seawall" ||
+          el.kind === "footbridge" ||
+          el.kind === "sandbags" ||
+          el.kind === "floodgate" ||
+          el.kind === "rescue_dock" ||
+          el.kind === "spillway" ||
+          el.kind === "boardwalk_pier";
         const ey = Math.max(allowLow ? SEA_LEVEL - 0.15 : -99, elevAtW(wx, wz));
         entry.group.position.set(wx, ey, wz);
         entry.group.rotation.y = -((el.rotation || 0) * Math.PI) / 180;
@@ -3838,7 +4270,15 @@ export default function ThreeCanvas({
             entry.beaconMesh.material.color.setHex(el.kind === "pumpstation" ? 0x3ba99c : 0xf4b942);
           }
         }
-        if (el.kind === "siren" || el.kind === "shed" || el.kind === "fiesta_arch" || el.kind === "rescue_dock" || el.kind === "retention_pond") {
+        if (
+          el.kind === "siren" ||
+          el.kind === "shed" ||
+          el.kind === "fiesta_arch" ||
+          el.kind === "rescue_dock" ||
+          el.kind === "retention_pond" ||
+          el.kind === "parol_lamp" ||
+          el.kind === "boardwalk_pier"
+        ) {
           lightCandidates.push([wx, ey + 3.0, wz]);
         }
       }
@@ -3878,11 +4318,18 @@ export default function ThreeCanvas({
         }
         overlayGroup.clear();
       };
+      const SPEC_COLORS = { parks: 0x74a878, civic: 0x5aa8a4, coastal: 0x6ba5ce, landmarks: 0xe9b44c };
       const lensMode = overlayModeRef.current;
       if (lensMode === "defense") {
-        const oSig = liveElems
-          .map((el) => `${el.id}:${el.kind}:${el.x}:${el.y}:${el.rotation || 0}:${el.tier || 1}:${el.lengthScale || 1}:${el.gateOpen ? 1 : 0}`)
-          .join("|");
+        const oSig =
+          liveElems
+            .map((el) => `${el.id}:${el.kind}:${el.x}:${el.y}:${el.rotation || 0}:${el.tier || 1}:${el.lengthScale || 1}:${el.gateOpen ? 1 : 0}`)
+            .join("|") +
+          "#" +
+          liveHouses
+            .filter((h) => BUILDING_CATALOG[h.style]?.boostRadius)
+            .map((h) => `${h.id}:${h.style}:${Math.round(h.x)}:${Math.round(h.y)}`)
+            .join("|");
         if (oSig !== lastOverlaySig) {
           lastOverlaySig = oSig;
           clearOverlayGroup();
@@ -3891,6 +4338,7 @@ export default function ThreeCanvas({
             const wz = el.y - H / 2 + 0.5;
             const ey = Math.max(SEA_LEVEL + 0.14, elevAtW(wx, wz) + 0.18);
             const tier = el.tier || 1;
+            const eSpec = ELEMENT_CATALOG[el.kind];
             if (el.kind === "pumpstation" || el.kind === "siren" || el.kind === "rain_garden" || el.kind === "tree_cluster" || el.kind === "retention_pond") {
               const rad =
                 el.kind === "siren"
@@ -3916,9 +4364,9 @@ export default function ThreeCanvas({
               );
               ring.position.set(wx, ey, wz);
               overlayGroup.add(ring);
-            } else if (el.kind === "seawall" || el.kind === "floodgate") {
+            } else if (el.kind === "seawall" || el.kind === "floodgate" || el.kind === "spillway") {
               const span = 1 + (el.lengthScale || 1) * 2;
-              const col = el.kind === "floodgate" ? (el.gateOpen ? 0x6ba5ce : 0x3ba99c) : 0xe9b44c;
+              const col = el.kind === "spillway" ? 0x5aa8a4 : el.kind === "floodgate" ? (el.gateOpen ? 0x6ba5ce : 0x3ba99c) : 0xe9b44c;
               const bar = new THREE.Mesh(
                 new THREE.PlaneGeometry(span + 0.4, 0.75).rotateX(-Math.PI / 2),
                 new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.58, side: THREE.DoubleSide, depthWrite: false })
@@ -3927,6 +4375,41 @@ export default function ThreeCanvas({
               bar.rotation.y = -((el.rotation || 0) * Math.PI) / 180;
               overlayGroup.add(bar);
             }
+            if (eSpec?.boostRadius && eSpec?.specCategory) {
+              const bRad = eSpec.boostRadius;
+              const bRing = new THREE.Mesh(
+                new THREE.RingGeometry(Math.max(0.5, bRad - 0.25), bRad, 44).rotateX(-Math.PI / 2),
+                new THREE.MeshBasicMaterial({
+                  color: SPEC_COLORS[eSpec.specCategory] || 0xe9b44c,
+                  transparent: true,
+                  opacity: 0.4,
+                  side: THREE.DoubleSide,
+                  depthWrite: false,
+                })
+              );
+              bRing.position.set(wx, ey + 0.03, wz);
+              overlayGroup.add(bRing);
+            }
+          }
+          for (const h of liveHouses) {
+            const bSpec = BUILDING_CATALOG[h.style];
+            if (!bSpec?.boostRadius || !bSpec?.specCategory) continue;
+            const wx = h.x - W / 2 + 0.5;
+            const wz = h.y - H / 2 + 0.5;
+            const hy = Math.max(SEA_LEVEL + 0.16, elevAtW(wx, wz) + 0.2);
+            const bRad = bSpec.boostRadius;
+            const bRing = new THREE.Mesh(
+              new THREE.RingGeometry(Math.max(0.5, bRad - 0.25), bRad, 44).rotateX(-Math.PI / 2),
+              new THREE.MeshBasicMaterial({
+                color: SPEC_COLORS[bSpec.specCategory] || 0xe9b44c,
+                transparent: true,
+                opacity: 0.46,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+              })
+            );
+            bRing.position.set(wx, hy, wz);
+            overlayGroup.add(bRing);
           }
         }
         overlayGroup.visible = true;
@@ -4009,7 +4492,11 @@ export default function ThreeCanvas({
         else if (el.kind === "rescue_dock") {
           shelters.push({ x: el.x, y: el.y, kind: "rescue_dock" });
         } else if (
-          (el.kind === "shed" || el.kind === "court" || el.kind === "fiesta_arch" || el.kind === "retention_pond") &&
+          (el.kind === "shed" ||
+            el.kind === "court" ||
+            el.kind === "fiesta_arch" ||
+            el.kind === "retention_pond" ||
+            el.kind === "boardwalk_pier") &&
           waterAtGrid(el.x, el.y) <= 0.04
         ) {
           hangouts.push({ x: el.x, y: el.y, kind: el.kind, weight: el.kind === "retention_pond" ? 2 : 3 });
@@ -4028,7 +4515,21 @@ export default function ThreeCanvas({
 
         let nearLandmark = null;
         for (const ho of hangouts) {
-          if (Math.hypot(ho.x - r.x, ho.y - r.y) <= 4.2 && ["fiesta_arch", "court", "store", "shed", "palengke", "retention_pond"].includes(ho.kind)) {
+          if (
+            Math.hypot(ho.x - r.x, ho.y - r.y) <= 4.5 &&
+            [
+              "fiesta_arch",
+              "court",
+              "store",
+              "shed",
+              "palengke",
+              "retention_pond",
+              "plaza_gazebo",
+              "ferris_wheel",
+              "lighthouse",
+              "boardwalk_pier",
+            ].includes(ho.kind)
+          ) {
             nearLandmark = ho.kind;
             break;
           }
@@ -4509,13 +5010,81 @@ export default function ThreeCanvas({
           const autoRot = shouldAutoFace ? computeRoadFacingAngle(sim, gridX, gridY, null) : null;
           const effRot = autoRot !== null ? autoRot : gs.data.rotation || 0;
           ghostGroup.rotation.y = -(effRot * Math.PI) / 180;
+          const bSpec = gs.kind === "house" ? BUILDING_CATALOG[gs.data.style] : ELEMENT_CATALOG[gs.data.kind];
+          if (bSpec?.boostRadius) {
+            ghostBoostRing.visible = true;
+            ghostBoostRing.position.set(
+              ghostGroup.position.x,
+              Math.max(SEA_LEVEL + 0.18, ghostGroup.position.y + 0.18),
+              ghostGroup.position.z
+            );
+            ghostBoostRing.scale.set(bSpec.boostRadius, 1, bSpec.boostRadius);
+            ghostBoostRingMat.color.setHex(SPEC_COLORS[bSpec.specCategory] || 0xe9b44c);
+          } else {
+            ghostBoostRing.visible = false;
+          }
         } else {
           ghostGroup.visible = false;
+          ghostBoostRing.visible = false;
         }
       } else {
         hoverCellRef.current = null;
         brushRing.visible = false;
         ghostGroup.visible = false;
+        ghostBoostRing.visible = false;
+      }
+
+      // Animate Interactive Barangay Fauna (Askal dogs, Itik ducks, Carabao)
+      for (let f = 0; f < fauna.length; f++) {
+        const fn = fauna[f];
+        const isDuck = fn.species === "duck";
+        const speed = isDuck ? 1.1 : fn.species === "dog" ? 1.8 : 0.65;
+        const dx = fn.tx - fn.x;
+        const dy = fn.ty - fn.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.35 || fn.wait <= 0) {
+          if (fn.wait > 0 && dist < 0.35) {
+            fn.wait -= dt;
+          } else {
+            let found = false;
+            for (let att = 0; att < 14; att++) {
+              const cx = Math.max(4, Math.min(W - 5, fn.x + (Math.random() - 0.5) * 16));
+              const cy = Math.max(4, Math.min(H - 5, fn.y + (Math.random() - 0.5) * 16));
+              const ci = Math.floor(cy) * W + Math.floor(cx);
+              const ce = elev[ci];
+              const cw = water[ci];
+              if (isDuck ? ce > -0.8 && ce < 0.8 : ce > 0.35 && cw < 0.08) {
+                fn.tx = cx;
+                fn.ty = cy;
+                fn.wait = 1.4 + Math.random() * 2.5;
+                found = true;
+                break;
+              }
+            }
+            if (!found) fn.wait = 1.5;
+          }
+        } else {
+          const step = Math.min(dist, speed * dt);
+          fn.x += (dx / dist) * step;
+          fn.y += (dy / dist) * step;
+          fn.mesh.rotation.y = Math.atan2(dx, dy);
+        }
+        const fwx = fn.x - W / 2 + 0.5;
+        const fwz = fn.y - H / 2 + 0.5;
+        const fe = elevAtW(fwx, fwz);
+        const fw = waterAtGrid(fn.x, fn.y);
+        const baseY = isDuck ? Math.max(SEA_LEVEL - 0.02, fe + fw) : Math.max(SEA_LEVEL + 0.05, fe);
+        let hopY = 0;
+        if (fn.hopAge > 0) {
+          fn.hopAge = Math.max(0, fn.hopAge - dt);
+          hopY = Math.sin((fn.hopAge / 0.55) * Math.PI) * 0.72;
+        }
+        const walkBob = dist >= 0.35 ? Math.abs(Math.sin(time * (isDuck ? 5 : 8) + fn.phase)) * 0.055 : 0;
+        fn.mesh.position.set(fwx, baseY + walkBob + hopY, fwz);
+        if (fn.mesh.userData?.tailMesh) {
+          const wagRate = fn.hopAge > 0 ? 18 : 5;
+          fn.mesh.userData.tailMesh.rotation.z = Math.sin(time * wagRate + fn.phase) * (fn.hopAge > 0 ? 0.55 : 0.24);
+        }
       }
 
       // Live Spline Preview Beads & Start/End Rings
@@ -4560,7 +5129,7 @@ export default function ThreeCanvas({
     scenePickRef.current = {
       pickObject: () => {
         raycasterRef.current.setFromCamera(mouseRef.current, camera);
-        const targets = [...residentGroup.children, ...hseGroup.children, ...elemGroup.children];
+        const targets = [...faunaGroup.children, ...residentGroup.children, ...hseGroup.children, ...elemGroup.children];
         const hits = raycasterRef.current.intersectObjects(targets, true);
         for (const hit of hits) {
           let obj = hit.object;
@@ -4573,6 +5142,7 @@ export default function ThreeCanvas({
         }
         return null;
       },
+      petFauna: (id) => triggerFaunaPet(id),
       raycastTerrain: () => {
         raycasterRef.current.setFromCamera(mouseRef.current, camera);
         const hits = raycasterRef.current.intersectObject(terrainMesh);
@@ -4729,7 +5299,10 @@ export default function ThreeCanvas({
     if (t === "select" || e.altKey) {
       const picked = scenePickRef.current?.pickObject();
       if (picked) {
-        if (picked.kind === "resident") {
+        if (picked.kind === "fauna") {
+          scenePickRef.current?.petFauna?.(picked.id);
+          isMouseDownRef.current = false;
+        } else if (picked.kind === "resident") {
           onSelectRef.current?.(picked);
         } else {
           onDragStartRef.current?.();

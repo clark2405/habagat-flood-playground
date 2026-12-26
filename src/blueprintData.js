@@ -117,6 +117,7 @@ export function createBlueprintFromHouse(house) {
       roofColor: house.roofColor || "#A94432",
       accentColor: house.accentColor || "#3BA99C",
       addons: Array.isArray(house.addons) ? [...house.addons] : [],
+      upgradeLevel: Math.max(1, Math.min(5, Math.round(house.upgradeLevel || 1))),
     },
   };
 }

@@ -75,6 +75,20 @@ export const BARANGAY_QUESTS = [
     reward: 1600,
     target: 16,
   },
+  {
+    id: "landmark_pride",
+    title: "SimCity Barangay Pride",
+    desc: "Build a Landmark (Lighthouse, Kiosko, or Perya) & hit +20% boost.",
+    reward: 2200,
+    target: 20,
+  },
+  {
+    id: "epic_builder",
+    title: "Bayanihan Epic Home",
+    desc: "Upgrade any building to Level 3+ (reach Lv.5 for Epic Crown!).",
+    reward: 1800,
+    target: 3,
+  },
 ];
 
 export function evaluateQuests({
@@ -94,6 +108,10 @@ export function evaluateQuests({
   ).length;
   const hasBahayBato = houses.some((h) => h.style === "bahay_bato");
   const hasCivicHeart = houses.some((h) => h.style === "palengke" || h.style === "evac_gym");
+  const hasLandmarkBuild = houses.some((h) =>
+    ["lighthouse", "plaza_gazebo", "ferris_wheel"].includes(h.style)
+  );
+  const maxUpgradeLv = houses.reduce((m, h) => Math.max(m, h.upgradeLevel || 1), 1);
 
   let roadPlazaCells = 0;
   let greenCells = stats?.mangroveCount || 0;
@@ -122,6 +140,7 @@ export function evaluateQuests({
   const pop = metrics?.population || 0;
   const shelterCap = metrics?.shelterCapacity || 0;
   const morale = metrics?.morale || 0;
+  const avgBoostPct = metrics?.avgBoostPct || 0;
   const passedStrongStorm = (completedSignals || []).some((sid) =>
     ["sig2", "sig3", "sig4"].includes(sid)
   );
@@ -162,6 +181,12 @@ export function evaluateQuests({
     } else if (q.id === "sponge_basin") {
       current = Math.min(15, greenCells) + (hasBasinOrPlanters ? 1 : 0);
       done = greenCells >= 15 && hasBasinOrPlanters;
+    } else if (q.id === "landmark_pride") {
+      current = hasLandmarkBuild ? Math.min(target, avgBoostPct) : Math.min(target - 1, avgBoostPct);
+      done = hasLandmarkBuild && avgBoostPct >= target;
+    } else if (q.id === "epic_builder") {
+      current = Math.min(target, maxUpgradeLv);
+      done = maxUpgradeLv >= target;
     }
 
     const pct = Math.max(0, Math.min(100, Math.round((current / Math.max(1, target)) * 100)));
