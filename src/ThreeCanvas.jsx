@@ -29,6 +29,17 @@ import {
   buildDuckMesh,
   buildCarabaoMesh,
 } from "./buildingFactory";
+import { getTextureLibrary } from "./proceduralTextures";
+import {
+  createSculptedPalm,
+  createCloudTree,
+  createSculptedMangrove,
+  createSculptedBush,
+  createSculptedBanana,
+  createSmoothCoastalRock,
+  createCurvedGrassClumpGeo,
+  applySculptedFoliageShader,
+} from "./foliageFactory";
 
 // ── Paralives Colored-Pencil Outline & Warm Storybook Shader ─────────────────
 // Uses the second derivative of linear view-depth so flat & sloped terrain/water
@@ -42,10 +53,10 @@ const ParalivesStylizeShader = {
     resolution: { value: new THREE.Vector2(1280, 720) },
     cameraNear: { value: 0.5 },
     cameraFar: { value: 1000.0 },
-    uInkStrength: { value: 0.62 },
-    uWarmth: { value: 0.18 },
+    uInkStrength: { value: 0.0 },
+    uWarmth: { value: 0.12 },
     uTiltShift: { value: 0.0 },
-    uVignette: { value: 0.16 },
+    uVignette: { value: 0.10 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -252,9 +263,9 @@ const _mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, 
 // made the landscape read as dry and bland. Big soft patches of lighter and
 // darker growth give the eye something to follow across an empty field.
 const groundTint = (wx, wz) =>
-  (_fbm(wx * 0.055 + 13.7, wz * 0.055 + 31.1) - 0.5) * 0.105 +
-  (_fbm(wx * 0.34 + 71.3, wz * 0.34 + 19.7) - 0.5) * 0.075 +
-  (_fbm(wx * 1.13 + 3.9, wz * 1.13 + 47.1) - 0.5) * 0.035;
+  (_fbm(wx * 0.055 + 13.7, wz * 0.055 + 31.1) - 0.5) * 0.048 +
+  (_fbm(wx * 0.34 + 71.3, wz * 0.34 + 19.7) - 0.5) * 0.030 +
+  (_fbm(wx * 1.13 + 3.9, wz * 1.13 + 47.1) - 0.5) * 0.015;
 
 // Terrain color ramp, shared by the sandbox AND the surrounding land so the two
 // are literally the same material response. Underwater ground darkens with
@@ -279,71 +290,71 @@ function colorFor(e, c) {
 const ENV = {
   // Tropical beach village → sunlit pastel coast + sea-glass water
   coastal: {
-    sky: { zenith: 0x5ca6d8, mid: 0xaad9ee },
-    fog: 0xefe9dd,
-    fogNear: 105,
+    sky: { zenith: 0x4ca2dc, mid: 0xb2e1f5 },
+    fog: 0xe8f0ef,
+    fogNear: 112,
     fogFar: 430,
-    ambient: { color: 0xf4eee4, intensity: 0.44 },
-    dir: { color: 0xfff0c4, intensity: 1.62 },
+    ambient: { color: 0xf4f2eb, intensity: 0.26 },
+    dir: { color: 0xfff2d2, intensity: 1.62 },
     sun: true,
     colors: {
-      sea: [0.90, 0.80, 0.62], deep: [0.10, 0.30, 0.38], beach: 0.85,
-      low: [0.56, 0.69, 0.42], mid: [0.46, 0.63, 0.36], high: [0.64, 0.60, 0.46],
+      sea: [0.78, 0.62, 0.35], deep: [0.015, 0.11, 0.17], beach: 0.82,
+      low: [0.21, 0.45, 0.072], mid: [0.12, 0.32, 0.045], high: [0.27, 0.32, 0.098],
     },
-    water: { shallow: [0.48, 0.84, 0.79], deep: [0.10, 0.32, 0.42] },
+    water: { shallow: [0.06, 0.53, 0.50], deep: [0.014, 0.15, 0.23] },
     outer: { sea: true, reach: 430, rings: 64, step0: 1.0, amp: 2.4, rise: 3.4, seabed: -6.0, freq: 0.019 },
-    backdrop: { kind: "mountains", color: 0x6b8988, count: 34, behindOnly: true, radius: 300, height: [20, 50], spread: 95 },
+    backdrop: { kind: "mountains", color: 0x6f969a, count: 34, behindOnly: true, radius: 300, height: [20, 50], spread: 95 },
   },
-  // Lush highland basin → soft sage valley opening into rolling hills
+  // Lush highland basin → emerald meadow valley opening into rolling hills
   river: {
-    sky: { zenith: 0x6eb0cc, mid: 0xb9dcdd },
-    fog: 0xeaece0,
-    fogNear: 105,
+    sky: { zenith: 0x58aed8, mid: 0xbfe4ea },
+    fog: 0xe8f0ea,
+    fogNear: 112,
     fogFar: 425,
-    ambient: { color: 0xf1f0e4, intensity: 0.44 },
-    dir: { color: 0xfff2cc, intensity: 1.56 },
+    ambient: { color: 0xf4f2eb, intensity: 0.26 },
+    dir: { color: 0xfff2d2, intensity: 1.56 },
     sun: true,
     colors: {
-      sea: [0.44, 0.40, 0.30], deep: [0.16, 0.21, 0.18], beach: 1.50,
-      low: [0.44, 0.62, 0.33], mid: [0.36, 0.54, 0.28], high: [0.54, 0.52, 0.42],
+      sea: [0.24, 0.19, 0.10], deep: [0.015, 0.09, 0.12], beach: 1.40,
+      low: [0.16, 0.38, 0.06], mid: [0.10, 0.28, 0.04], high: [0.22, 0.28, 0.09],
     },
-    water: { shallow: [0.44, 0.74, 0.72], deep: [0.12, 0.32, 0.38] },
+    water: { shallow: [0.06, 0.44, 0.42], deep: [0.015, 0.12, 0.19] },
     outer: { sea: false, reach: 430, rings: 64, step0: 1.0, amp: 3.2, rise: 3.0, freq: 0.016 },
-    backdrop: { kind: "mountains", color: 0x567760, count: 42, behindOnly: false, radius: 292, height: [26, 66], spread: 96 },
+    backdrop: { kind: "mountains", color: 0x5d846c, count: 42, behindOnly: false, radius: 292, height: [26, 66], spread: 96 },
   },
-  // Metro Manila barangay → cozy warm urban concrete into a misty skyline
+  // Metro Manila barangay → clean sunlit stone & park into a coastal skyline
   urban: {
-    sky: { zenith: 0x99b0c2, mid: 0xc8d2d9 },
-    fog: 0xe2e3de,
-    fogNear: 78,
+    sky: { zenith: 0x89abc4, mid: 0xc8d8e2 },
+    fog: 0xe2e6e4,
+    fogNear: 82,
     fogFar: 360,
-    ambient: { color: 0xebe8e1, intensity: 0.46 },
-    dir: { color: 0xfaf0d7, intensity: 1.32 },
+    ambient: { color: 0xf0eee7, intensity: 0.30 },
+    dir: { color: 0xfff2d6, intensity: 1.48 },
     sun: false,
     colors: {
-      sea: [0.32, 0.36, 0.38], deep: [0.12, 0.17, 0.20], beach: 0.60,
-      low: [0.54, 0.53, 0.50], mid: [0.60, 0.58, 0.54], high: [0.54, 0.59, 0.46],
+      sea: [0.14, 0.16, 0.17], deep: [0.016, 0.06, 0.09], beach: 0.58,
+      low: [0.32, 0.31, 0.27], mid: [0.39, 0.37, 0.32], high: [0.20, 0.36, 0.12],
     },
-    water: { shallow: [0.44, 0.68, 0.68], deep: [0.13, 0.26, 0.32] },
+    water: { shallow: [0.07, 0.38, 0.38], deep: [0.016, 0.10, 0.16] },
     outer: { sea: false, reach: 430, rings: 64, step0: 1.0, amp: 0.6, rise: 0.8, freq: 0.02 },
-    backdrop: { kind: "city", color: 0x565e66, count: 190, radius: 200, spread: 150 },
+    backdrop: { kind: "city", color: 0x626c74, count: 190, radius: 200, spread: 150 },
   },
-  // Storm-lashed island → pastel reef island & turquoise coves
+  // Sunlit coral reef island → bright cream beaches & turquoise coves
   island: {
-    sky: { zenith: 0x50a2d6, mid: 0xa2d7ee },
-    fog: 0xeaf0ed,
-    fogNear: 105,
+    sky: { zenith: 0x469ed8, mid: 0xa6ddf4 },
+    fog: 0xe8f2f2,
+    fogNear: 112,
     fogFar: 430,
-    ambient: { color: 0xf0eee7, intensity: 0.44 },
-    dir: { color: 0xffefc2, intensity: 1.62 },
+    ambient: { color: 0xf4f2eb, intensity: 0.26 },
+    dir: { color: 0xfff2d2, intensity: 1.62 },
     sun: true,
     colors: {
-      sea: [0.90, 0.81, 0.62], deep: [0.09, 0.30, 0.38], beach: 0.90,
-      low: [0.46, 0.65, 0.37], mid: [0.37, 0.57, 0.31], high: [0.60, 0.58, 0.46],
+      sea: [0.79, 0.65, 0.38], deep: [0.012, 0.11, 0.17], beach: 0.85,
+      low: [0.19, 0.42, 0.068], mid: [0.11, 0.30, 0.042], high: [0.26, 0.30, 0.095],
     },
-    water: { shallow: [0.48, 0.84, 0.82], deep: [0.09, 0.32, 0.42] },
+    water: { shallow: [0.05, 0.56, 0.52], deep: [0.012, 0.14, 0.22] },
     outer: { sea: true, reach: 430, rings: 64, step0: 1.0, amp: 2.0, rise: 1.2, seabed: -6.0, freq: 0.024 },
-    backdrop: { kind: "mountains", color: 0x5f8892, count: 22, behindOnly: false, radius: 300, height: [12, 30], spread: 95 },
+    backdrop: { kind: "mountains", color: 0x608f9a, count: 22, behindOnly: false, radius: 300, height: [12, 30], spread: 95 },
   },
 };
 ENV.basin = ENV.urban;
@@ -354,7 +365,7 @@ export default function ThreeCanvas({
   storm,
   rain = 0,
   timeOfDay = "day",
-  visualStyle = "ink",
+  visualStyle = "toycraft",
   overlayMode = "none",
   sunAzimuth = 42,
   cameraFov = 40,
@@ -518,7 +529,7 @@ export default function ThreeCanvas({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.03;
+    renderer.toneMappingExposure = 1.00;
 
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
@@ -663,9 +674,9 @@ export default function ThreeCanvas({
 
     // 5. Paralives-style Lighting: Sky-to-Warm-Ground Hemisphere bounce + Key Sun + Gentle Cool Fill
     const hemiLight = new THREE.HemisphereLight(
-      isInitialStorm ? 0x6c8094 : 0xe3f2ff,
-      isInitialStorm ? 0x3b3d42 : 0xdcb08a,
-      isInitialStorm ? 0.55 : 0.68
+      isInitialStorm ? 0x6c8094 : 0xdff1ff,
+      isInitialStorm ? 0x3b3d42 : 0xb09c7e,
+      isInitialStorm ? 0.55 : 0.62
     );
     scene.add(hemiLight);
 
@@ -685,7 +696,7 @@ export default function ThreeCanvas({
     dirLight.shadow.mapSize.width = shadowSize;
     dirLight.shadow.mapSize.height = shadowSize;
     dirLight.shadow.bias = -0.0004;
-    dirLight.shadow.normalBias = 0.025;
+    dirLight.shadow.normalBias = 0.042;
     dirLight.shadow.camera.left = -72;
     dirLight.shadow.camera.right = 72;
     dirLight.shadow.camera.top = 56;
@@ -693,7 +704,7 @@ export default function ThreeCanvas({
     scene.add(dirLight);
 
     // Subtle shadowless opposite fill light lifts harsh shadow troughs into soft pastel tints
-    const fillLight = new THREE.DirectionalLight(0xcfe4ff, 0.34);
+    const fillLight = new THREE.DirectionalLight(0xcfe6ff, 0.26);
     fillLight.position.set(-48, 30, -40);
     scene.add(fillLight);
 
@@ -848,7 +859,7 @@ void main() {`
             `#include <color_fragment>
 float gFine = terrVNoise(vTerrWorldPos.xz * 1.35) - 0.5;
 float gBroad = terrVNoise(vTerrWorldPos.xz * 0.24 + vec2(17.3, 9.1)) - 0.5;
-diffuseColor.rgb *= (1.0 + gFine * 0.046 + gBroad * 0.038);`
+diffuseColor.rgb *= (1.0 + gFine * 0.024 + gBroad * 0.020);`
           );
       };
     };
@@ -1421,6 +1432,8 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
       fireflyGroup,
       flowGroup,
       meadowGroup,
+      waterMesh,
+      outerWater,
     ];
     const origGtaoRender = gtao.render.bind(gtao);
     gtao.render = (r, wb, rb, dt, ma) => {
@@ -1452,6 +1465,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     scene.add(elemGroup);
     scene.add(residentGroup);
     scene.add(propsGroup);
+    hideForGBuffer.push(mangGroup, propsGroup);
 
     // Pooled warm amber night/sunset accent lights (zero shadow cost)
     const warmLightA = new THREE.PointLight(0xffc275, 0, 28, 1.4);
@@ -1465,45 +1479,85 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     // painted hollow-block and corrugated GI sheet are what make a Filipino
     // village legible as one, and at this scale the eye reads material before
     // it reads shape.
-    const bambooMat = new THREE.MeshStandardMaterial({ color: 0x9a6b45, roughness: 0.9 });
-    const nipaMat = new THREE.MeshStandardMaterial({ color: 0xc49a45, roughness: 0.95 });
-    const nipaDarkMat = new THREE.MeshStandardMaterial({ color: 0x9d7530, roughness: 0.95 });
-    const sawaliMat = new THREE.MeshStandardMaterial({ color: 0xe6cd9c, roughness: 0.8 });
-    // Glass is dark and a touch emissive so windows still read as windows once
-    // fog and distance have flattened everything else out.
+    const texLib = getTextureLibrary();
+    const bambooMat = new THREE.MeshStandardMaterial({ color: 0x9a6b45, roughness: 0.88, map: texLib?.timberPlankMap || null });
+    const nipaMat = new THREE.MeshStandardMaterial({
+      color: 0xc89f4e, roughness: 0.94,
+      map: texLib?.thatchMap || null, bumpMap: texLib?.thatchBump || null, bumpScale: 0.08,
+    });
+    const nipaDarkMat = new THREE.MeshStandardMaterial({ color: 0x9d7530, roughness: 0.94 });
+    const sawaliMat = new THREE.MeshStandardMaterial({ color: 0xe6cd9c, roughness: 0.84, map: texLib?.sawaliMap || null });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x2c3f4d, roughness: 0.25, metalness: 0.1, emissive: 0x16242e, emissiveIntensity: 0.6,
     });
-    // Shared emissive materials for parametric buildings & lamps so sunset/night
-    // warmly lights up the whole barangay with one material update per frame.
+    // Sky-reflected window glass with painted muntins; warms amber at sunset/night
     const windowLitMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4e5e, roughness: 0.25, metalness: 0.1, emissive: 0xffb85c, emissiveIntensity: 0.28,
+      color: 0xdcebf4, map: texLib?.windowGlassMap || null,
+      roughness: 0.22, metalness: 0.12, emissive: 0xffb85c, emissiveIntensity: 0.25,
     });
     const lampGlowMat = new THREE.MeshStandardMaterial({
       color: 0xfff0c4, roughness: 0.3, emissive: 0xffcb66, emissiveIntensity: 0.3,
     });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf7f3e8, roughness: 0.75 });
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xbfb8ab, roughness: 0.95 });
-    const rustMat = new THREE.MeshStandardMaterial({ color: 0x9c5b3c, roughness: 0.95 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xfaf5ec, roughness: 0.78 });
+    const concreteMat = new THREE.MeshStandardMaterial({
+      color: 0xd0c9bc, roughness: 0.88,
+      map: texLib?.stoneQuayMap || null, bumpMap: texLib?.stoneQuayBump || null, bumpScale: 0.06,
+    });
+    const rustMat = new THREE.MeshStandardMaterial({ color: 0x9c5b3c, roughness: 0.92 });
     const tarpMat = new THREE.MeshStandardMaterial({ color: 0x2f7fb5, roughness: 0.7 });
 
-    const houseRoofColors = [0xd9442b, 0x4a90e2, 0x5b8c3a, 0xe07a5f, 0x9b59b6, 0xe8a33d, 0x3f8f86];
-    const houseWallColors = [0xf4f1de, 0xe0e1dd, 0xfceade, 0xe2ece9, 0xfff1e6, 0xf6e7c9, 0xe8eef3];
+    const houseRoofColors = [0xc97a60, 0x5f9e9a, 0xb59862, 0x7e9a74, 0xc87a62, 0x8ea39b];
+    const houseWallColors = [0xf6efe2, 0xf2ece0, 0xfceade, 0xeaece6, 0xfff4e8];
 
     const drainBoxMat = new THREE.MeshStandardMaterial({ color: 0x5c6770 });
     const drainGrateMat = new THREE.MeshBasicMaterial({ color: 0x3ba99c, side: THREE.DoubleSide });
     const warningFlagMat = new THREE.MeshBasicMaterial({ color: 0xd9442b });
 
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c4033 });
-    const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x477a3d, roughness: 0.6 });
-    const leafMidMat = new THREE.MeshStandardMaterial({ color: 0x3d6b34, roughness: 0.75 });
-    const leafLightMat = new THREE.MeshStandardMaterial({ color: 0x6a9b4a, roughness: 0.8 });
-    const bananaMat = new THREE.MeshStandardMaterial({ color: 0x5c9440, roughness: 0.7 });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8b82, roughness: 1.0, flatShading: true });
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: 0x7d583e, roughness: 0.82,
+      map: texLib?.timberPlankMap || null, bumpMap: texLib?.timberPlankBump || null, bumpScale: 0.05,
+    });
+    const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x6fb34d, roughness: 0.72, side: THREE.DoubleSide });
+    const leafMidMat = new THREE.MeshStandardMaterial({ color: 0x629e44, roughness: 0.76, side: THREE.DoubleSide });
+    const leafLightMat = new THREE.MeshStandardMaterial({ color: 0x7bb852, roughness: 0.74, side: THREE.DoubleSide });
+    const bananaMat = new THREE.MeshStandardMaterial({ color: 0x6da04b, roughness: 0.76, side: THREE.DoubleSide });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0xc2b9a8, roughness: 0.9 });
+
+    // Sculptural Option C foliage material kit with warm backlit canopy shader lift
+    const foliageMats = {
+      palmBarkMat: new THREE.MeshStandardMaterial({
+        color: 0x9c7552, roughness: 0.88, map: texLib?.timberPlankMap || null,
+      }),
+      palmFrondMat: applySculptedFoliageShader(
+        new THREE.MeshStandardMaterial({ color: 0x6fb34d, roughness: 0.72, side: THREE.DoubleSide }),
+        "habagat-sculpt-palm-v1"
+      ),
+      leafTopMat: applySculptedFoliageShader(
+        new THREE.MeshStandardMaterial({ color: 0x7bb852, roughness: 0.74, side: THREE.DoubleSide }),
+        "habagat-sculpt-top-v1"
+      ),
+      leafMidMat: applySculptedFoliageShader(
+        new THREE.MeshStandardMaterial({ color: 0x629e44, roughness: 0.76, side: THREE.DoubleSide }),
+        "habagat-sculpt-mid-v1"
+      ),
+      leafBaseMat: applySculptedFoliageShader(
+        new THREE.MeshStandardMaterial({ color: 0x4e863e, roughness: 0.80 }),
+        "habagat-sculpt-base-v1"
+      ),
+      bananaStemMat: new THREE.MeshStandardMaterial({ color: 0x6da04b, roughness: 0.82 }),
+      coastalRockMat: new THREE.MeshStandardMaterial({ color: 0xc2b9a8, roughness: 0.90 }),
+      coconutMat: new THREE.MeshStandardMaterial({ color: 0x8c643c, roughness: 0.84 }),
+      flowerMats: [
+        new THREE.MeshStandardMaterial({ color: 0xe87e6b, roughness: 0.76 }),
+        new THREE.MeshStandardMaterial({ color: 0xf5d67b, roughness: 0.76 }),
+        new THREE.MeshStandardMaterial({ color: 0xfaf3e6, roughness: 0.76 }),
+      ],
+    };
 
     const swatchCache = new Map();
     const factoryMats = {
-      getSwatch: createSwatchMaterialGetter(swatchCache),
+      getSwatch: createSwatchMaterialGetter(swatchCache, {}, texLib),
+      texLib,
       windowLitMat,
       lampGlowMat,
       bambooMat,
@@ -1514,8 +1568,8 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
       drainBoxMat,
       warningFlagMat,
       woodMat,
-      leafMidMat,
-      leafLightMat,
+      leafMidMat: foliageMats.leafMidMat,
+      leafLightMat: foliageMats.leafTopMat,
     };
 
     const lampGroundGlowMat = new THREE.MeshBasicMaterial({
@@ -2272,14 +2326,15 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     // of its footprint so nothing can poke through it.
     const createBasketballCourt = () => {
       const g = new THREE.Group();
-      const courtMat = new THREE.MeshStandardMaterial({ color: 0xc23d27, roughness: 0.85 });
-      const lineMat = new THREE.MeshStandardMaterial({ color: 0xf0e6d2, roughness: 0.8 });
-      // A real court is 28×15 m; at ~4 m per cell that is about 7×3.8 units. The
-      // covered barangay court is the social centre of the village, so it is also
-      // the largest flat man-made thing on the map — it needs the footprint.
+      const courtMat = new THREE.MeshStandardMaterial({ color: 0xc87a62, roughness: 0.84, map: texLib?.plasterMap || null });
+      const lineMat = new THREE.MeshStandardMaterial({ color: 0xfaf5ec, roughness: 0.8 });
       const CW = 7.6, CD = 4.6;
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(CW, 0.22, CD), courtMat);
-      slab.position.y = -0.03;
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(CW + 0.36, 0.34, CD + 0.36), concreteMat);
+      curb.position.y = -0.15;
+      curb.receiveShadow = true;
+      g.add(curb);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(CW, 0.14, CD), courtMat);
+      slab.position.y = 0.01;
       slab.receiveShadow = true;
       g.add(slab);
       // Painted border + halfway line + centre circle.
@@ -2397,38 +2452,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
       return g;
     };
 
-    const createMangroveTree = () => {
-      const g = new THREE.Group();
-      // Mangroves are defined by their stilt roots standing clear of the water —
-      // at the old 0.5u height that detail was invisible, so they just looked
-      // like green dots.
-      for (let r = 0; r < 5; r++) {
-        const a = (r / 5) * Math.PI * 2;
-        const root = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 0.75, 4), bambooMat);
-        root.position.set(Math.cos(a) * 0.22, 0.34, Math.sin(a) * 0.22);
-        root.rotation.set(Math.cos(a) * 0.42, 0, -Math.sin(a) * 0.42);
-        g.add(root);
-      }
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 0.85, 5), bambooMat);
-      trunk.position.y = 0.9;
-      trunk.castShadow = true;
-      g.add(trunk);
-
-      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 0), palmLeafMat);
-      canopy.position.y = 1.6;
-      canopy.scale.y = 0.8;
-      canopy.castShadow = true;
-      g.add(canopy);
-      const canopy2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), leafMidMat);
-      canopy2.position.set(0.4, 1.3, 0.28);
-      canopy2.scale.y = 0.8;
-      g.add(canopy2);
-      const canopy3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4, 0), leafLightMat);
-      canopy3.position.set(-0.35, 1.42, -0.3);
-      canopy3.scale.y = 0.8;
-      g.add(canopy3);
-      return g;
-    };
+    const createMangroveTree = () => createSculptedMangrove(foliageMats);
 
     const createDrain = () => {
       const g = new THREE.Group();
@@ -2473,40 +2497,24 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     // scene fog do the blending, so the eye finds no line where detail stops.
     const worldDressGroup = new THREE.Group();
     scene.add(worldDressGroup);
+    hideForGBuffer.push(worldDressGroup);
     {
       const wrnd = seededRng(strSeed("worlddress:" + presetType));
       const isCity = presetType === "urban" || presetType === "basin";
 
-      // Cheap two-blob tree — this is canopy texture seen from hundreds of units
-      // away, so it only has to hold a silhouette.
-      const createDistantTree = (r) => {
-        const g = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 1.1, 4), woodMat);
-        trunk.position.y = 0.55;
-        g.add(trunk);
-        const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 0), leafMidMat);
-        c1.position.y = 1.6; c1.scale.y = 0.85;
-        g.add(c1);
-        const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6, 0), palmLeafMat);
-        c2.position.set(r() * 0.5 - 0.25, 2.25, r() * 0.5 - 0.25);
-        g.add(c2);
-        return g;
-      };
-      // A far-off house: a coloured roof on a pale box is all that survives haze,
-      // and it is enough to say "the barangay keeps going out there".
+      const createDistantTree = (r) => createCloudTree(r, foliageMats, { compact: true });
+      const farRoofColors = [0xc97a60, 0x5f9e9a, 0xb59862, 0x7e9a74];
       const createFarHouse = (r) => {
         const g = new THREE.Group();
-        const wall = new THREE.MeshStandardMaterial({
-          color: houseWallColors[Math.floor(r() * houseWallColors.length)], roughness: 0.85,
-        });
+        const wall = new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.84 });
         const roof = new THREE.MeshStandardMaterial({
-          color: houseRoofColors[Math.floor(r() * houseRoofColors.length)], roughness: 0.8,
+          color: farRoofColors[Math.floor(r() * farRoofColors.length)], roughness: 0.78,
         });
-        const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.3, 2.0), wall);
-        body.position.y = 0.65;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.25, 1.85), wall);
+        body.position.y = 0.62;
         g.add(body);
-        const top = new THREE.Mesh(new THREE.ConeGeometry(1.7, 0.85, 4), roof);
-        top.position.y = 1.72; top.rotation.y = Math.PI / 4;
+        const top = new THREE.Mesh(new THREE.ConeGeometry(1.62, 0.72, 4), roof);
+        top.position.y = 1.6; top.rotation.y = Math.PI / 4;
         g.add(top);
         return g;
       };
@@ -2572,52 +2580,46 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
         // pixels; without this the outer world silts up into featureless mush
         // exactly the way it did before. Capped, though — ungoverned it made the
         // near background bigger than the village it is supposed to sit behind.
-        const grow = 1 + Math.min(s.d, 200) * 0.011;
+        const grow = 0.78 + Math.min(s.d, 160) * 0.005;
         const base = { x: s.x, y: s.h - 0.1, z: s.z, ry: wrnd() * Math.PI * 2 };
 
         if (isCity) {
-          // The city has to keep being a city right up to the skyline, or the
-          // barangay ends abruptly in open scrubland with towers behind it.
           if (s.d < 130 && wrnd() < 0.62) {
-            if (blockSpots.length < 420) blockSpots.push({ ...base, s: grow * (0.9 + wrnd() * 0.5) });
-          } else if (wrnd() < 0.5) {
-            if (treeSpots.length < 300) treeSpots.push({ ...base, s: grow * (0.7 + wrnd() * 0.5) });
-          } else if (scrubSpots.length < 300) {
-            scrubSpots.push({ ...base, s: grow * (0.9 + wrnd() * 0.8) });
+            if (blockSpots.length < 320) blockSpots.push({ ...base, s: grow * (0.85 + wrnd() * 0.4) });
+          } else if (wrnd() < 0.6) {
+            if (treeSpots.length < 220) treeSpots.push({ ...base, s: grow * (0.78 + wrnd() * 0.45) });
+          } else if (scrubSpots.length < 60) {
+            scrubSpots.push({ ...base, s: grow * (0.85 + wrnd() * 0.5) });
           }
         } else {
-          // Village: forest, thinning to scrub, with occasional hamlets. Groves
-          // rather than an even sprinkle — clumping is what makes scatter read as
-          // landscape instead of as wallpaper.
           const rr = wrnd();
-          if (rr < 0.52) {
-            if (treeSpots.length < 620) {
-              treeSpots.push({ ...base, s: grow * (0.75 + wrnd() * 0.6) });
-              // Clump-mates
-              const mates = Math.floor(wrnd() * 3);
-              for (let m = 0; m < mates && treeSpots.length < 620; m++) {
-                const rad = (1.5 + wrnd() * 3.5) * grow;
+          if (rr < 0.60) {
+            if (treeSpots.length < 360) {
+              treeSpots.push({ ...base, s: grow * (0.78 + wrnd() * 0.45) });
+              const mates = Math.floor(wrnd() * 2);
+              for (let m = 0; m < mates && treeSpots.length < 360; m++) {
+                const rad = (2.0 + wrnd() * 3.8) * grow;
                 const ang = wrnd() * Math.PI * 2;
                 treeSpots.push({
                   x: s.x + Math.cos(ang) * rad, y: s.h - 0.1, z: s.z + Math.sin(ang) * rad,
-                  ry: wrnd() * Math.PI * 2, s: grow * (0.7 + wrnd() * 0.55),
+                  ry: wrnd() * Math.PI * 2, s: grow * (0.74 + wrnd() * 0.42),
                 });
               }
             }
-          } else if (rr < 0.62 && s.d > 12 && s.d < 150) {
-            if (houseSpots.length < 150) {
-              const cluster = 2 + Math.floor(wrnd() * 4);
-              for (let m = 0; m < cluster && houseSpots.length < 150; m++) {
-                const rad = (m === 0 ? 0 : 2.5 + wrnd() * 5) * grow;
+          } else if (rr < 0.69 && s.d > 28 && s.d < 150) {
+            if (houseSpots.length < 85) {
+              const cluster = 2 + Math.floor(wrnd() * 3);
+              for (let m = 0; m < cluster && houseSpots.length < 85; m++) {
+                const rad = (m === 0 ? 0 : 2.8 + wrnd() * 4.5) * grow;
                 const ang = wrnd() * Math.PI * 2;
                 houseSpots.push({
                   x: s.x + Math.cos(ang) * rad, y: s.h - 0.1, z: s.z + Math.sin(ang) * rad,
-                  ry: wrnd() * Math.PI * 2, s: grow * (0.85 + wrnd() * 0.3),
+                  ry: wrnd() * Math.PI * 2, s: 0.56 + wrnd() * 0.18,
                 });
               }
             }
-          } else if (scrubSpots.length < 520) {
-            scrubSpots.push({ ...base, s: grow * (1.0 + wrnd() * 1.1) });
+          } else if (scrubSpots.length < 70) {
+            scrubSpots.push({ ...base, s: grow * (0.8 + wrnd() * 0.5) });
           }
         }
       }
@@ -2629,7 +2631,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
         if (inst) worldDressGroup.add(inst);
       };
       dress("wtree", () => createDistantTree(wrnd), treeSpots);
-      dress("wscrub", () => createBush(wrnd), scrubSpots);
+      dress("wscrub", () => createSculptedBush(wrnd, foliageMats, false), scrubSpots);
       if (houseSpots.length) dress("whouse", () => createFarHouse(wrnd), houseSpots);
       if (blockSpots.length) dress("wblock", () => createFarBlock(wrnd), blockSpots);
     }
@@ -2885,23 +2887,16 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.36, 0.0, 0.97);`
     let lastResidentReport = 0;
     let lastFrameTime = 0;
 
-    // ── Tiny Glade Swaying Meadow (Instanced grass tufts + pastel wildflowers) ──
-    const meadowGrassCount = 380;
-    const meadowFlowerCount = 150;
+    // ── Calm Velvety Meadow (Curved grass ribbons + yard-edge blooms) ────────
+    const meadowGrassCount = 160;
+    const meadowFlowerCount = 36;
     const meadowUniforms = { uTime: { value: 0 }, uWind: { value: 1.0 } };
-    const tuftParts = [];
-    for (let b = 0; b < 3; b++) {
-      const ang = (b / 3) * Math.PI * 2;
-      const blade = new THREE.ConeGeometry(0.065, 0.34 + (b === 1 ? 0.08 : 0), 3);
-      blade.translate(Math.cos(ang) * 0.08, 0.17, Math.sin(ang) * 0.08);
-      blade.rotateZ((b - 1) * 0.22);
-      tuftParts.push(blade.index ? blade.toNonIndexed() : blade);
-    }
-    const meadowGrassGeo = mergeGeometries(tuftParts, false);
+    const meadowGrassGeo = createCurvedGrassClumpGeo();
     const meadowGrassMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.9,
+      roughness: 0.86,
       metalness: 0.0,
+      side: THREE.DoubleSide,
     });
     meadowGrassMat.customProgramCacheKey = () => "habagat-meadow-sway-v1";
     meadowGrassMat.onBeforeCompile = (shader) => {
@@ -2923,11 +2918,11 @@ transformed.x += mBend;`
     meadowGrassInst.receiveShadow = true;
     meadowGroup.add(meadowGrassInst);
 
-    const meadowFlowerGeo = new THREE.DodecahedronGeometry(0.11, 0);
-    meadowFlowerGeo.translate(0, 0.26, 0);
+    const meadowFlowerGeo = new THREE.SphereGeometry(0.08, 6, 5);
+    meadowFlowerGeo.translate(0, 0.18, 0);
     const meadowFlowerMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.82,
+      roughness: 0.78,
       metalness: 0.0,
     });
     meadowFlowerMat.customProgramCacheKey = () => "habagat-meadow-sway-v1";
@@ -2966,22 +2961,27 @@ transformed.x += mBend;`
         const w = simObj.water[idx];
         const pv = simObj.pave ? simObj.pave[idx] : 0;
         if (e <= 0.38 || pv !== 0 || simObj.mang[idx] || w >= 0.03) continue;
-        if (hs.some((h) => Math.hypot(h.x - sd.gx, h.y - sd.gy) < 2.3)) continue;
+        let minHD = Infinity;
+        for (let hi = 0; hi < hs.length; hi++) {
+          const d = Math.hypot(hs[hi].x - sd.gx, hs[hi].y - sd.gy);
+          if (d < minHD) minHD = d;
+        }
+        if (minHD < 2.4) continue;
         const wx = sd.gx - W / 2 + 0.5 + sd.jx;
         const wz = sd.gy - H / 2 + 0.5 + sd.jz;
         _mDummy.position.set(wx, e - 0.02, wz);
         _mDummy.rotation.set(0, sd.ry, 0);
-        _mDummy.scale.set(sd.s, sd.s * (0.9 + (i % 5) * 0.08), sd.s);
+        _mDummy.scale.set(sd.s, sd.s * (0.88 + (i % 5) * 0.06), sd.s);
         _mDummy.updateMatrix();
-        if (sd.isFlower && fIdx < meadowFlowerCount) {
+        if (sd.isFlower && fIdx < meadowFlowerCount && minHD <= 5.2) {
           meadowFlowerInst.setMatrixAt(fIdx, _mDummy.matrix);
           _mColor.setHex(sd.col);
           meadowFlowerInst.setColorAt(fIdx, _mColor);
           fIdx++;
-        } else if (gIdx < meadowGrassCount) {
+        } else if (!sd.isFlower && gIdx < meadowGrassCount) {
           meadowGrassInst.setMatrixAt(gIdx, _mDummy.matrix);
-          const shade = 0.88 + (i % 6) * 0.04;
-          _mColor.setRGB(0.50 * shade, 0.74 * shade, 0.39 * shade);
+          const t = (i % 6) / 5;
+          _mColor.setRGB(0.16 + t * 0.08, 0.38 + t * 0.10, 0.055 + t * 0.035);
           meadowGrassInst.setColorAt(gIdx, _mColor);
           gIdx++;
         }
@@ -3185,9 +3185,9 @@ transformed.x += mBend;`
       ambientLight.color.lerp(_tgtAmb, 0.05);
       ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, tgtAmbInt, 0.05);
 
-      const tgtHemiSky = isStorm ? 0x627890 : mood === "night" ? 0x38507d : mood === "sunset" ? 0xffb380 : 0xe3f2ff;
-      const tgtHemiGnd = isStorm ? 0x32373e : mood === "night" ? 0x2d2a33 : mood === "sunset" ? 0xc87b5e : 0xdcb08a;
-      const tgtHemiInt = isStorm ? 0.52 : mood === "night" ? 0.48 : mood === "sunset" ? 0.64 : 0.68;
+      const tgtHemiSky = isStorm ? 0x627890 : mood === "night" ? 0x38507d : mood === "sunset" ? 0xffb380 : 0xdff1ff;
+      const tgtHemiGnd = isStorm ? 0x32373e : mood === "night" ? 0x2d2a33 : mood === "sunset" ? 0xc87b5e : 0xb09c7e;
+      const tgtHemiInt = isStorm ? 0.52 : mood === "night" ? 0.48 : mood === "sunset" ? 0.62 : 0.62;
       _tgtFog.setHex(tgtHemiSky);
       hemiLight.color.lerp(_tgtFog, 0.05);
       _tgtMid.setHex(tgtHemiGnd);
@@ -3196,7 +3196,7 @@ transformed.x += mBend;`
 
       fillLight.intensity = THREE.MathUtils.lerp(
         fillLight.intensity,
-        isStorm ? 0.24 : mood === "night" ? 0.28 : 0.34,
+        isStorm ? 0.24 : mood === "night" ? 0.28 : 0.26,
         0.05
       );
 
@@ -3212,11 +3212,11 @@ transformed.x += mBend;`
         camera.updateProjectionMatrix();
       }
 
-      // Update Paralives stylize pass (Ink / Pastel / Diorama Tilt / Clean) & gentle bloom
-      const vStyle = visualStyleRef.current || "ink";
-      const tgtInk = vStyle === "ink" ? 0.62 : vStyle === "diorama" ? 0.56 : vStyle === "pastel" ? 0.24 : 0.0;
-      const tgtWarm = vStyle === "pastel" ? 0.26 : vStyle === "diorama" ? 0.22 : vStyle === "ink" ? 0.18 : 0.05;
-      const tgtTilt = tiltShiftRef.current || vStyle === "diorama" ? 0.92 : 0.0;
+      // Update Option C / alternate visual style pass (Townscaper Crisp / Diorama Tilt / Paralives Ink / Soft Pastel)
+      const vStyle = visualStyleRef.current || "toycraft";
+      const tgtInk = vStyle === "ink" ? 0.36 : vStyle === "pastel" ? 0.08 : 0.0;
+      const tgtWarm = vStyle === "pastel" ? 0.25 : (vStyle === "diorama" || vStyle === "ink") ? 0.16 : 0.12;
+      const tgtTilt = tiltShiftRef.current || vStyle === "diorama" ? 0.90 : 0.0;
       stylizePass.uniforms.uInkStrength.value = THREE.MathUtils.lerp(stylizePass.uniforms.uInkStrength.value, tgtInk, 0.12);
       stylizePass.uniforms.uWarmth.value = THREE.MathUtils.lerp(
         stylizePass.uniforms.uWarmth.value,
@@ -3226,10 +3226,10 @@ transformed.x += mBend;`
       stylizePass.uniforms.uTiltShift.value = THREE.MathUtils.lerp(stylizePass.uniforms.uTiltShift.value, tgtTilt, 0.12);
       stylizePass.uniforms.uVignette.value = THREE.MathUtils.lerp(
         stylizePass.uniforms.uVignette.value,
-        vStyle === "diorama" ? 0.28 : vStyle === "clean" ? 0.06 : 0.16,
+        vStyle === "diorama" ? 0.20 : vStyle === "toycraft" ? 0.10 : 0.14,
         0.08
       );
-      const tgtBloom = (mood === "night" ? 0.26 : mood === "sunset" ? 0.22 : isStorm ? 0.14 : 0.13) + (vStyle === "pastel" ? 0.05 : 0);
+      const tgtBloom = (mood === "night" ? 0.26 : mood === "sunset" ? 0.18 : isStorm ? 0.12 : 0.06) + (vStyle === "pastel" ? 0.04 : 0);
       bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, tgtBloom, 0.08);
 
       // Update shared stylized water & swaying meadow shader uniforms
@@ -3808,32 +3808,39 @@ transformed.x += mBend;`
         const dryLand = (e) => e > 0.35 && e < 3.4;
 
         if (isVillage) {
-          // Palms are the signature silhouette of the coast, so there are enough
-          // of them to form groves rather than a dozen lonely sticks — but each
-          // one now reserves its own cell, because a canopy dense enough to hide
-          // the village is no better than an empty field.
-          addScatter("palm", () => createCoconutPalm(prnd),
-            gather(40, (e) => e > 0.4 && e < 3.0, { minS: 0.8, maxS: 1.25, reserveR: 2 }));
+          // Sculptural Option C foliage: serene spacing, curved palms, cloud trees, zero confetti
+          const palmSpots = gather(26, (e) => e > 0.42 && e < 3.0, { minS: 0.86, maxS: 1.18, reserveR: 2 });
+          const cloudSpots = gather(22, (e) => e > 0.48 && e < 3.2, { minS: 0.85, maxS: 1.18, reserveR: 2 });
+          addScatter("palm", () => createSculptedPalm(prnd, foliageMats), palmSpots);
+          addScatter("ctree", () => createCloudTree(prnd, foliageMats), cloudSpots);
+          addScatter("banana", () => createSculptedBanana(prnd, foliageMats),
+            gather(10, (e) => e > 0.52 && e < 2.6, { minS: 0.86, maxS: 1.14, reserveR: 1 }));
 
-          addScatter("banana", () => createBananaPlant(prnd),
-            gather(34, (e) => e > 0.5 && e < 2.6, { minS: 0.85, maxS: 1.3, reserveR: 1 }));
+          // Purposeful flowering & green shrub clusters tucked near tree bases & yard corners
+          const bushPlain = [];
+          const bushFlower = [];
+          const anchors = [
+            ...cloudSpots.map((t) => ({ x: t.x, z: t.z })),
+            ...housesRef.current.map((h) => ({ x: h.x - W / 2 + 0.5, z: h.y - H / 2 + 0.5 })),
+          ];
+          for (let bi = 0; bi < 28 && anchors.length > 0; bi++) {
+            const a = anchors[bi % anchors.length];
+            const ang = prnd() * Math.PI * 2;
+            const r = 1.6 + prnd() * 1.1;
+            const wx = Math.min(Math.max(a.x + Math.cos(ang) * r, -W / 2 + 2.5), W / 2 - 2.5);
+            const wz = Math.min(Math.max(a.z + Math.sin(ang) * r, -H / 2 + 2.5), H / 2 - 2.5);
+            const wy = elevAt(wx, wz);
+            if (wy <= 0.35 || wy >= 3.4) continue;
+            const spot = { x: wx, y: wy - 0.02, z: wz, ry: prnd() * Math.PI * 2, s: 0.8 + prnd() * 0.35 };
+            if (bi % 2 === 0) bushFlower.push(spot);
+            else bushPlain.push(spot);
+          }
+          addScatter("bush", () => createSculptedBush(prnd, foliageMats, false), bushPlain, { shadow: false });
+          addScatter("bushF", () => createSculptedBush(prnd, foliageMats, true), bushFlower, { shadow: false });
 
-          // The bulk of the fill. Bushes and tufts are what stop the big greens
-          // from rendering as unbroken sheets of one colour, and being low they
-          // add texture without ever occluding a building.
-          addScatter("bush", () => createBush(prnd),
-            gather(140, dryLand, { minS: 0.8, maxS: 1.4 }), { shadow: false });
-          addScatter("tuft", () => createGrassTuft(prnd),
-            gather(260, (e) => e > 0.2 && e < 3.6, { minS: 0.8, maxS: 1.6, jitter: 0.7 }),
-            { shadow: false });
-
-          // Rocks cluster on the steeper ground and along the waterline.
-          addScatter("rock", () => createRock(prnd),
-            gather(70, (e) => e > 0.1 && e < 3.8, { minS: 0.8, maxS: 1.7 }), { shadow: false });
-
-          // Driftwood and stranded gear right at the tideline.
-          addScatter("drift", () => createDriftwood(prnd),
-            gather(34, (e) => e > -0.35 && e < 0.55, { minS: 0.9, maxS: 1.5 }), { shadow: false });
+          // Smooth limestone boulders strictly along the shoreline
+          addScatter("rock", () => createSmoothCoastalRock(prnd, foliageMats),
+            gather(14, (e) => e > -0.15 && e < 0.65, { minS: 0.85, maxS: 1.35 }), { shadow: false });
 
           // Yards: a fence and a laundry line beside some of the homes. Placed
           // relative to the houses rather than at random, because the point of
@@ -3985,18 +3992,17 @@ transformed.x += mBend;`
           addScatter("stall", () => createMarketStall(prnd), stallSpots);
           addScatter("trike", () => createTricycle(prnd), trikeSpots);
 
-          // Even a paved barangay has weeds, potted plants and rubble.
-          addScatter("bush", () => createBush(prnd),
-            gather(110, dryLand, { minS: 0.7, maxS: 1.2 }), { shadow: false });
-          addScatter("tuft", () => createGrassTuft(prnd),
-            gather(160, (e) => e > 0.25 && e < 3.6, { minS: 0.7, maxS: 1.3, jitter: 0.7 }),
-            { shadow: false });
-          addScatter("rock", () => createRock(prnd),
-            gather(50, (e) => e > 0.2 && e < 3.8, { minS: 0.7, maxS: 1.3 }), { shadow: false });
-          // A few palms survive along the canal, as they do in real Metro Manila.
-          addScatter("palm", () => createCoconutPalm(prnd),
-            gather(16, (e, px) => e > 0.45 && e < 2.4 && Math.abs(px - canalX) < 14,
-              { minS: 0.8, maxS: 1.1, reserveR: 1 }));
+          // Clean urban greenery: sculpted bushes, cloud trees, canal palms & boulders
+          addScatter("bush", () => createSculptedBush(prnd, foliageMats, false),
+            gather(18, dryLand, { minS: 0.78, maxS: 1.15 }), { shadow: false });
+          addScatter("ctree", () => createCloudTree(prnd, foliageMats),
+            gather(12, dryLand, { minS: 0.82, maxS: 1.12, reserveR: 2 }));
+          addScatter("rock", () => createSmoothCoastalRock(prnd, foliageMats),
+            gather(10, (e, px) => e > -0.15 && e < 0.75 && Math.abs(px - canalX) < 10,
+              { minS: 0.75, maxS: 1.15 }), { shadow: false });
+          addScatter("palm", () => createSculptedPalm(prnd, foliageMats),
+            gather(12, (e, px) => e > 0.45 && e < 2.4 && Math.abs(px - canalX) < 14,
+              { minS: 0.82, maxS: 1.08, reserveR: 1 }));
         }
 
         // Boats belong in water. They used to be dropped at fixed columns on one

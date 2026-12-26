@@ -4,20 +4,20 @@ A cozy, Filipino-inspired 3D barangay builder and deterministic flood cellular-a
 
 ![Habagat 3D — Sunset Diorama Showcase](docs/screenshots/after-showcase.png)
 
-## Before vs. After Graphics Overhaul
+## Before vs. After Graphics Overhaul (Townscaper Crisp)
 
-Inspired by **Tiny Glade**, **Paralives**, **Townscaper**, **Timberborn**, and **SimCity BuildIt**, the Three.js rendering pipeline pairs warm sepia-ink post-processing (`GTAO` + second-derivative outlines + subtle bloom) with custom stylized shaders:
+Inspired by **Townscaper**, **Paralives**, **Tiny Glade**, **Timberborn**, and **SimCity BuildIt**, the Three.js rendering pipeline defaults to **Townscaper Crisp** — clean tactile architecture, soft GTAO corner shadows, sculptural cloud trees, curved coconut palms, and luminous turquoise water (with zero ink outlines by default; cycle between **Townscaper Crisp**, **Diorama Tilt**, **Paralives Ink**, and **Soft Pastel** anytime):
 
-| Before | After |
+| Before | After (Option C — Townscaper Crisp) |
 | :---: | :---: |
 | ![Before graphics overhaul](docs/screenshots/before-graphics.png) | ![After graphics overhaul](docs/screenshots/after-graphics.png) |
 
 **What changed under the hood:**
-- **Stylized Water Shader (`onBeforeCompile`)**: animated shoreline foam lace, drifting sea-glass caustics, Fresnel sky sheen, and sunlit/moonlit specular sparkles shared across the sandbox and outer ocean sheet.
-- **Painterly Gouache Terrain Grain**: dual-octave world-space micro-grain applied consistently to the playfield and continuous outerland.
-- **Tiny Glade Swaying Meadow**: 380 instanced wind-swayed grass tufts and 150 coral/cream/honey wildflowers growing on dry, unpaved land.
-- **Diorama Tilt-Shift & Vignette**: new **Diorama Tilt** rendering style adds a 5-tap vertical focus-band miniature blur and warm oat-sepia corner framing.
-- **Living Barangay Fauna**: interactive, pettable Askal dogs (`Bantay`, `Brownie`, `Tagpi`, `Choco`), waddling Itik ducks, and gentle Carabao (`Kalabaw`, `Karding`) that hop and wag when clicked.
+- **Procedural Tactile Texture Atlas (`src/proceduralTextures.js`)**: cached tileable `<canvas>` albedo and bump maps for troweled plaster, barrel clay roof tiles, corrugated GI sheets, layered nipa thatch, woven sawali matting, coastal stone quays, timber planks, and sky-tinted reflective window glass with muntins.
+- **Architectural Redesign (`src/buildingFactory.js`)**: bolder toycraft footprints (~1.16–1.20×), true ridge-capped hipped roofs with overhanging cream fascia and residential chimneys, flared two-tier nipa thatch roofs with bamboo ridge finials, deeply recessed framed windows with louvered shutters and paneled doors with canopy hoods, deep stone plinths (`0.30u` below `y = 0`) grounded on slopes, quay bollards on concrete seawalls, and a sun-faded terracotta basketball court (`#C87A62`).
+- **Sculptural Foliage & Calm Lawns (`src/foliageFactory.js`)**: `CatmullRomCurve3` curved coconut palms with arched V-creased fronds, puff-normal pillowy cloud trees and mangroves with warm backlit shader lift, curved broad-leaf banana plants, smooth shoreline limestone boulders, and a de-cluttered lawn (`160` curved grass ribbon clumps + `36` yard-edge blooms).
+- **Selective GBuffer & Linear Coastal Palette**: excludes water, mangroves, scatter props, and distant outerland from GTAO/ink edge detection (eliminating the river-mouth seam and foliage halos even in **Paralives Ink** mode), paired with calibrated linear-space meadow greens, golden cream beaches, turquoise caustics/foam water, and balanced daytime bloom.
+- **Diorama Tilt-Shift & Living Fauna**: **Diorama Tilt** adds a 5-tap vertical focus-band miniature blur, while pettable Askal dogs, Itik ducks, and Carabao wander the village.
 
 ## Photo Studio
 
@@ -127,6 +127,8 @@ habagat-flood-playground/
 │   ├── index.css                   # Warm oat-paper HUD, Paramaker & Photo Studio styles
 │   ├── FloodPlayground.jsx         # Main app shell, CA loop, HUD, modals, Photo Studio
 │   ├── ThreeCanvas.jsx             # Three.js scene, post-processing, water/terrain shaders, meadow, fauna
+│   ├── proceduralTextures.js       # Cached procedural canvas albedo/bump maps (plaster, tile, thatch, stone, timber, glass)
+│   ├── foliageFactory.js           # Sculpted curved palms, puff-normal cloud trees, mangroves, bushes, boulders & grass
 │   ├── sim.js                      # Locked deterministic flood CA engine (matches Unity C#)
 │   ├── barangayData.js             # Catalogs, swatches, boost calculator, metrics, readiness check
 │   ├── buildingFactory.js          # Procedural 3D buildings, landmarks, props, residents, vehicles, fauna

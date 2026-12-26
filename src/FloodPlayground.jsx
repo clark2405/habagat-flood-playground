@@ -46,10 +46,10 @@ import {
 const STORAGE_KEY = "habagat_cluster_v2";
 
 const VISUAL_STYLES = [
+  { id: "toycraft", label: "Townscaper Crisp" },
+  { id: "diorama", label: "Diorama Tilt" },
   { id: "ink", label: "Paralives Ink" },
   { id: "pastel", label: "Soft Pastel" },
-  { id: "diorama", label: "Diorama Tilt" },
-  { id: "clean", label: "Clean 3D" },
 ];
 
 const LENS_MODES = [
@@ -252,7 +252,7 @@ export default function FloodPlayground() {
   const [sandboxMode, setSandboxMode] = useState(true);
 
   const [uiMode, setUiMode] = useState("build"); // "live" | "build"
-  const [visualStyle, setVisualStyle] = useState("ink"); // "ink" | "pastel" | "clean"
+  const [visualStyle, setVisualStyle] = useState("toycraft"); // "toycraft" | "diorama" | "ink" | "pastel"
   const [overlayMode, setOverlayMode] = useState("none"); // "none" | "elevation" | "defense" | "flow"
   const [photoMode, setPhotoMode] = useState(false);
   const [simSpeed, setSimSpeed] = useState(1); // 1 | 2
@@ -1315,7 +1315,7 @@ export default function FloodPlayground() {
       ? "#C98718"
       : "#558B58";
 
-  const currentStyleLabel = VISUAL_STYLES.find((s) => s.id === visualStyle)?.label || "Paralives Ink";
+  const currentStyleLabel = VISUAL_STYLES.find((s) => s.id === visualStyle)?.label || "Townscaper Crisp";
   const currentLensLabel = LENS_MODES.find((l) => l.id === overlayMode)?.label || "Lens";
   const hasFloodgates = elements.some((el) => el.kind === "floodgate");
   const activeSigSpec = signalRemaining > 0 && activeSignalId !== "calm"

@@ -91,7 +91,7 @@ export const COLOR_PRESETS = [
 ];
 
 export const COURT_SWATCHES = [
-  { hex: "#C23D27", name: "Fiesta Red" },
+  { hex: "#C87A62", name: "Terracotta" },
   { hex: "#3B6FA0", name: "Barangay Blue" },
   { hex: "#3B8C78", name: "Teal Court" },
   { hex: "#4E5560", name: "Asphalt" },
@@ -590,7 +590,7 @@ export const ELEMENT_CATALOG = {
     boostPct: 12,
     specCategory: "parks",
     variants: [{ id: "concrete", label: "Half/Full" }],
-    defaults: { tier: 1, lengthScale: 1, variant: "concrete", color: "#C23D27" },
+    defaults: { tier: 1, lengthScale: 1, variant: "concrete", color: "#C87A62" },
     readout: () => `Barangay social hub · +9 morale · +12% parks boost`,
   },
   rain_garden: {
