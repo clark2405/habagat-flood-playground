@@ -9,13 +9,20 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
-import { BUILDING_CATALOG, ELEMENT_CATALOG, houseSignature, elementSignature } from "./barangayData";
+import {
+  BUILDING_CATALOG,
+  ELEMENT_CATALOG,
+  houseSignature,
+  elementSignature,
+  computeRoadFacingAngle,
+} from "./barangayData";
 import {
   createSwatchMaterialGetter,
   buildParametricBuilding,
   buildRescueBoatProto,
   buildPlaceableElement,
   buildResidentMesh,
+  buildTricycleMesh,
 } from "./buildingFactory";
 
 // ── Paralives Colored-Pencil Outline & Warm Storybook Shader ─────────────────
@@ -319,18 +326,30 @@ export default function ThreeCanvas({
   rain = 0,
   timeOfDay = "day",
   visualStyle = "ink",
+  overlayMode = "none",
   brushRadius = 3,
+  brushMode = "freehand",
+  autoFaceStreet = true,
   cameraPreset,
   onPaint,
+  onCommitPath,
   onHoverCell,
   onSelect,
   onMoveSelected,
   onPlaceItem,
   onResidentStats,
+  onResidentInspect,
+  onStrokeStart,
+  onDragStart,
+  onStopFollow,
   selectedItem = null,
   ghostSpec = null,
   houses = [],
   elements = [],
+  residentProfiles = [],
+  followResidentId = null,
+  focusTarget = null,
+  snapshotRef = null,
   presetType = "coastal",
   mapEpoch = 0,
 }) {
@@ -342,19 +361,30 @@ export default function ThreeCanvas({
   const rainRef = useRef(rain);
   const timeOfDayRef = useRef(timeOfDay);
   const visualStyleRef = useRef(visualStyle);
+  const overlayModeRef = useRef(overlayMode);
   const brushRadiusRef = useRef(brushRadius);
+  const brushModeRef = useRef(brushMode);
+  const autoFaceStreetRef = useRef(autoFaceStreet);
   const toolRef = useRef(tool);
   const cameraPresetRef = useRef(cameraPreset);
   const housesRef = useRef(houses);
   const elementsRef = useRef(elements);
+  const residentProfilesRef = useRef(residentProfiles);
+  const followResidentIdRef = useRef(followResidentId);
+  const focusTargetRef = useRef(focusTarget);
   const selectedRef = useRef(selectedItem);
   const ghostSpecRef = useRef(ghostSpec);
   const onPaintRef = useRef(onPaint);
+  const onCommitPathRef = useRef(onCommitPath);
   const onHoverCellRef = useRef(onHoverCell);
   const onSelectRef = useRef(onSelect);
   const onMoveSelectedRef = useRef(onMoveSelected);
   const onPlaceItemRef = useRef(onPlaceItem);
   const onResidentStatsRef = useRef(onResidentStats);
+  const onResidentInspectRef = useRef(onResidentInspect);
+  const onStrokeStartRef = useRef(onStrokeStart);
+  const onDragStartRef = useRef(onDragStart);
+  const onStopFollowRef = useRef(onStopFollow);
 
   // Refs shared between React pointer handlers and the animation loop
   const controlsRef = useRef(null);
@@ -363,24 +393,36 @@ export default function ThreeCanvas({
   const downScreenRef = useRef({ x: 0, y: 0, moved: false });
   const flattenTargetRef = useRef(null);
   const hoverCellRef = useRef(null);
+  const splineDragRef = useRef(null);
 
   stormRef.current = storm;
   rainRef.current = rain;
   timeOfDayRef.current = timeOfDay;
   visualStyleRef.current = visualStyle;
+  overlayModeRef.current = overlayMode;
   brushRadiusRef.current = brushRadius;
+  brushModeRef.current = brushMode;
+  autoFaceStreetRef.current = autoFaceStreet;
   toolRef.current = tool;
   cameraPresetRef.current = cameraPreset;
   housesRef.current = houses;
   elementsRef.current = elements;
+  residentProfilesRef.current = residentProfiles;
+  followResidentIdRef.current = followResidentId;
+  focusTargetRef.current = focusTarget;
   selectedRef.current = selectedItem;
   ghostSpecRef.current = ghostSpec;
   onPaintRef.current = onPaint;
+  onCommitPathRef.current = onCommitPath;
   onHoverCellRef.current = onHoverCell;
   onSelectRef.current = onSelect;
   onMoveSelectedRef.current = onMoveSelected;
   onPlaceItemRef.current = onPlaceItem;
   onResidentStatsRef.current = onResidentStats;
+  onResidentInspectRef.current = onResidentInspect;
+  onStrokeStartRef.current = onStrokeStart;
+  onDragStartRef.current = onDragStart;
+  onStopFollowRef.current = onStopFollow;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -506,10 +548,33 @@ export default function ThreeCanvas({
 
     let lastCameraPreset = cameraPresetRef.current;
     let camLerpActive = false;
+    let lastFocusNonce = null;
     const camGoalPos = new THREE.Vector3(...initGoal.pos);
     const camGoalTarget = new THREE.Vector3(...initGoal.target);
+    const navKeys = new Set();
+    const onNavKeyDown = (e) => {
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+      const k = e.key.toLowerCase();
+      if (k === "escape" && splineDragRef.current?.active) {
+        splineDragRef.current = null;
+        isMouseDownRef.current = false;
+        if (controlsRef.current) controlsRef.current.enabled = true;
+        return;
+      }
+      if (["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
+        navKeys.add(k);
+        camLerpActive = false;
+        onStopFollowRef.current?.();
+      }
+    };
+    const onNavKeyUp = (e) => {
+      navKeys.delete(e.key.toLowerCase());
+    };
+    window.addEventListener("keydown", onNavKeyDown);
+    window.addEventListener("keyup", onNavKeyUp);
     controls.addEventListener("start", () => {
       camLerpActive = false;
+      onStopFollowRef.current?.();
     });
 
     // 4. Gradient Sky Dome — vertex-coloured so it goes through the exact same
@@ -1118,9 +1183,67 @@ export default function ThreeCanvas({
     ghostGroup.visible = false;
     scene.add(ghostGroup);
 
-    // Hide translucent gizmos during GTAO depth/normal rendering so they never
-    // cast fake solid AO shadows or colored-pencil outline rings onto houses.
-    const hideForGBuffer = [brushRing, selectionGroup, ghostGroup];
+    // 13d. Data Lens Overlay & Selected Resident Ring & Build Puff Pool
+    const overlayGroup = new THREE.Group();
+    overlayGroup.visible = false;
+    scene.add(overlayGroup);
+
+    const residentRingMat = new THREE.MeshBasicMaterial({
+      color: 0xe9b44c,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const residentRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.58, 24).rotateX(-Math.PI / 2),
+      residentRingMat
+    );
+    residentRing.visible = false;
+    residentRing.renderOrder = 5;
+    scene.add(residentRing);
+
+    const puffGroup = new THREE.Group();
+    scene.add(puffGroup);
+
+    const splineGroup = new THREE.Group();
+    splineGroup.visible = false;
+    scene.add(splineGroup);
+
+    const cloudGroup = new THREE.Group();
+    scene.add(cloudGroup);
+
+    const birdGroup = new THREE.Group();
+    scene.add(birdGroup);
+
+    const fireflyGroup = new THREE.Group();
+    scene.add(fireflyGroup);
+
+    const vehicleGroup = new THREE.Group();
+    scene.add(vehicleGroup);
+
+    const flowGroup = new THREE.Group();
+    flowGroup.visible = false;
+    scene.add(flowGroup);
+
+    const rescueFleetGroup = new THREE.Group();
+    scene.add(rescueFleetGroup);
+
+    // Hide translucent gizmos & aerial ambience during GTAO depth/normal rendering
+    // so they never cast fake solid AO shadows or colored-pencil outline rings.
+    const hideForGBuffer = [
+      brushRing,
+      selectionGroup,
+      ghostGroup,
+      overlayGroup,
+      residentRing,
+      puffGroup,
+      splineGroup,
+      cloudGroup,
+      birdGroup,
+      fireflyGroup,
+      flowGroup,
+    ];
     const origGtaoRender = gtao.render.bind(gtao);
     gtao.render = (r, wb, rb, dt, ma) => {
       const vis = hideForGBuffer.map((o) => o.visible);
@@ -2333,26 +2456,235 @@ export default function ThreeCanvas({
     let lastPresetType = "";
 
     // Incremental caches so dragging/rotating houses or tweaking one swatch stays 60fps
-    const houseEntries = new Map(); // id -> { group, sig, spec, boatMesh, flagMesh }
-    const elemEntries = new Map();  // id -> { group, sig, spec, beaconMesh, glowMesh }
+    const houseEntries = new Map(); // id -> { group, sig, spec, boatMesh, flagMesh, popAge }
+    const elemEntries = new Map();  // id -> { group, sig, spec, beaconMesh, glowMesh, popAge }
     let lastGhostKey = "";
     let ghostValidMat = null;
+    let lastOverlaySig = "";
+    let lastResidentInspect = 0;
 
-    // Animated barangay residents ("Kapitbahay")
+    // Pooled pastel build/demolish dust puffs (zero GC churn)
+    const puffGeo = new THREE.DodecahedronGeometry(0.28, 0);
+    const puffs = [];
+    for (let p = 0; p < 24; p++) {
+      const pMat = new THREE.MeshBasicMaterial({ color: 0xfaf5ec, transparent: true, opacity: 0, depthWrite: false });
+      const pm = new THREE.Mesh(puffGeo, pMat);
+      pm.visible = false;
+      puffGroup.add(pm);
+      puffs.push({ mesh: pm, mat: pMat, life: 0, maxLife: 0.45, vx: 0, vy: 0, vz: 0 });
+    }
+    let puffCursor = 0;
+    const spawnPuffBurst = (wx, wy, wz, colorHex = 0xfaf5ec) => {
+      for (let i = 0; i < 6; i++) {
+        const pf = puffs[puffCursor % puffs.length];
+        puffCursor++;
+        const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
+        const spd = 1.6 + Math.random() * 1.4;
+        pf.mesh.position.set(wx + Math.cos(ang) * 0.5, wy + 0.35, wz + Math.sin(ang) * 0.5);
+        pf.mesh.scale.setScalar(0.85);
+        pf.mat.color.setHex(colorHex);
+        pf.mat.opacity = 0.85;
+        pf.mesh.visible = true;
+        pf.vx = Math.cos(ang) * spd;
+        pf.vy = 1.4 + Math.random() * 1.1;
+        pf.vz = Math.sin(ang) * spd;
+        pf.life = pf.maxLife;
+      }
+    };
+
+    // ── Spline Preview Pool (64 beads + start/end rings) ──────────────────────
+    const splineBeadMat = new THREE.MeshBasicMaterial({ color: 0xe9b44c, transparent: true, opacity: 0.72, depthWrite: false });
+    const splineBeadGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.14, 12);
+    const splineBeads = [];
+    for (let i = 0; i < 64; i++) {
+      const m = new THREE.Mesh(splineBeadGeo, splineBeadMat);
+      m.visible = false;
+      m.renderOrder = 6;
+      splineGroup.add(m);
+      splineBeads.push(m);
+    }
+    const splineRingGeo = new THREE.RingGeometry(0.65, 0.92, 24).rotateX(-Math.PI / 2);
+    const splineStartRing = new THREE.Mesh(splineRingGeo, splineBeadMat);
+    const splineEndRing = new THREE.Mesh(splineRingGeo, splineBeadMat);
+    splineStartRing.renderOrder = 6;
+    splineEndRing.renderOrder = 6;
+    splineGroup.add(splineStartRing);
+    splineGroup.add(splineEndRing);
+
+    const sampleSpline = (sd, maxDistStep = 0.85) => {
+      const { startX, startY, endX, endY, midX, midY, maxDev } = sd;
+      const straight = maxDev < 1.8;
+      const cx = straight ? (startX + endX) / 2 : midX;
+      const cy = straight ? (startY + endY) / 2 : midY;
+      const approxLen = Math.hypot(cx - startX, cy - startY) + Math.hypot(endX - cx, endY - cy);
+      const steps = Math.max(2, Math.min(80, Math.ceil(approxLen / maxDistStep)));
+      const pts = [];
+      const seen = new Set();
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const u = 1 - t;
+        const x = u * u * startX + 2 * u * t * cx + t * t * endX;
+        const y = u * u * startY + 2 * u * t * cy + t * t * endY;
+        const gx = Math.max(0, Math.min(W - 1, Math.round(x)));
+        const gy = Math.max(0, Math.min(H - 1, Math.round(y)));
+        const key = gy * W + gx;
+        if (!seen.has(key)) {
+          seen.add(key);
+          pts.push({ x: gx, y: gy, fx: x, fy: y });
+        }
+      }
+      return pts;
+    };
+
+    // ── Living Atmosphere: Clouds, Birds, Fireflies & Tricycles ──────────────
+    const atmoRng = seededRng(strSeed("atmosphere:" + presetType));
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xfaf5ec, transparent: true, opacity: 0.72, depthWrite: false });
+    const cloudPuffGeo = new THREE.DodecahedronGeometry(1, 1);
+    const clouds = [];
+    for (let c = 0; c < 14; c++) {
+      const cg = new THREE.Group();
+      const puffsN = 3 + Math.floor(atmoRng() * 3);
+      for (let k = 0; k < puffsN; k++) {
+        const pm = new THREE.Mesh(cloudPuffGeo, cloudMat);
+        const s = 2.6 + atmoRng() * 2.8;
+        pm.scale.set(s * 1.45, s * 0.52, s);
+        pm.position.set((k - puffsN / 2) * 3.1, (atmoRng() - 0.3) * 0.9, (atmoRng() - 0.5) * 1.6);
+        cg.add(pm);
+      }
+      cg.position.set(-140 + atmoRng() * 280, 34 + atmoRng() * 12, -110 + atmoRng() * 220);
+      cloudGroup.add(cg);
+      clouds.push({ group: cg, speed: 0.7 + atmoRng() * 0.55 });
+    }
+
+    const birdMat = new THREE.MeshBasicMaterial({ color: 0x3e322b, side: THREE.DoubleSide });
+    const wingGeo = new THREE.PlaneGeometry(0.45, 0.22);
+    const birds = [];
+    for (let b = 0; b < 10; b++) {
+      const bg = new THREE.Group();
+      const leftWing = new THREE.Mesh(wingGeo, birdMat);
+      leftWing.position.x = -0.22;
+      leftWing.rotation.x = -Math.PI / 2;
+      const rightWing = new THREE.Mesh(wingGeo, birdMat);
+      rightWing.position.x = 0.22;
+      rightWing.rotation.x = -Math.PI / 2;
+      bg.add(leftWing);
+      bg.add(rightWing);
+      birdGroup.add(bg);
+      const flock = b % 3;
+      birds.push({
+        group: bg,
+        leftWing,
+        rightWing,
+        cx: (flock - 1) * 26,
+        cz: flock === 1 ? -10 : 12,
+        rad: 14 + atmoRng() * 14,
+        y: 14 + atmoRng() * 9,
+        ang: atmoRng() * Math.PI * 2,
+        spd: 0.22 + atmoRng() * 0.14,
+        phase: atmoRng() * Math.PI * 2,
+      });
+    }
+
+    const fireflyMat = new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0, depthWrite: false });
+    const fireflyGeo = new THREE.OctahedronGeometry(0.11, 0);
+    const fireflies = [];
+    for (let f = 0; f < 22; f++) {
+      const fm = new THREE.Mesh(fireflyGeo, fireflyMat);
+      fm.visible = false;
+      fireflyGroup.add(fm);
+      fireflies.push({
+        mesh: fm,
+        bx: 10 + atmoRng() * (W - 20),
+        bz: 10 + atmoRng() * (H - 20),
+        phase: atmoRng() * Math.PI * 2,
+        lift: 0.65 + atmoRng() * 1.4,
+      });
+    }
+
+    const trikeColors = ["#E06D53", "#5AA8A4", "#E9B44C"];
+    const vehicles = [];
+    for (let v = 0; v < 3; v++) {
+      const vm = buildTricycleMesh(factoryMats, trikeColors[v]);
+      vm.visible = false;
+      vehicleGroup.add(vm);
+      vehicles.push({ mesh: vm, gx: -1, gy: -1, tx: -1, ty: -1, px: 0, py: 0, prog: 1, headingX: 1, headingY: 0 });
+    }
+    let lastRoadRefresh = -5;
+    let cachedRoadSet = new Set();
+    let cachedRoadList = [];
+    const _tgtCloud = new THREE.Color();
+
+    // Pooled 3D Hydro Flow chevrons (flat V-arrow pointing along +Z local)
+    const flowChevronGeo = new THREE.BufferGeometry();
+    flowChevronGeo.setAttribute(
+      "position",
+      new THREE.BufferAttribute(
+        new Float32Array([
+          0, 0, 0.55,
+          -0.46, 0, -0.28,
+          0, 0, -0.02,
+          0, 0, 0.55,
+          0, 0, -0.02,
+          0.46, 0, -0.28,
+        ]),
+        3
+      )
+    );
+    flowChevronGeo.computeVertexNormals();
+    const flowChevrons = [];
+    for (let c = 0; c < 48; c++) {
+      const fMat = new THREE.MeshBasicMaterial({
+        color: 0x3ba99c,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const fm = new THREE.Mesh(flowChevronGeo, fMat);
+      fm.visible = false;
+      fm.renderOrder = 6;
+      flowGroup.add(fm);
+      flowChevrons.push({ mesh: fm, mat: fMat, data: null });
+    }
+    let lastFlowRefresh = -5;
+    let activeFlowCount = 0;
+
+    // Patrol rescue bangka fleet state (lazily built when needed)
+    let rescueFleetReady = false;
+    const rescueBoats = [];
+    let lastRescueRefresh = -5;
+    let cachedFloodNav = [];
+    let cachedDockNav = [];
+
+    // Animated named barangay residents ("Kapitbahay")
     const residentColors = ["#D9442B", "#3BA99C", "#F4B942", "#4A90E2", "#E07A5F", "#6C9A48", "#8B5E83", "#E8EEF3"];
     const umbColors = ["#D9442B", "#F4B942", "#3BA99C", "#4A90E2", "#E8879C"];
     const residents = [];
     const residentRng = seededRng(strSeed("residents:" + presetType));
-    for (let r = 0; r < 24; r++) {
-      const mesh = buildResidentMesh(
-        factoryMats,
-        residentColors[r % residentColors.length],
-        umbColors[r % umbColors.length]
-      );
+    const initialProfiles = residentProfilesRef.current || [];
+    const totalResCount = Math.max(24, initialProfiles.length);
+    for (let r = 0; r < totalResCount; r++) {
+      const profile = initialProfiles[r] || {
+        id: `res-${presetType}-${r + 1}`,
+        name: `Neighbor ${r + 1}`,
+        shirtColor: residentColors[r % residentColors.length],
+        umbrellaColor: umbColors[r % umbColors.length],
+        hasHat: r % 2 === 0,
+      };
+      const mesh = buildResidentMesh(factoryMats, profile);
+      mesh.userData = { pickKind: "resident", pickId: profile.id };
+      mesh.traverse((child) => {
+        if (child.isMesh) {
+          child.userData = { pickKind: "resident", pickId: profile.id };
+        }
+      });
       residentGroup.add(mesh);
       residents.push({
+        id: profile.id,
+        profile,
         mesh,
         umb: mesh.getObjectByName("umbrella"),
+        dot: mesh.getObjectByName("statusDot"),
         x: 32 + residentRng() * 32,
         y: 22 + residentRng() * 20,
         tx: 48,
@@ -2361,6 +2693,7 @@ export default function ThreeCanvas({
         phase: residentRng() * Math.PI * 2,
         evacuating: false,
         sheltered: false,
+        nearLandmark: null,
       });
     }
     let lastResidentReport = 0;
@@ -2405,6 +2738,52 @@ export default function ThreeCanvas({
         controls.target.lerp(camGoalTarget, 0.08);
         if (camera.position.distanceTo(camGoalPos) < 0.25 && controls.target.distanceTo(camGoalTarget) < 0.15) {
           camLerpActive = false;
+        }
+      }
+
+      // Focus glide requested by UI (e.g. Focus Home button)
+      const ft = focusTargetRef.current;
+      if (ft && ft.nonce !== lastFocusNonce) {
+        lastFocusNonce = ft.nonce;
+        const fwx = ft.x - W / 2 + 0.5;
+        const fwz = ft.y - H / 2 + 0.5;
+        const fx = Math.max(0, Math.min(W - 1, Math.floor(ft.x)));
+        const fy = Math.max(0, Math.min(H - 1, Math.floor(ft.y)));
+        const fe = sim.elev[fy * W + fx] || 0;
+        camGoalTarget.set(fwx, fe + 0.6, fwz);
+        camGoalPos.set(fwx + 18, fe + 18, fwz + 20);
+        camLerpActive = true;
+      }
+
+      // Smooth WASD / Arrow panning & Q/E orbiting
+      if (navKeys.size > 0) {
+        const panSpeed = 32 * dt;
+        const fwd = new THREE.Vector3();
+        camera.getWorldDirection(fwd);
+        fwd.y = 0;
+        if (fwd.lengthSq() > 1e-4) fwd.normalize();
+        const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+        const delta = new THREE.Vector3();
+        if (navKeys.has("w") || navKeys.has("arrowup")) delta.add(fwd);
+        if (navKeys.has("s") || navKeys.has("arrowdown")) delta.sub(fwd);
+        if (navKeys.has("d") || navKeys.has("arrowright")) delta.add(right);
+        if (navKeys.has("a") || navKeys.has("arrowleft")) delta.sub(right);
+        if (delta.lengthSq() > 0) {
+          delta.normalize().multiplyScalar(panSpeed);
+          const nextTx = Math.max(-58, Math.min(58, controls.target.x + delta.x));
+          const nextTz = Math.max(-58, Math.min(58, controls.target.z + delta.z));
+          const appliedX = nextTx - controls.target.x;
+          const appliedZ = nextTz - controls.target.z;
+          controls.target.x = nextTx;
+          controls.target.z = nextTz;
+          camera.position.x += appliedX;
+          camera.position.z += appliedZ;
+        }
+        const orbitAng = (navKeys.has("q") ? 1 : 0) - (navKeys.has("e") ? 1 : 0);
+        if (orbitAng !== 0) {
+          const offset = camera.position.clone().sub(controls.target);
+          offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), orbitAng * 1.45 * dt);
+          camera.position.copy(controls.target).add(offset);
         }
       }
 
@@ -2665,6 +3044,7 @@ export default function ThreeCanvas({
           let [r, g, b] = colorFor(e, terrCols);
           const tn = terrainTint[i];
           const pv = sim.pave ? sim.pave[i] : 0;
+          const activeOverlay = overlayModeRef.current;
           if (e > SEA_LEVEL && pv > 0) {
             if (pv === 1) {
               // Barangay asphalt lane
@@ -2682,14 +3062,66 @@ export default function ThreeCanvas({
               g = 0.69 + tn * 0.45;
               b = 0.55 + tn * 0.4;
             }
-            tCol[idx] = r * wetMul;
-            tCol[idx + 1] = g * wetMul;
-            tCol[idx + 2] = b * wetMul * wetCool;
+            r *= wetMul;
+            g *= wetMul;
+            b *= wetMul * wetCool;
           } else {
-            tCol[idx] = (r + tn) * wetMul;
-            tCol[idx + 1] = (g + tn * 0.92) * wetMul;
-            tCol[idx + 2] = (b + tn * 0.78) * wetMul * wetCool;
+            r = (r + tn) * wetMul;
+            g = (g + tn * 0.92) * wetMul;
+            b = (b + tn * 0.78) * wetMul * wetCool;
           }
+
+          if (e > SEA_LEVEL && activeOverlay === "elevation") {
+            let hr = 0.35, hg = 0.66, hb = 0.64; // >2.5m upland teal #5AA8A4
+            if (e < 0.5) {
+              hr = 0.88; hg = 0.43; hb = 0.33; // <0.5m coral risk #E06D53
+            } else if (e < 1.3) {
+              hr = 0.91; hg = 0.71; hb = 0.30; // 0.5–1.3m honey #E9B44C
+            } else if (e < 2.5) {
+              hr = 0.45; hg = 0.66; hb = 0.47; // 1.3–2.5m sage #74A878
+            }
+            const contour = Math.abs(e * 2 - Math.round(e * 2)) < 0.06 ? 0.66 : 1.0;
+            r = (r * 0.3 + hr * 0.7) * contour;
+            g = (g * 0.3 + hg * 0.7) * contour;
+            b = (b * 0.3 + hb * 0.7) * contour;
+          } else if (e > SEA_LEVEL && activeOverlay === "defense") {
+            const hasWall = sim.wall && sim.wall[i] > 0;
+            const hasDrain = sim.drn[i] || (sim.elemDrain && sim.elemDrain[i] > 0);
+            const hasAbsorb = sim.mang[i] || (sim.elemAbsorb && sim.elemAbsorb[i] > 0);
+            if (hasWall) {
+              r = r * 0.35 + 0.95 * 0.65;
+              g = g * 0.35 + 0.76 * 0.65;
+              b = b * 0.35 + 0.25 * 0.65;
+            } else if (hasDrain) {
+              r = r * 0.4 + 0.22 * 0.6;
+              g = g * 0.4 + 0.72 * 0.6;
+              b = b * 0.4 + 0.74 * 0.6;
+            } else if (hasAbsorb) {
+              r = r * 0.42 + 0.36 * 0.58;
+              g = g * 0.42 + 0.76 * 0.58;
+              b = b * 0.42 + 0.44 * 0.58;
+            }
+          } else if (e > SEA_LEVEL && activeOverlay === "flow") {
+            if (w > 0.015) {
+              const dr = w > 0.45 ? 0.85 : w > 0.15 ? 0.91 : 0.36;
+              const dg = w > 0.45 ? 0.33 : w > 0.15 ? 0.71 : 0.78;
+              const db = w > 0.45 ? 0.24 : w > 0.15 ? 0.30 : 0.75;
+              r = r * 0.22 + dr * 0.78;
+              g = g * 0.22 + dg * 0.78;
+              b = b * 0.22 + db * 0.78;
+            } else if (e < 0.65) {
+              r = r * 0.55 + 0.4;
+              g = g * 0.55 + 0.29;
+              b = b * 0.55 + 0.24;
+            } else {
+              r = r * 0.52 + 0.35;
+              g = g * 0.52 + 0.35;
+              b = b * 0.52 + 0.31;
+            }
+          }
+          tCol[idx] = r;
+          tCol[idx + 1] = g;
+          tCol[idx + 2] = b;
 
           if (e > SEA_LEVEL) { landCells++; landWaterSum += w; }
 
@@ -3234,7 +3666,7 @@ export default function ThreeCanvas({
       // Sync Parametric 3D Barangay Houses incrementally (keyed by id + signature)
       const liveHouses = housesRef.current;
       const seenHouseIds = new Set();
-      let hallSpot = null;
+      const lightCandidates = [];
       for (let idx = 0; idx < liveHouses.length; idx++) {
         const h = liveHouses[idx];
         seenHouseIds.add(h.id);
@@ -3242,6 +3674,7 @@ export default function ThreeCanvas({
         let entry = houseEntries.get(h.id);
 
         if (!entry || entry.sig !== sig) {
+          const isRebuild = Boolean(entry);
           if (entry) hseGroup.remove(entry.group);
           const buildInfo = getRawProto("pb:" + sig, () => buildParametricBuilding(h, factoryMats, flattenProp));
           const house = new THREE.Group();
@@ -3274,8 +3707,11 @@ export default function ThreeCanvas({
           }
 
           hseGroup.add(house);
-          entry = { group: house, sig, spec: buildInfo, boatMesh, flagMesh: flag };
+          entry = { group: house, sig, spec: buildInfo, boatMesh, flagMesh: flag, popAge: 0 };
           houseEntries.set(h.id, entry);
+          const pwx = h.x - W / 2 + 0.5;
+          const pwz = h.y - H / 2 + 0.5;
+          if (time > 0.4) spawnPuffBurst(pwx, elevAtW(pwx, pwz), pwz, isRebuild ? 0xf3ecdf : 0xfaf5ec);
         }
 
         const wx = h.x - W / 2 + 0.5;
@@ -3283,6 +3719,16 @@ export default function ThreeCanvas({
         const hy = elevAtW(wx, wz);
         entry.group.position.set(wx, hy, wz);
         entry.group.rotation.y = -((h.rotation || 0) * Math.PI) / 180;
+
+        if (entry.popAge < 0.28) {
+          entry.popAge += dt;
+          const p = Math.min(1, entry.popAge / 0.28);
+          const bounce = 1 + Math.sin(p * Math.PI) * 0.14 * (1 - p);
+          const sy = 0.78 + p * 0.22 + Math.sin(p * Math.PI) * 0.12 * (1 - p);
+          entry.group.scale.set(bounce, sy, bounce);
+        } else if (entry.group.scale.x !== 1 || entry.group.scale.y !== 1) {
+          entry.group.scale.set(1, 1, 1);
+        }
 
         const wDepth = waterAtGrid(h.x, h.y);
         const clearance = 0.08 + (h.stilts || 0) * 0.3 + (h.addons?.includes("boat") ? 0.25 : 0);
@@ -3294,12 +3740,15 @@ export default function ThreeCanvas({
           entry.boatMesh.rotation.z = wDepth > 0.04 ? swellAt(wx + 0.8, wz, time) * swellAmp * 0.3 : 0;
         }
 
-        if (!hallSpot && (h.style === "hall" || h.style === "school" || h.style === "clinic")) {
-          hallSpot = [wx, hy + 3.2, wz];
+        if (h.style === "hall" || h.style === "school" || h.style === "clinic" || h.style === "evac_gym" || h.style === "palengke") {
+          lightCandidates.push([wx, hy + 3.2, wz]);
         }
       }
       for (const [id, entry] of houseEntries.entries()) {
         if (!seenHouseIds.has(id)) {
+          if (time > 0.4) {
+            spawnPuffBurst(entry.group.position.x, entry.group.position.y, entry.group.position.z, 0xe8dcd0);
+          }
           hseGroup.remove(entry.group);
           houseEntries.delete(id);
         }
@@ -3308,7 +3757,6 @@ export default function ThreeCanvas({
       // Sync Movable Flood-Defense & Civic Elements incrementally
       const liveElems = elementsRef.current;
       const seenElemIds = new Set();
-      let sirenSpot = null;
       for (let idx = 0; idx < liveElems.length; idx++) {
         const el = liveElems[idx];
         seenElemIds.add(el.id);
@@ -3343,15 +3791,39 @@ export default function ThreeCanvas({
           }
 
           elemGroup.add(grp);
-          entry = { group: grp, sig, spec: eInfo, beaconMesh, glowMesh };
+          entry = { group: grp, sig, spec: eInfo, beaconMesh, glowMesh, popAge: 0 };
           elemEntries.set(el.id, entry);
+          if (time > 0.4) {
+            const pwx = el.x - W / 2 + 0.5;
+            const pwz = el.y - H / 2 + 0.5;
+            spawnPuffBurst(pwx, Math.max(SEA_LEVEL, elevAtW(pwx, pwz)), pwz, 0xeef5f4);
+          }
         }
 
         const wx = el.x - W / 2 + 0.5;
         const wz = el.y - H / 2 + 0.5;
-        const ey = Math.max(el.kind === "seawall" || el.kind === "footbridge" || el.kind === "sandbags" ? SEA_LEVEL - 0.15 : -99, elevAtW(wx, wz));
+        const allowLow = el.kind === "seawall" || el.kind === "footbridge" || el.kind === "sandbags" || el.kind === "floodgate" || el.kind === "rescue_dock";
+        const ey = Math.max(allowLow ? SEA_LEVEL - 0.15 : -99, elevAtW(wx, wz));
         entry.group.position.set(wx, ey, wz);
         entry.group.rotation.y = -((el.rotation || 0) * Math.PI) / 180;
+        if (el.kind === "tree_cluster" || el.kind === "fiesta_arch") {
+          entry.group.rotation.z =
+            isStorm || currentRainVal >= 4
+              ? Math.sin(time * (isStorm ? 4.4 : 2.1) + el.id) * (isStorm ? 0.075 : 0.03)
+              : 0;
+        } else if (entry.group.rotation.z !== 0) {
+          entry.group.rotation.z = 0;
+        }
+
+        if (entry.popAge < 0.28) {
+          entry.popAge += dt;
+          const p = Math.min(1, entry.popAge / 0.28);
+          const bounce = 1 + Math.sin(p * Math.PI) * 0.12 * (1 - p);
+          const sy = 0.8 + p * 0.2 + Math.sin(p * Math.PI) * 0.1 * (1 - p);
+          entry.group.scale.set(bounce, sy, bounce);
+        } else if (entry.group.scale.x !== 1 || entry.group.scale.y !== 1) {
+          entry.group.scale.set(1, 1, 1);
+        }
 
         if (entry.glowMesh) {
           entry.glowMesh.visible = lampGroundGlowMat.opacity > 0.02;
@@ -3360,67 +3832,213 @@ export default function ThreeCanvas({
           if (isStorm) {
             const pulse = Math.sin(time * 8 + el.id) > 0;
             entry.beaconMesh.material.color.setHex(pulse ? 0xff4c38 : 0x551812);
+          } else if (el.kind === "floodgate") {
+            entry.beaconMesh.material.color.setHex(el.gateOpen ? 0x5aa8a4 : 0xe06d53);
           } else {
             entry.beaconMesh.material.color.setHex(el.kind === "pumpstation" ? 0x3ba99c : 0xf4b942);
           }
         }
-        if (!sirenSpot && (el.kind === "siren" || el.kind === "shed")) {
-          sirenSpot = [wx, ey + 3.0, wz];
+        if (el.kind === "siren" || el.kind === "shed" || el.kind === "fiesta_arch" || el.kind === "rescue_dock" || el.kind === "retention_pond") {
+          lightCandidates.push([wx, ey + 3.0, wz]);
         }
       }
       for (const [id, entry] of elemEntries.entries()) {
         if (!seenElemIds.has(id)) {
+          if (time > 0.4) {
+            spawnPuffBurst(entry.group.position.x, entry.group.position.y, entry.group.position.z, 0xe8dcd0);
+          }
           elemGroup.remove(entry.group);
           elemEntries.delete(id);
         }
       }
 
-      // Warm night/sunset pooled PointLights
+      // Advance pooled pastel build/demolish dust puffs
+      for (let i = 0; i < puffs.length; i++) {
+        const pf = puffs[i];
+        if (pf.life <= 0) continue;
+        pf.life -= dt;
+        if (pf.life <= 0) {
+          pf.mesh.visible = false;
+          continue;
+        }
+        const tNorm = 1 - pf.life / pf.maxLife;
+        pf.mesh.position.x += pf.vx * dt;
+        pf.mesh.position.y += pf.vy * dt;
+        pf.mesh.position.z += pf.vz * dt;
+        pf.vy -= 2.2 * dt;
+        pf.mesh.scale.setScalar(0.85 + tNorm * 1.15);
+        pf.mat.opacity = (1 - tNorm) * 0.78;
+      }
+
+      // Defense / Flow Lens Overlay Rings & Barrier Strips (hidden during GBuffer/AO pass)
+      const clearOverlayGroup = () => {
+        for (const child of overlayGroup.children) {
+          child.geometry?.dispose?.();
+          child.material?.dispose?.();
+        }
+        overlayGroup.clear();
+      };
+      const lensMode = overlayModeRef.current;
+      if (lensMode === "defense") {
+        const oSig = liveElems
+          .map((el) => `${el.id}:${el.kind}:${el.x}:${el.y}:${el.rotation || 0}:${el.tier || 1}:${el.lengthScale || 1}:${el.gateOpen ? 1 : 0}`)
+          .join("|");
+        if (oSig !== lastOverlaySig) {
+          lastOverlaySig = oSig;
+          clearOverlayGroup();
+          for (const el of liveElems) {
+            const wx = el.x - W / 2 + 0.5;
+            const wz = el.y - H / 2 + 0.5;
+            const ey = Math.max(SEA_LEVEL + 0.14, elevAtW(wx, wz) + 0.18);
+            const tier = el.tier || 1;
+            if (el.kind === "pumpstation" || el.kind === "siren" || el.kind === "rain_garden" || el.kind === "tree_cluster" || el.kind === "retention_pond") {
+              const rad =
+                el.kind === "siren"
+                  ? 18
+                  : el.kind === "retention_pond"
+                  ? 2.6
+                  : el.kind === "pumpstation"
+                  ? tier >= 3
+                    ? 2.6
+                    : 1.7
+                  : 1.8;
+              const col =
+                el.kind === "siren"
+                  ? 0xe9b44c
+                  : el.kind === "pumpstation"
+                  ? 0x3ba99c
+                  : el.kind === "retention_pond"
+                  ? 0x4ca68a
+                  : 0x74a878;
+              const ring = new THREE.Mesh(
+                new THREE.RingGeometry(Math.max(0.4, rad - 0.24), rad, el.kind === "siren" ? 48 : 28).rotateX(-Math.PI / 2),
+                new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+              );
+              ring.position.set(wx, ey, wz);
+              overlayGroup.add(ring);
+            } else if (el.kind === "seawall" || el.kind === "floodgate") {
+              const span = 1 + (el.lengthScale || 1) * 2;
+              const col = el.kind === "floodgate" ? (el.gateOpen ? 0x6ba5ce : 0x3ba99c) : 0xe9b44c;
+              const bar = new THREE.Mesh(
+                new THREE.PlaneGeometry(span + 0.4, 0.75).rotateX(-Math.PI / 2),
+                new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.58, side: THREE.DoubleSide, depthWrite: false })
+              );
+              bar.position.set(wx, ey + 0.08, wz);
+              bar.rotation.y = -((el.rotation || 0) * Math.PI) / 180;
+              overlayGroup.add(bar);
+            }
+          }
+        }
+        overlayGroup.visible = true;
+      } else if (lensMode === "flow") {
+        const houseRiskList = liveHouses.map((h) => {
+          const wx = h.x - W / 2 + 0.5;
+          const wz = h.y - H / 2 + 0.5;
+          const hElev = elevAtW(wx, wz);
+          const wDepth = waterAtGrid(h.x, h.y);
+          const clearance = 0.08 + (h.stilts || 0) * 0.3 + (h.addons?.includes("boat") ? 0.25 : 0);
+          const tier =
+            wDepth > clearance || (hElev < 0.75 && (h.stilts || 0) === 0)
+              ? 2
+              : wDepth > 0.08 || (hElev < 1.3 && (h.stilts || 0) <= 1)
+              ? 1
+              : 0;
+          return { h, wx, wz, hElev, tier };
+        });
+        const hSig =
+          "flow:" +
+          houseRiskList
+            .map((it) => `${it.h.id}:${Math.round(it.h.x)}:${Math.round(it.h.y)}:${Math.round(it.hElev * 5)}:${it.h.widthScale || 1}:${it.tier}`)
+            .join("|");
+        if (hSig !== lastOverlaySig) {
+          lastOverlaySig = hSig;
+          clearOverlayGroup();
+          for (const it of houseRiskList) {
+            const col = it.tier === 2 ? 0xd9533d : it.tier === 1 ? 0xe9b44c : 0x5aa8a4;
+            const rad = 2.05 * Math.max(0.85, Math.min(1.3, it.h.widthScale || 1));
+            const ring = new THREE.Mesh(
+              new THREE.RingGeometry(Math.max(0.5, rad - 0.26), rad, 28).rotateX(-Math.PI / 2),
+              new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+            );
+            ring.position.set(it.wx, Math.max(SEA_LEVEL + 0.14, it.hElev + 0.18), it.wz);
+            overlayGroup.add(ring);
+          }
+        }
+        overlayGroup.visible = true;
+      } else {
+        overlayGroup.visible = false;
+        if (lastOverlaySig) lastOverlaySig = "";
+      }
+
+      // Warm night/sunset pooled PointLights follow the 2 closest glowing landmarks
       const targetPtInt = mood === "night" ? 18 : mood === "sunset" ? 8 : isStorm ? 7 : 0;
-      if (sirenSpot) {
-        warmLightA.position.set(...sirenSpot);
+      lightCandidates.sort((a, b) => {
+        const da = (a[0] - controls.target.x) ** 2 + (a[2] - controls.target.z) ** 2;
+        const db = (b[0] - controls.target.x) ** 2 + (b[2] - controls.target.z) ** 2;
+        return da - db;
+      });
+      if (lightCandidates[0]) {
+        warmLightA.position.set(...lightCandidates[0]);
         warmLightA.intensity = THREE.MathUtils.lerp(warmLightA.intensity, targetPtInt, 0.06);
       } else {
         warmLightA.intensity = THREE.MathUtils.lerp(warmLightA.intensity, 0, 0.08);
       }
-      if (hallSpot) {
-        warmLightB.position.set(...hallSpot);
+      if (lightCandidates[1]) {
+        warmLightB.position.set(...lightCandidates[1]);
         warmLightB.intensity = THREE.MathUtils.lerp(warmLightB.intensity, targetPtInt * 0.85, 0.06);
       } else {
         warmLightB.intensity = THREE.MathUtils.lerp(warmLightB.intensity, 0, 0.08);
       }
 
-      // Animate Barangay Residents ("Kapitbahay")
+      // Animate Named Barangay Residents ("Kapitbahay")
       const shelters = [];
       const hangouts = [];
       for (const h of liveHouses) {
         const spec = BUILDING_CATALOG[h.style];
         const hw = waterAtGrid(h.x, h.y);
         if (spec?.isShelter && hw <= 0.08 + (h.stilts || 0) * 0.3) {
-          shelters.push({ x: h.x, y: h.y });
+          shelters.push({ x: h.x, y: h.y, kind: h.style });
         }
-        if (hw <= 0.04) hangouts.push({ x: h.x, y: h.y });
+        if (hw <= 0.04) {
+          hangouts.push({ x: h.x, y: h.y, kind: h.style, weight: h.style === "palengke" ? 2.5 : h.style === "store" ? 2 : 1 });
+        }
       }
       const sirens = [];
       for (const el of liveElems) {
         if (el.kind === "siren") sirens.push(el);
-        else if ((el.kind === "shed" || el.kind === "court") && waterAtGrid(el.x, el.y) <= 0.04) {
-          hangouts.push({ x: el.x, y: el.y });
+        else if (el.kind === "rescue_dock") {
+          shelters.push({ x: el.x, y: el.y, kind: "rescue_dock" });
+        } else if (
+          (el.kind === "shed" || el.kind === "court" || el.kind === "fiesta_arch" || el.kind === "retention_pond") &&
+          waterAtGrid(el.x, el.y) <= 0.04
+        ) {
+          hangouts.push({ x: el.x, y: el.y, kind: el.kind, weight: el.kind === "retention_pond" ? 2 : 3 });
         }
       }
+
+      const sel = selectedRef.current;
       let evacCount = 0;
       let shelteredCount = 0;
+      let selectedResObj = null;
       for (let i = 0; i < residents.length; i++) {
         const r = residents[i];
         const localW = waterAtGrid(r.x, r.y);
         const nearSiren = sirens.some((s) => Math.hypot(s.x - r.x, s.y - r.y) <= 18);
         const wantEvac = isStorm || currentRainVal >= 6 || localW > 0.03 || (nearSiren && (currentRainVal >= 3 || localW > 0.01));
 
+        let nearLandmark = null;
+        for (const ho of hangouts) {
+          if (Math.hypot(ho.x - r.x, ho.y - r.y) <= 4.2 && ["fiesta_arch", "court", "store", "shed", "palengke", "retention_pond"].includes(ho.kind)) {
+            nearLandmark = ho.kind;
+            break;
+          }
+        }
+        r.nearLandmark = nearLandmark;
+
         r.umb.visible = hasRain;
         if (wantEvac) {
           r.evacuating = true;
           evacCount++;
-          // Pick closest dry shelter (or closest dry high ground)
           let best = null;
           let bestDist = Infinity;
           for (const sh of shelters) {
@@ -3430,7 +4048,7 @@ export default function ThreeCanvas({
           if (best) {
             r.tx = best.x;
             r.ty = best.y;
-            r.sheltered = bestDist < 2.2;
+            r.sheltered = bestDist < 2.4;
             if (r.sheltered) shelteredCount++;
           } else {
             r.sheltered = false;
@@ -3470,15 +4088,69 @@ export default function ThreeCanvas({
         const bob = dist > 0.25 ? Math.abs(Math.sin(time * (r.evacuating ? 11 : 6) + r.phase)) * 0.12 : 0;
         r.mesh.position.set(wx, ry + bob, wz);
         r.mesh.visible = !r.sheltered || !wantEvac;
+
+        if (r.dot) {
+          if (r.evacuating && !r.sheltered) {
+            r.dot.visible = true;
+            r.dot.material.color.setHex(0xe06d53);
+            r.dot.position.y = 1.12 + Math.sin(time * 8 + r.phase) * 0.08;
+          } else if (nearLandmark === "fiesta_arch" || nearLandmark === "court") {
+            r.dot.visible = true;
+            r.dot.material.color.setHex(0xe9b44c);
+            r.dot.position.y = 1.06 + Math.sin(time * 4 + r.phase) * 0.06;
+          } else {
+            r.dot.visible = false;
+          }
+        }
+
+        if (sel?.kind === "resident" && sel.id === r.id) {
+          selectedResObj = { r, wx, ry, wz, localW };
+        }
       }
+
       if (time - lastResidentReport > 0.6 && onResidentStatsRef.current) {
         lastResidentReport = time;
         onResidentStatsRef.current({ evacuating: evacCount, sheltered: shelteredCount, total: residents.length });
       }
+      if (selectedResObj && time - lastResidentInspect > 0.35 && onResidentInspectRef.current) {
+        lastResidentInspect = time;
+        onResidentInspectRef.current({
+          id: selectedResObj.r.id,
+          waterDepth: selectedResObj.localW,
+          evacuating: selectedResObj.r.evacuating,
+          sheltered: selectedResObj.r.sheltered,
+          nearLandmark: selectedResObj.r.nearLandmark,
+          x: selectedResObj.r.x,
+          y: selectedResObj.r.y,
+        });
+      }
+
+      // Follow Camera tracking selected resident
+      const followId = followResidentIdRef.current;
+      if (followId) {
+        const fRes = residents.find((res) => res.id === followId);
+        if (fRes) {
+          const offset = camera.position.clone().sub(controls.target);
+          const fwx = fRes.x - W / 2 + 0.5;
+          const fwz = fRes.y - H / 2 + 0.5;
+          const fwy = Math.max(SEA_LEVEL + 0.2, elevAtW(fwx, fwz) + 0.4);
+          controls.target.lerp(new THREE.Vector3(fwx, fwy, fwz), 0.12);
+          camera.position.copy(controls.target).add(offset);
+        }
+      }
+
+      // Highlight selected resident with golden ring
+      if (selectedResObj && selectedResObj.r.mesh.visible) {
+        residentRing.visible = true;
+        residentRing.position.set(selectedResObj.wx, selectedResObj.ry + 0.08, selectedResObj.wz);
+        const sPulse = 1 + Math.sin(time * 5) * 0.08;
+        residentRing.scale.set(sPulse, 1, sPulse);
+      } else {
+        residentRing.visible = false;
+      }
 
       // Update Selection Gizmo (gold double-ring + heading arrow + Flood Clearance Disc!)
-      const sel = selectedRef.current;
-      if (sel) {
+      if (sel && sel.kind !== "resident") {
         const entry = sel.kind === "house" ? houseEntries.get(sel.id) : elemEntries.get(sel.id);
         const item = sel.kind === "house"
           ? liveHouses.find((h) => h.id === sel.id)
@@ -3512,10 +4184,269 @@ export default function ThreeCanvas({
         selectionGroup.visible = false;
       }
 
-      // Raycaster tracking: Brush Ring & Ghost Placement Preview
+      // ── Living Atmosphere: Clouds, Birds, Fireflies & Cruising Tricycles ─────
+      const cloudWind = isStorm ? 3.8 : 0.9;
+      if (isStorm) _tgtCloud.setHex(0x6d7782);
+      else if (mood === "sunset") _tgtCloud.setHex(0xffd0b0);
+      else if (mood === "night") _tgtCloud.setHex(0x4b5772);
+      else _tgtCloud.setHex(0xfaf5ec);
+      cloudMat.color.lerp(_tgtCloud, 0.04);
+      cloudMat.opacity = THREE.MathUtils.lerp(cloudMat.opacity, mood === "night" ? 0.36 : isStorm ? 0.86 : 0.72, 0.04);
+      for (let c = 0; c < clouds.length; c++) {
+        const cl = clouds[c];
+        cl.group.position.x += cl.speed * cloudWind * dt;
+        if (cl.group.position.x > 160) cl.group.position.x = -160;
+      }
+
+      birdGroup.visible = !isStorm && mood !== "night";
+      if (birdGroup.visible) {
+        for (let b = 0; b < birds.length; b++) {
+          const bd = birds[b];
+          bd.ang += bd.spd * dt;
+          const nx = bd.cx + Math.cos(bd.ang) * bd.rad;
+          const nz = bd.cz + Math.sin(bd.ang) * bd.rad * 0.72;
+          const tx = -Math.sin(bd.ang);
+          const tz = Math.cos(bd.ang) * 0.72;
+          bd.group.position.set(nx, bd.y + Math.sin(time * 1.4 + bd.phase) * 0.9, nz);
+          bd.group.rotation.y = Math.atan2(tx, tz);
+          const flap = Math.sin(time * 9.5 + bd.phase) * 0.52;
+          bd.leftWing.rotation.y = flap;
+          bd.rightWing.rotation.y = -flap;
+        }
+      }
+
+      const targetFfOp = !isStorm && mood === "night" ? 0.85 : !isStorm && mood === "sunset" ? 0.45 : 0;
+      fireflyMat.opacity = THREE.MathUtils.lerp(fireflyMat.opacity, targetFfOp, 0.05);
+      const showFf = fireflyMat.opacity > 0.04;
+      fireflyGroup.visible = showFf;
+      if (showFf) {
+        for (let f = 0; f < fireflies.length; f++) {
+          const ff = fireflies[f];
+          const gx = ff.bx + Math.sin(time * 0.7 + ff.phase) * 2.2;
+          const gz = ff.bz + Math.cos(time * 0.55 + ff.phase) * 2.2;
+          const wx = gx - W / 2 + 0.5;
+          const wz = gz - H / 2 + 0.5;
+          const fe = elevAtW(wx, wz);
+          ff.mesh.visible = fe > SEA_LEVEL + 0.15;
+          if (ff.mesh.visible) {
+            ff.mesh.position.set(wx, fe + ff.lift + Math.sin(time * 2.4 + ff.phase) * 0.25, wz);
+          }
+        }
+      }
+
+      // Refresh paved road cell cache every ~1.2s for cruising barangay tricycles
+      if (time - lastRoadRefresh > 1.2) {
+        lastRoadRefresh = time;
+        cachedRoadSet = new Set();
+        cachedRoadList = [];
+        if (sim.pave) {
+          for (let ry = 1; ry < H - 1; ry++) {
+            for (let rx = 1; rx < W - 1; rx++) {
+              const i = ry * W + rx;
+              if (sim.pave[i] === 1 && elev[i] > SEA_LEVEL && water[i] < 0.12) {
+                cachedRoadSet.add(i);
+                cachedRoadList.push({ x: rx, y: ry });
+              }
+            }
+          }
+        }
+      }
+      const roadsReady = cachedRoadList.length >= 6;
+      const trikeSpeed = isStorm ? 1.4 : 3.2;
+      for (let v = 0; v < vehicles.length; v++) {
+        const vh = vehicles[v];
+        if (!roadsReady) {
+          vh.mesh.visible = false;
+          continue;
+        }
+        vh.mesh.visible = true;
+        if (vh.gx < 0 || !cachedRoadSet.has(vh.gy * W + vh.gx)) {
+          const spawn = cachedRoadList[(v * Math.floor(cachedRoadList.length / 3)) % cachedRoadList.length];
+          vh.gx = spawn.x; vh.gy = spawn.y; vh.px = spawn.x; vh.py = spawn.y; vh.tx = spawn.x; vh.ty = spawn.y; vh.prog = 1;
+        }
+        vh.prog += trikeSpeed * dt;
+        if (vh.prog >= 1) {
+          vh.px = vh.tx;
+          vh.py = vh.ty;
+          vh.gx = vh.tx;
+          vh.gy = vh.ty;
+          vh.prog = 0;
+          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+          const opts = [];
+          for (const [dx, dy] of dirs) {
+            const nx = vh.gx + dx;
+            const ny = vh.gy + dy;
+            if (nx > 0 && nx < W - 1 && ny > 0 && ny < H - 1 && cachedRoadSet.has(ny * W + nx)) {
+              opts.push({ x: nx, y: ny, dx, dy, score: dx * vh.headingX + dy * vh.headingY });
+            }
+          }
+          if (opts.length) {
+            opts.sort((a, b) => b.score - a.score);
+            const pick = opts[0].score > -0.5 ? opts[0] : opts[Math.floor(Math.random() * opts.length)];
+            vh.tx = pick.x; vh.ty = pick.y;
+            vh.headingX = pick.dx; vh.headingY = pick.dy;
+          }
+        }
+        const curX = vh.px + (vh.tx - vh.px) * Math.min(1, vh.prog);
+        const curY = vh.py + (vh.ty - vh.py) * Math.min(1, vh.prog);
+        const wx = curX - W / 2 + 0.5;
+        const wz = curY - H / 2 + 0.5;
+        vh.mesh.position.set(wx, Math.max(SEA_LEVEL + 0.08, elevAtW(wx, wz)), wz);
+        if (vh.tx !== vh.px || vh.ty !== vh.py) {
+          vh.mesh.rotation.y = Math.atan2(vh.tx - vh.px, vh.ty - vh.py);
+        }
+      }
+
+      // Patrol Rescue Bangkas — float onto flooded streets or around Rescue Piers
+      if (time - lastRescueRefresh > 1.5) {
+        lastRescueRefresh = time;
+        cachedFloodNav = [];
+        cachedDockNav = [];
+        const dockEls = elementsRef.current.filter((el) => el.kind === "rescue_dock");
+        for (let ry = 2; ry < H - 2; ry += 2) {
+          for (let rx = 2; rx < W - 2; rx += 2) {
+            const i = ry * W + rx;
+            if (elev[i] > SEA_LEVEL && water[i] > 0.22) {
+              cachedFloodNav.push({ x: rx, y: ry });
+            } else if (dockEls.length && elev[i] <= SEA_LEVEL) {
+              if (dockEls.some((d) => Math.hypot(d.x - rx, d.y - ry) <= 14)) {
+                cachedDockNav.push({ x: rx, y: ry });
+              }
+            }
+          }
+        }
+      }
+      const hasRescueDock = elementsRef.current.some((el) => el.kind === "rescue_dock");
+      const activeNavPool = cachedFloodNav.length >= 6 ? cachedFloodNav : hasRescueDock ? cachedDockNav : [];
+      const showRescueFleet = hasRescueDock || (hasRain && cachedFloodNav.length >= 6);
+      rescueFleetGroup.visible = showRescueFleet && activeNavPool.length > 0;
+      if (rescueFleetGroup.visible) {
+        if (!rescueFleetReady) {
+          rescueFleetReady = true;
+          const proto = rescueBoatProto || (rescueBoatProto = buildRescueBoatProto(factoryMats, flattenProp));
+          for (let rb = 0; rb < 3; rb++) {
+            const grp = new THREE.Group();
+            const hull = new THREE.Mesh(proto.geometry, proto.material);
+            hull.castShadow = true;
+            grp.add(hull);
+            const bowLamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), lampGlowMat);
+            bowLamp.position.set(0.75, 0.32, 0);
+            grp.add(bowLamp);
+            grp.visible = false;
+            rescueFleetGroup.add(grp);
+            rescueBoats.push({ mesh: grp, x: 0, y: 0, tx: 0, ty: 0, init: false });
+          }
+        }
+        const boatSpd = isStorm ? 2.4 : 1.75;
+        for (let b = 0; b < rescueBoats.length; b++) {
+          const rb = rescueBoats[b];
+          const useBoat = activeNavPool.length >= 2 || b === 0;
+          rb.mesh.visible = useBoat;
+          if (!useBoat) continue;
+          if (!rb.init) {
+            const pick = activeNavPool[(b * Math.floor(activeNavPool.length / 3)) % activeNavPool.length];
+            rb.x = pick.x; rb.y = pick.y; rb.tx = pick.x; rb.ty = pick.y; rb.init = true;
+          }
+          const dx = rb.tx - rb.x;
+          const dy = rb.ty - rb.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 0.8) {
+            const nextPick = activeNavPool[Math.floor(Math.random() * activeNavPool.length)];
+            rb.tx = nextPick.x;
+            rb.ty = nextPick.y;
+          } else {
+            const step = Math.min(dist, boatSpd * dt);
+            rb.x += (dx / dist) * step;
+            rb.y += (dy / dist) * step;
+            rb.mesh.rotation.y = Math.atan2(-dy, dx);
+          }
+          const bwx = rb.x - W / 2 + 0.5;
+          const bwz = rb.y - H / 2 + 0.5;
+          const surfY = Math.max(SEA_LEVEL, elevAtW(bwx, bwz) + waterAtGrid(rb.x, rb.y));
+          rb.mesh.position.set(bwx, surfY + 0.04 + swellAt(bwx, bwz, time) * swellAmp * 0.45, bwz);
+          rb.mesh.rotation.z = Math.sin(time * 2.2 + b) * (isStorm ? 0.1 : 0.04);
+        }
+      }
+
+      // Hydro Flow & Runoff Direction Chevrons (visible only in `flow` Data Lens)
+      const isFlowLens = overlayModeRef.current === "flow";
+      flowGroup.visible = isFlowLens;
+      if (isFlowLens) {
+        if (time - lastFlowRefresh > 0.35) {
+          lastFlowRefresh = time;
+          const cands = [];
+          for (let fy = 2; fy < H - 2; fy += 4) {
+            for (let fx = 2; fx < W - 2; fx += 4) {
+              const i = fy * W + fx;
+              const fe = elev[i];
+              if (fe <= SEA_LEVEL) continue;
+              const fw = water[i];
+              const hL = elev[i - 1] + water[i - 1];
+              const hR = elev[i + 1] + water[i + 1];
+              const hU = elev[i - W] + water[i - W];
+              const hD = elev[i + W] + water[i + W];
+              const vx = hL - hR;
+              const vz = hU - hD;
+              const mag = Math.hypot(vx, vz);
+              if (fw > 0.02 && mag > 0.004) {
+                cands.push({
+                  wx: fx - W / 2 + 0.5,
+                  wz: fy - H / 2 + 0.5,
+                  dirX: vx / mag,
+                  dirZ: vz / mag,
+                  angle: Math.atan2(vx, vz),
+                  baseY: fe + fw + 0.24,
+                  colorHex: fw > 0.35 ? 0xd9533d : fw > 0.12 ? 0xe9b44c : 0x2d7a73,
+                  score: 100 + fw * 80 + mag * 15,
+                });
+              } else if (fe < 1.85 && mag > 0.08) {
+                cands.push({
+                  wx: fx - W / 2 + 0.5,
+                  wz: fy - H / 2 + 0.5,
+                  dirX: vx / mag,
+                  dirZ: vz / mag,
+                  angle: Math.atan2(vx, vz),
+                  baseY: fe + 0.22,
+                  colorHex: 0x3ba99c,
+                  score: mag * 18,
+                });
+              }
+            }
+          }
+          cands.sort((a, b) => b.score - a.score);
+          activeFlowCount = Math.min(flowChevrons.length, cands.length);
+          for (let c = 0; c < flowChevrons.length; c++) {
+            const fc = flowChevrons[c];
+            if (c < activeFlowCount) {
+              fc.data = cands[c];
+              fc.mat.color.setHex(cands[c].colorHex);
+              fc.mesh.rotation.y = cands[c].angle;
+              fc.mesh.visible = true;
+            } else {
+              fc.data = null;
+              fc.mesh.visible = false;
+            }
+          }
+        }
+        for (let c = 0; c < activeFlowCount; c++) {
+          const fc = flowChevrons[c];
+          if (!fc.data) continue;
+          const cyc = (time * 0.95 + c * 0.17) % 1;
+          const slide = (cyc - 0.5) * 0.55;
+          fc.mesh.position.set(
+            fc.data.wx + fc.data.dirX * slide,
+            fc.data.baseY,
+            fc.data.wz + fc.data.dirZ * slide
+          );
+          fc.mat.opacity = Math.sin(cyc * Math.PI) * 0.88;
+        }
+      }
+
+      // Raycaster tracking: Brush Ring, Spline Preview & Ghost Placement Preview
       const activeTool = toolRef.current;
       const isSelectOrPan = activeTool === "select" || activeTool === "view" || activeTool === "pan";
       const isPlaceTool = activeTool.startsWith("build:") || activeTool.startsWith("elem:");
+      const isSpline = brushModeRef.current === "spline";
       raycasterRef.current.setFromCamera(mouseRef.current, camera);
 
       const terrainHits = raycasterRef.current.intersectObject(terrainMesh);
@@ -3539,7 +4470,7 @@ export default function ThreeCanvas({
           else if (activeTool === "clear") ringMat.color.setHex(0xe05252);
           else ringMat.color.setHex(0xd9442b);
 
-          if (isMouseDownRef.current && onPaintRef.current && !draggingItemRef.current) {
+          if (!isSpline && isMouseDownRef.current && onPaintRef.current && !draggingItemRef.current) {
             onPaintRef.current(gridX, gridY, { targetElev: flattenTargetRef.current });
           }
         } else {
@@ -3572,7 +4503,12 @@ export default function ThreeCanvas({
           if (ghostValidMat) ghostValidMat.color.setHex(valid ? 0x3ba99c : 0xd9442b);
           ghostGroup.visible = true;
           ghostGroup.position.set(gridX - W / 2 + 0.5, allowWater ? Math.max(SEA_LEVEL - 0.1, cellElev) : cellElev, gridY - H / 2 + 0.5);
-          ghostGroup.rotation.y = -((gs.data.rotation || 0) * Math.PI) / 180;
+          const shouldAutoFace =
+            autoFaceStreetRef.current &&
+            (gs.kind === "house" || ["shed", "siren", "rescue_dock"].includes(gs.data.kind));
+          const autoRot = shouldAutoFace ? computeRoadFacingAngle(sim, gridX, gridY, null) : null;
+          const effRot = autoRot !== null ? autoRot : gs.data.rotation || 0;
+          ghostGroup.rotation.y = -(effRot * Math.PI) / 180;
         } else {
           ghostGroup.visible = false;
         }
@@ -3580,6 +4516,40 @@ export default function ThreeCanvas({
         hoverCellRef.current = null;
         brushRing.visible = false;
         ghostGroup.visible = false;
+      }
+
+      // Live Spline Preview Beads & Start/End Rings
+      const sd = splineDragRef.current;
+      if (sd && sd.active && isSpline && !isSelectOrPan && !isPlaceTool) {
+        const hexCol =
+          activeTool === "road" || activeTool === "plaza" ? 0xe9b44c :
+          activeTool === "mangrove" || activeTool === "bioswale" ? 0x74a878 :
+          activeTool === "water" || activeTool === "lower" || activeTool === "drain" ? 0x5aa8a4 :
+          activeTool === "clear" ? 0xd9533d : 0xe06d53;
+        splineBeadMat.color.setHex(hexCol);
+        const pts = sampleSpline(sd, 1.05);
+        const brScale = Math.max(0.55, Math.min(2.2, (brushRadiusRef.current || 3) * 0.38));
+        for (let i = 0; i < splineBeads.length; i++) {
+          const bm = splineBeads[i];
+          if (i < pts.length) {
+            const wx = pts[i].x - W / 2 + 0.5;
+            const wz = pts[i].y - H / 2 + 0.5;
+            bm.position.set(wx, Math.max(SEA_LEVEL + 0.16, elevAtW(wx, wz) + 0.16), wz);
+            bm.scale.set(brScale, 1, brScale);
+            bm.visible = true;
+          } else {
+            bm.visible = false;
+          }
+        }
+        const swx = sd.startX - W / 2 + 0.5;
+        const swz = sd.startY - H / 2 + 0.5;
+        const ewx = sd.endX - W / 2 + 0.5;
+        const ewz = sd.endY - H / 2 + 0.5;
+        splineStartRing.position.set(swx, Math.max(SEA_LEVEL + 0.2, elevAtW(swx, swz) + 0.2), swz);
+        splineEndRing.position.set(ewx, Math.max(SEA_LEVEL + 0.2, elevAtW(ewx, ewz) + 0.2), ewz);
+        splineGroup.visible = true;
+      } else {
+        splineGroup.visible = false;
       }
 
       controls.update();
@@ -3590,7 +4560,7 @@ export default function ThreeCanvas({
     scenePickRef.current = {
       pickObject: () => {
         raycasterRef.current.setFromCamera(mouseRef.current, camera);
-        const targets = [...hseGroup.children, ...elemGroup.children];
+        const targets = [...residentGroup.children, ...hseGroup.children, ...elemGroup.children];
         const hits = raycasterRef.current.intersectObjects(targets, true);
         for (const hit of hits) {
           let obj = hit.object;
@@ -3620,7 +4590,25 @@ export default function ThreeCanvas({
         if (!s) return 0;
         return s.elev[Math.max(0, Math.min(H - 1, gy)) * W + Math.max(0, Math.min(W - 1, gx))];
       },
+      commitSpline: (sd) => {
+        const pts = sampleSpline(sd, 0.75);
+        const s = simRef.current;
+        for (let k = 0; k < pts.length; k += Math.max(1, Math.floor(pts.length / 4))) {
+          const pwx = pts[k].x - W / 2 + 0.5;
+          const pwz = pts[k].y - H / 2 + 0.5;
+          const pe = s ? s.elev[pts[k].y * W + pts[k].x] : 0;
+          spawnPuffBurst(pwx, Math.max(SEA_LEVEL, pe), pwz, 0xfaf5ec);
+        }
+        if (onCommitPathRef.current) onCommitPathRef.current(pts, { targetElev: sd.targetElev });
+      },
     };
+
+    if (snapshotRef) {
+      snapshotRef.current = () => {
+        composer.render();
+        return renderer.domElement.toDataURL("image/png");
+      };
+    }
 
     animate();
 
@@ -3647,6 +4635,9 @@ export default function ThreeCanvas({
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener("resize", handleResize);
+      window.removeEventListener("keydown", onNavKeyDown);
+      window.removeEventListener("keyup", onNavKeyUp);
+      if (snapshotRef) snapshotRef.current = null;
       controlsRef.current = null;
       scenePickRef.current = null;
       composer.dispose();
@@ -3668,6 +4659,52 @@ export default function ThreeCanvas({
       const dist = Math.hypot(e.clientX - downScreenRef.current.x, e.clientY - downScreenRef.current.y);
       if (dist > 5) downScreenRef.current.moved = true;
     }
+    if (splineDragRef.current?.active && scenePickRef.current) {
+      const hit = scenePickRef.current.raycastTerrain();
+      if (hit) {
+        const sd = splineDragRef.current;
+        sd.endX = hit.gridX;
+        sd.endY = hit.gridY;
+        const lastPt = sd.trail[sd.trail.length - 1];
+        if (!lastPt || lastPt.x !== hit.gridX || lastPt.y !== hit.gridY) {
+          sd.trail.push({ x: hit.gridX, y: hit.gridY });
+          if (sd.trail.length > 200) {
+            sd.trail = sd.trail.filter((_, idx) => idx === 0 || idx === sd.trail.length - 1 || idx % 2 === 0);
+          }
+        }
+        const chordX = sd.endX - sd.startX;
+        const chordY = sd.endY - sd.startY;
+        const chordLen = Math.hypot(chordX, chordY);
+        const chordMidX = (sd.startX + sd.endX) / 2;
+        const chordMidY = (sd.startY + sd.endY) / 2;
+        if (chordLen > 2) {
+          let bestDev = 0;
+          let bestPt = null;
+          for (let i = 1; i < sd.trail.length - 1; i++) {
+            const tp = sd.trail[i];
+            const dev = Math.abs((tp.x - sd.startX) * -chordY + (tp.y - sd.startY) * chordX) / chordLen;
+            if (dev > bestDev) {
+              bestDev = dev;
+              bestPt = tp;
+            }
+          }
+          sd.maxDev = bestDev;
+          if (bestDev >= 1.8 && bestPt) {
+            // Pull quadratic Bezier control point so the arc passes close to the swept apex
+            sd.midX = Math.max(-8, Math.min(W + 7, chordMidX + (bestPt.x - chordMidX) * 1.85));
+            sd.midY = Math.max(-8, Math.min(H + 7, chordMidY + (bestPt.y - chordMidY) * 1.85));
+          } else {
+            sd.midX = chordMidX;
+            sd.midY = chordMidY;
+          }
+        } else {
+          sd.maxDev = 0;
+          sd.midX = chordMidX;
+          sd.midY = chordMidY;
+        }
+      }
+      return;
+    }
     if (draggingItemRef.current && scenePickRef.current && onMoveSelectedRef.current) {
       const hit = scenePickRef.current.raycastTerrain();
       if (hit) {
@@ -3677,6 +4714,12 @@ export default function ThreeCanvas({
   };
 
   const handlePointerDown = (e) => {
+    if (e.button === 2 && splineDragRef.current?.active) {
+      splineDragRef.current = null;
+      isMouseDownRef.current = false;
+      if (controlsRef.current) controlsRef.current.enabled = true;
+      return;
+    }
     if (e.button !== 0) return;
     updateMouseNDC(e);
     isMouseDownRef.current = true;
@@ -3686,9 +4729,14 @@ export default function ThreeCanvas({
     if (t === "select" || e.altKey) {
       const picked = scenePickRef.current?.pickObject();
       if (picked) {
-        onSelectRef.current?.(picked);
-        draggingItemRef.current = picked;
-        if (controlsRef.current) controlsRef.current.enabled = false;
+        if (picked.kind === "resident") {
+          onSelectRef.current?.(picked);
+        } else {
+          onDragStartRef.current?.();
+          onSelectRef.current?.(picked);
+          draggingItemRef.current = picked;
+          if (controlsRef.current) controlsRef.current.enabled = false;
+        }
       }
       return;
     }
@@ -3704,7 +4752,31 @@ export default function ThreeCanvas({
       return;
     }
 
+    // Spline preview drag mode: hold to sweep path, release to commit in one undo step
+    if (brushModeRef.current === "spline") {
+      if (controlsRef.current) controlsRef.current.enabled = false;
+      const hit = scenePickRef.current?.raycastTerrain();
+      if (hit) {
+        const te = scenePickRef.current.getElevAt(hit.gridX, hit.gridY);
+        flattenTargetRef.current = te;
+        splineDragRef.current = {
+          active: true,
+          startX: hit.gridX,
+          startY: hit.gridY,
+          endX: hit.gridX,
+          endY: hit.gridY,
+          midX: hit.gridX,
+          midY: hit.gridY,
+          maxDev: 0,
+          targetElev: te,
+          trail: [{ x: hit.gridX, y: hit.gridY }],
+        };
+      }
+      return;
+    }
+
     // Terrain / Street / Flood paint tools: disable OrbitControls during stroke so dragging paints smoothly
+    onStrokeStartRef.current?.();
     if (controlsRef.current) controlsRef.current.enabled = false;
     const hit = scenePickRef.current?.raycastTerrain();
     if (hit) {
@@ -3714,6 +4786,11 @@ export default function ThreeCanvas({
 
   const handlePointerUp = () => {
     const t = toolRef.current;
+    if (splineDragRef.current?.active && scenePickRef.current?.commitSpline) {
+      const sd = splineDragRef.current;
+      splineDragRef.current = null;
+      scenePickRef.current.commitSpline(sd);
+    }
     if (isMouseDownRef.current && t === "select" && !draggingItemRef.current && !downScreenRef.current.moved) {
       // Quick click on empty terrain clears selection
       onSelectRef.current?.(null);
@@ -3748,6 +4825,9 @@ export default function ThreeCanvas({
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
+      onContextMenu={(e) => {
+        if (brushModeRef.current === "spline") e.preventDefault();
+      }}
     />
   );
 }

@@ -8,9 +8,12 @@ import {
   ACCENT_SWATCHES,
   COURT_SWATCHES,
   ROOF_STYLES,
+  BALCONY_STYLES,
   STILT_OPTIONS,
   BUILDING_ADDONS,
+  COLOR_PRESETS,
 } from "../barangayData";
+import { sound } from "../audio";
 
 // ── Color Conversion Helpers for the Paralives Color Wheel ───
 function hexToHsl(hex) {
@@ -273,6 +276,7 @@ export default function ParamakerPanel({
   onUpdate,
   onRotate,
   onClone,
+  onSaveBlueprint,
   onDemolish,
   onClose,
 }) {
@@ -336,7 +340,7 @@ export default function ParamakerPanel({
                 onChange={(e) => onUpdate({ name: e.target.value })}
               />
             ) : (
-              <h2 className="pm-title">{spec.label}</h2>
+              <h2 className="pm-title">{item.name || spec.label}</h2>
             )}
           </div>
           <button
@@ -361,18 +365,21 @@ export default function ParamakerPanel({
         )}
 
         {mode === "selected" && (
-          <div className="pm-action-bar">
+          <div className="pm-action-bar five-col">
             <button id="pm-rotate-ccw" type="button" className="pm-chip-btn" onClick={() => onRotate(-45)} title="Rotate -45°">
-              <Icons.RotateCcw style={{ width: 13, height: 13 }} /> -45°
+              <Icons.RotateCcw style={{ width: 12, height: 12 }} /> -45°
             </button>
             <button id="pm-rotate-cw" type="button" className="pm-chip-btn" onClick={() => onRotate(45)} title="Rotate +45° (R)">
-              <Icons.RotateCw style={{ width: 13, height: 13 }} /> +45°
+              <Icons.RotateCw style={{ width: 12, height: 12 }} /> +45°
             </button>
             <button id="pm-clone-btn" type="button" className="pm-chip-btn" onClick={onClone} title="Eyedropper / Clone Style (I)">
-              <Icons.Pipette style={{ width: 13, height: 13 }} /> Clone
+              <Icons.Pipette style={{ width: 12, height: 12 }} /> Clone
+            </button>
+            <button id="pm-save-blueprint" type="button" className="pm-chip-btn" onClick={onSaveBlueprint} title="Save as reusable Blueprint">
+              <Icons.Bookmark style={{ width: 12, height: 12 }} /> Save
             </button>
             <button id="pm-demolish-btn" type="button" className="pm-chip-btn danger" onClick={onDemolish} title="Demolish (Delete)">
-              <Icons.Trash style={{ width: 13, height: 13 }} />
+              <Icons.Trash style={{ width: 12, height: 12 }} />
             </button>
           </div>
         )}
@@ -467,8 +474,28 @@ export default function ParamakerPanel({
               </div>
 
               <div className="pm-field">
-                <span className="pm-label">Roof Silhouette</span>
+                <div className="pm-label-row">
+                  <span className="pm-label">Balcony &amp; Veranda</span>
+                  <span className="pm-hint">{item.floors === 1 ? "Porch on 1F" : "All upper floors"}</span>
+                </div>
                 <div className="pm-grid-4">
+                  {BALCONY_STYLES.map((bs) => (
+                    <button
+                      key={bs.id}
+                      id={`pm-balcony-${bs.id}`}
+                      type="button"
+                      className={`pm-seg-btn ${(item.balconyStyle || "none") === bs.id ? "active" : ""}`}
+                      onClick={() => onUpdate({ balconyStyle: bs.id })}
+                    >
+                      {bs.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pm-field">
+                <span className="pm-label">Roof Silhouette</span>
+                <div className="pm-grid-3">
                   {ROOF_STYLES.map((rs) => (
                     <button
                       key={rs.id}
@@ -521,6 +548,48 @@ export default function ParamakerPanel({
 
           {pmTab === "colors" && (
             <>
+              <div className="pm-preset-row">
+                {COLOR_PRESETS.map((pr) => (
+                  <button
+                    key={pr.id}
+                    id={`pm-preset-${pr.id}`}
+                    type="button"
+                    className="pm-preset-pill"
+                    onClick={() => {
+                      onUpdate({
+                        wallColor: pr.wallColor,
+                        roofColor: pr.roofColor,
+                        accentColor: pr.accentColor,
+                      });
+                      sound.playUiTick();
+                    }}
+                    title={`Apply ${pr.label} color theme`}
+                  >
+                    <span className="pm-preset-dots">
+                      <i style={{ background: pr.wallColor }} />
+                      <i style={{ background: pr.roofColor }} />
+                      <i style={{ background: pr.accentColor }} />
+                    </span>
+                    {pr.label}
+                  </button>
+                ))}
+                <button
+                  id="pm-shuffle-colors"
+                  type="button"
+                  className="pm-icon-btn sm"
+                  title="Shuffle harmonious pastel palette"
+                  onClick={() => {
+                    const w = WALL_SWATCHES[Math.floor(Math.random() * WALL_SWATCHES.length)].hex;
+                    const r = ROOF_SWATCHES[Math.floor(Math.random() * ROOF_SWATCHES.length)].hex;
+                    const a = ACCENT_SWATCHES[Math.floor(Math.random() * ACCENT_SWATCHES.length)].hex;
+                    onUpdate({ wallColor: w, roofColor: r, accentColor: a });
+                    sound.playUiTick();
+                  }}
+                >
+                  <Icons.Shuffle style={{ width: 12, height: 12 }} />
+                </button>
+              </div>
+
               <div className="pm-grid-3">
                 <button
                   id="pm-chan-wall"
@@ -649,6 +718,22 @@ export default function ParamakerPanel({
       )}
 
       <div className="pm-scroll">
+        {item.kind === "floodgate" && (
+          <button
+            id="pm-gate-toggle"
+            type="button"
+            className={`pm-gate-btn ${item.gateOpen ? "open" : ""}`}
+            onClick={() => {
+              const nextOpen = !item.gateOpen;
+              onUpdate({ gateOpen: nextOpen });
+              sound.playGateToggle(nextOpen);
+            }}
+          >
+            {item.gateOpen ? <Icons.Unlock style={{ width: 14, height: 14 }} /> : <Icons.Lock style={{ width: 14, height: 14 }} />}
+            {item.gateOpen ? "OPEN — Draining Canal" : "CLOSED — Blocking Surge"}
+          </button>
+        )}
+
         <div className="pm-field">
           <span className="pm-label">Reinforcement Tier</span>
           <div className="pm-grid-3">
@@ -666,7 +751,13 @@ export default function ParamakerPanel({
           </div>
         </div>
 
-        {(item.kind === "seawall" || item.kind === "footbridge" || item.kind === "rain_garden") && (
+        {(item.kind === "seawall" ||
+          item.kind === "footbridge" ||
+          item.kind === "rain_garden" ||
+          item.kind === "floodgate" ||
+          item.kind === "fiesta_arch" ||
+          item.kind === "rescue_dock" ||
+          item.kind === "retention_pond") && (
           <div className="pm-field">
             <span className="pm-label">Span / Width</span>
             <div className="pm-grid-3">
