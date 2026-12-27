@@ -2,6 +2,8 @@
 
 A cozy, Filipino-inspired 3D barangay builder and deterministic flood cellular-automata simulator. Shape coastlines and canals, customize every home and landmark with a Paralives-inspired Paramaker and SimCity BuildIt-style specialization upgrades, then test your defenses against Typhoon Signals #1–#4.
 
+**Live Demo (GitHub Pages):** [https://clark2405.github.io/habagat-flood-playground/](https://clark2405.github.io/habagat-flood-playground/)
+
 ![Habagat 3D — Sunset Diorama Showcase](docs/screenshots/after-showcase.png)
 
 ## Before vs. After Graphics Overhaul (Townscaper Crisp)
@@ -95,6 +97,14 @@ To create a production build:
 ```bash
 npm run build
 ```
+
+### Deploy to GitHub Pages
+
+```bash
+npm run deploy:pages
+```
+
+Builds with relative asset paths (`base: './'`), adds `.nojekyll`, and force-pushes `dist/` to the orphan `gh-pages` branch. Once the workflow is merged, pushes to `main` also redeploy automatically via `.github/workflows/deploy-pages.yml`.
 
 ## Deterministic JS / Unity C# Parity Verification
 
