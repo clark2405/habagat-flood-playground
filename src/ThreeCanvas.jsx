@@ -446,6 +446,10 @@ export default function ThreeCanvas({
   const flattenTargetRef = useRef(null);
   const hoverCellRef = useRef(null);
   const splineDragRef = useRef(null);
+  const activePointersRef = useRef(new Set());
+  const multiTouchRef = useRef(false);
+  const pendingTouchPlaceRef = useRef(false);
+  const dragMovedRef = useRef(false);
 
   stormRef.current = storm;
   rainRef.current = rain;
@@ -517,7 +521,8 @@ export default function ThreeCanvas({
     } catch {
       isSoftwareGL = false;
     }
-    const pixelRatio = isSoftwareGL ? 1 : Math.min(window.devicePixelRatio, 2);
+    const isMobileViewport = Math.min(window.innerWidth, window.innerHeight) <= 768;
+    const pixelRatio = isSoftwareGL ? 1 : Math.min(window.devicePixelRatio, isMobileViewport ? 1.5 : 2);
     const bufW = Math.max(1, Math.floor(width * pixelRatio));
     const bufH = Math.max(1, Math.floor(height * pixelRatio));
 
@@ -543,7 +548,7 @@ export default function ThreeCanvas({
       thickness: 2.8,
       distanceExponent: 1.0,
       scale: 1.0,
-      samples: isSoftwareGL ? 8 : 16,
+      samples: (isSoftwareGL || isMobileViewport) ? 8 : 16,
       screenSpaceRadius: false,
     });
     gtao.blendIntensity = 0.42;
@@ -572,19 +577,38 @@ export default function ThreeCanvas({
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.minDistance = 18;
-    controls.maxDistance = 220;
+    controls.maxDistance = 420;
     controls.minPolarAngle = Math.PI / 12;
     controls.maxPolarAngle = Math.PI / 2.15;
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
     controls.target.set(1, -12.8, -1);
     controlsRef.current = controls;
 
     const getCameraGoal = (preset) => {
-      if (preset === "top") return { pos: [0, 128, 0.1], target: [0, 0, 0] };
+      const asp = (containerRef.current?.clientWidth || width) / Math.max(1, containerRef.current?.clientHeight || height);
+      const isPortrait = asp < 1.05;
+      const portraitScale = isPortrait ? Math.min(1.88, Math.max(1.0, 1.04 / Math.max(0.45, asp))) : 1.0;
+      if (preset === "top") return { pos: [0, 128 * portraitScale, 0.1], target: [0, 0, 0] };
       if (preset === "close") return { pos: [28, 22, 36], target: [2, 1, 4] };
       if (preset === "street") return { pos: [-16, 11, 26], target: [4, 1.5, 0] };
+      if (isPortrait) {
+        const tgt = [1, -3.5, -1];
+        return {
+          pos: [
+            tgt[0] + (132 - 1) * portraitScale,
+            tgt[1] + (96 - -12.8) * portraitScale,
+            tgt[2] + (113 - -1) * portraitScale,
+          ],
+          target: tgt,
+        };
+      }
       return { pos: [132, 96, 113], target: [1, -12.8, -1] };
     };
 
+    let lastPortrait = width / Math.max(1, height) < 1.05;
     const initGoal = getCameraGoal(cameraPresetRef.current);
     camera.position.set(...initGoal.pos);
     controls.target.set(...initGoal.target);
@@ -5734,6 +5758,14 @@ transformed.x += mBend;`
       const h = containerRef.current.clientHeight || window.innerHeight;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      const nowPortrait = w / Math.max(1, h) < 1.05;
+      if (nowPortrait !== lastPortrait) {
+        lastPortrait = nowPortrait;
+        const goal = getCameraGoal(cameraPresetRef.current);
+        camGoalPos.set(...goal.pos);
+        camGoalTarget.set(...goal.target);
+        camLerpActive = true;
+      }
       renderer.setSize(w, h);
       // The composer owns its own render targets, so it has to be resized too —
       // otherwise the AO buffer keeps the old dimensions and the effect drifts
@@ -5770,10 +5802,12 @@ transformed.x += mBend;`
   };
 
   const handlePointerMove = (e) => {
+    if (multiTouchRef.current || activePointersRef.current.size >= 2) return;
     updateMouseNDC(e);
     if (isMouseDownRef.current) {
       const dist = Math.hypot(e.clientX - downScreenRef.current.x, e.clientY - downScreenRef.current.y);
-      if (dist > 5) downScreenRef.current.moved = true;
+      const moveThresh = e.pointerType === "touch" ? 10 : 5;
+      if (dist > moveThresh) downScreenRef.current.moved = true;
     }
     if (splineDragRef.current?.active && scenePickRef.current) {
       const hit = scenePickRef.current.raycastTerrain();
@@ -5821,7 +5855,11 @@ transformed.x += mBend;`
       }
       return;
     }
-    if (draggingItemRef.current && scenePickRef.current && onMoveSelectedRef.current) {
+    if (draggingItemRef.current && downScreenRef.current.moved && scenePickRef.current && onMoveSelectedRef.current) {
+      if (!dragMovedRef.current) {
+        dragMovedRef.current = true;
+        onDragStartRef.current?.();
+      }
       const hit = scenePickRef.current.raycastTerrain();
       if (hit) {
         onMoveSelectedRef.current(draggingItemRef.current.kind, draggingItemRef.current.id, hit.x, hit.y);
@@ -5836,7 +5874,21 @@ transformed.x += mBend;`
       if (controlsRef.current) controlsRef.current.enabled = true;
       return;
     }
-    if (e.button !== 0) return;
+    if (e.pointerType === "touch") {
+      activePointersRef.current.add(e.pointerId);
+      if (activePointersRef.current.size >= 2) {
+        multiTouchRef.current = true;
+        isMouseDownRef.current = false;
+        draggingItemRef.current = null;
+        splineDragRef.current = null;
+        pendingTouchPlaceRef.current = false;
+        dragMovedRef.current = false;
+        if (controlsRef.current) controlsRef.current.enabled = true;
+        return;
+      }
+    } else if (e.button !== 0) {
+      return;
+    }
     updateMouseNDC(e);
     isMouseDownRef.current = true;
     downScreenRef.current = { x: e.clientX, y: e.clientY, moved: false };
@@ -5851,7 +5903,7 @@ transformed.x += mBend;`
         } else if (picked.kind === "resident") {
           onSelectRef.current?.(picked);
         } else {
-          onDragStartRef.current?.();
+          dragMovedRef.current = false;
           onSelectRef.current?.(picked);
           draggingItemRef.current = picked;
           if (controlsRef.current) controlsRef.current.enabled = false;
@@ -5863,6 +5915,10 @@ transformed.x += mBend;`
     if (t === "view" || t === "pan") return;
 
     if (t.startsWith("build:") || t.startsWith("elem:")) {
+      if (e.pointerType === "touch") {
+        pendingTouchPlaceRef.current = true;
+        return;
+      }
       const hit = scenePickRef.current?.raycastTerrain();
       if (hit && onPlaceItemRef.current) {
         onPlaceItemRef.current(hit.gridX, hit.gridY);
@@ -5903,19 +5959,38 @@ transformed.x += mBend;`
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e) => {
+    if (e?.type === "pointercancel") {
+      activePointersRef.current.clear();
+    } else if (e?.pointerId != null) {
+      activePointersRef.current.delete(e.pointerId);
+    }
     const t = toolRef.current;
+    if (pendingTouchPlaceRef.current) {
+      pendingTouchPlaceRef.current = false;
+      if (e?.type === "pointerup" && !downScreenRef.current.moved && !multiTouchRef.current) {
+        updateMouseNDC(e);
+        const hit = scenePickRef.current?.raycastTerrain();
+        if (hit && onPlaceItemRef.current) {
+          onPlaceItemRef.current(hit.gridX, hit.gridY);
+        }
+      }
+    }
     if (splineDragRef.current?.active && scenePickRef.current?.commitSpline) {
       const sd = splineDragRef.current;
       splineDragRef.current = null;
       scenePickRef.current.commitSpline(sd);
     }
-    if (isMouseDownRef.current && t === "select" && !draggingItemRef.current && !downScreenRef.current.moved) {
+    if (isMouseDownRef.current && t === "select" && !draggingItemRef.current && !downScreenRef.current.moved && !multiTouchRef.current) {
       // Quick click on empty terrain clears selection
       onSelectRef.current?.(null);
     }
+    if (activePointersRef.current.size === 0) {
+      multiTouchRef.current = false;
+    }
     isMouseDownRef.current = false;
     draggingItemRef.current = null;
+    dragMovedRef.current = false;
     flattenTargetRef.current = null;
     if (controlsRef.current) controlsRef.current.enabled = true;
   };
@@ -5939,10 +6014,12 @@ transformed.x += mBend;`
         height: "100%",
         overflow: "hidden",
         cursor: cursorStyle,
+        touchAction: "none",
       }}
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onPointerLeave={handlePointerUp}
       onContextMenu={(e) => {
         if (brushModeRef.current === "spline") e.preventDefault();

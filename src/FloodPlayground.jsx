@@ -300,7 +300,19 @@ export default function FloodPlayground() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [showClusterModal, setShowClusterModal] = useState(false);
   const [showQuestsModal, setShowQuestsModal] = useState(false);
-  const [clipboardOpen, setClipboardOpen] = useState(true);
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      (window.innerWidth <= 768 || (window.innerWidth <= 960 && window.innerHeight <= 500))
+  );
+  const [clipboardOpen, setClipboardOpen] = useState(
+    () =>
+      typeof window !== "undefined"
+        ? !(window.innerWidth <= 768 || (window.innerWidth <= 960 && window.innerHeight <= 500))
+        : true
+  );
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [mobileTemplateOpen, setMobileTemplateOpen] = useState(false);
   const [fiestaActive, setFiestaActive] = useState(false);
   const [hoverInfo, setHoverInfo] = useState(null);
   const [activeDispatch, setActiveDispatch] = useState(null);
@@ -959,10 +971,24 @@ export default function FloodPlayground() {
     [showToast]
   );
 
+  useEffect(() => {
+    const onResize = () =>
+      setIsMobileViewport(
+        window.innerWidth <= 768 || (window.innerWidth <= 960 && window.innerHeight <= 500)
+      );
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    setMobileTemplateOpen(false);
+  }, [activeTab]);
+
   const enterLiveMode = () => {
     setUiMode("live");
     setTool("select");
     setSelectedItem(null);
+    setMobileTemplateOpen(false);
     sound.playPop(420);
   };
 
@@ -1757,6 +1783,7 @@ export default function FloodPlayground() {
 
       {!photoMode && (
       <div className="hud-overlay">
+        <div className="hud-top-stack">
         {/* ── Top-Left: Barangay Postcard & Vitals ── */}
         <div className="corner-top-left hud-interactive">
           <div className="para-card postcard-card">
@@ -1899,6 +1926,7 @@ export default function FloodPlayground() {
             </span>
           </div>
 
+          <div className="mobile-subbar">
           {!activeSigSpec && (
             <div id="task-tracker-card" className="para-card task-tracker-card">
               <div className="task-tracker-head">
@@ -2019,6 +2047,30 @@ export default function FloodPlayground() {
               )}
             </div>
           )}
+            <button
+              id="btn-mobile-undo"
+              type="button"
+              className="para-card paper-pill mobile-only-btn"
+              disabled={historyCounts.undo === 0}
+              onClick={handleUndo}
+              title="Undo"
+            >
+              <Icons.Undo style={{ width: 12, height: 12 }} />
+            </button>
+            <button
+              id="btn-mobile-tools"
+              type="button"
+              className={`para-card paper-pill mobile-only-btn ${mobileToolsOpen ? "active" : ""}`}
+              onClick={() => {
+                setMobileToolsOpen((o) => !o);
+                sound.playUiTick();
+              }}
+              title="Studio, Lighting, Lens & Camera Tools"
+            >
+              <Icons.Sliders style={{ width: 12, height: 12 }} />
+              <span>Tools</span>
+            </button>
+          </div>
 
           {activeSigSpec && (
             <div id="typhoon-banner" className="para-card typhoon-banner">
@@ -2049,7 +2101,7 @@ export default function FloodPlayground() {
         </div>
 
         {/* ── Top-Right: Studio, Lens, History, Lighting & Camera Bubbles ── */}
-        <div className="corner-top-right hud-interactive">
+        <div className={`corner-top-right hud-interactive ${mobileToolsOpen ? "mobile-open" : ""}`}>
           <div className="para-card bubble-cluster">
             <button
               id="style-cycle-btn"
@@ -2279,6 +2331,9 @@ export default function FloodPlayground() {
           </div>
         )}
 
+        </div>
+
+        <div className="hud-bottom-stack">
         {/* ── Bottom-Left: Paralives Live/Build Medallion & Weather Pod ── */}
         <div className="corner-bottom-left hud-interactive">
           <div className="mode-medallions">
@@ -2504,6 +2559,19 @@ export default function FloodPlayground() {
                 >
                   <Icons.Magnet style={{ width: 10, height: 10 }} /> Auto-Face
                 </button>
+                <button
+                  id="btn-mobile-customize"
+                  type="button"
+                  className={`paper-pill mobile-only-btn ${mobileTemplateOpen ? "active" : ""}`}
+                  style={{ padding: "2px 7px", fontSize: 10 }}
+                  onClick={() => {
+                    setMobileTemplateOpen((o) => !o);
+                    sound.playUiTick();
+                  }}
+                  title="Customize building style, stilts & colors"
+                >
+                  <Icons.Palette style={{ width: 10, height: 10 }} /> Style
+                </button>
                 <span className="cluster-sep" style={{ height: 14 }} />
                 {[
                   { id: "all", label: "All" },
@@ -2556,6 +2624,19 @@ export default function FloodPlayground() {
                 >
                   <Icons.Magnet style={{ width: 10, height: 10 }} /> Auto-Face
                 </button>
+                <button
+                  id="btn-mobile-customize"
+                  type="button"
+                  className={`paper-pill mobile-only-btn ${mobileTemplateOpen ? "active" : ""}`}
+                  style={{ padding: "2px 7px", fontSize: 10 }}
+                  onClick={() => {
+                    setMobileTemplateOpen((o) => !o);
+                    sound.playUiTick();
+                  }}
+                  title="Customize defense style & colors"
+                >
+                  <Icons.Palette style={{ width: 10, height: 10 }} /> Style
+                </button>
                 <span className="cluster-sep" style={{ height: 14 }} />
                 {[
                   { id: "all", label: "All" },
@@ -2599,7 +2680,7 @@ export default function FloodPlayground() {
             {activeTab === "select" && (
               <div className="select-hint-card">
                 <Icons.Cursor style={{ width: 18, height: 18, color: "var(--accent-apricot)", flexShrink: 0 }} />
-                <span>
+                <span className="hint-desktop">
                   Click residents, homes, animals, or floodgates · Drag to move ·
                   <span className="key-cap">WASD</span> pan ·
                   <span className="key-cap">L</span> lens ·
@@ -2607,6 +2688,9 @@ export default function FloodPlayground() {
                   <span className="key-cap">R</span> rotate ·
                   <span className="key-cap">Ctrl+Z</span> undo ·
                   <span className="key-cap">H</span> photo
+                </span>
+                <span className="hint-mobile">
+                  Tap homes, residents, or gates · 1-finger orbit · Pinch to zoom
                 </span>
               </div>
             )}
@@ -2765,11 +2849,12 @@ export default function FloodPlayground() {
             )}
           </div>
         </div>
+        </div>
       </div>
       )}
 
       {/* Right-Side Tabbed Paramaker & Color Wheel */}
-      {!photoMode && !selectedResidentProfile && panelState && (
+      {!photoMode && !selectedResidentProfile && panelState && (!isMobileViewport || panelState.mode === "selected" || mobileTemplateOpen) && (
         <ParamakerPanel
           mode={panelState.mode}
           kind={panelState.kind}
@@ -2785,6 +2870,10 @@ export default function FloodPlayground() {
           onSaveBlueprint={handleSaveBlueprint}
           onDemolish={handlePanelDemolish}
           onClose={() => {
+            if (isMobileViewport && panelState.mode === "template") {
+              setMobileTemplateOpen(false);
+              return;
+            }
             setSelectedItem(null);
             if (isBuildingTool || isElementTool) {
               setTool("select");
