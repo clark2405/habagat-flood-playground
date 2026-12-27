@@ -436,6 +436,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
   if (style === "nipa") { baseW = 3.00; baseD = 2.80; floorH = 1.38; }
   else if (style === "apartment") { baseW = 3.75; baseD = 3.25; floorH = 1.42; }
   else if (style === "store") { baseW = 3.65; baseD = 3.05; floorH = 1.52; }
+  else if (style === "panaderya") { baseW = 3.75; baseD = 3.15; floorH = 1.50; }
   else if (style === "hall") { baseW = 4.65; baseD = 3.60; floorH = 1.58; }
   else if (style === "school") { baseW = 5.10; baseD = 3.45; floorH = 1.56; }
   else if (style === "clinic") { baseW = 3.95; baseD = 3.20; floorH = 1.52; }
@@ -829,7 +830,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
       addPuff(g, 0.17, mats.leafLightMat, -0.64, baseY + 0.29, D / 2 + 0.24, 0.86, 8);
     }
 
-    const useShutters = style === "house" || style === "nipa" || style === "store" || style === "chapel" || style === "school" || style === "bahay_bato" || style === "bahay_villa";
+    const useShutters = style === "house" || style === "nipa" || style === "store" || style === "panaderya" || style === "chapel" || style === "school" || style === "bahay_bato" || style === "bahay_villa";
     const winCount = W >= 3.2 ? 4 : W >= 2.35 ? 3 : 2;
     for (let f = 0; f < floors; f++) {
       const wy = baseY + f * floorH + floorH * 0.54;
@@ -848,6 +849,31 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     addBox(g, W * 0.8, 0.09, 0.36, wood, 0, baseY + 0.56, D / 2 + 0.2);
     addBox(g, W * 0.9, 0.24, 0.08, accentMat, 0, baseY + bodyH - 0.12, D / 2 + 0.12);
     addBox(g, 0.86, 0.28, 0.06, mats.getSwatch("#F4B942"), -W * 0.2, baseY + bodyH - 0.14, D / 2 + 0.17);
+  } else if (style === "panaderya") {
+    // Glowing bakery showcase window + wooden pastry counter + golden pandesal baskets
+    addBox(g, W * 0.44, 0.72, 0.12, mats.lampGlowMat, -W * 0.18, baseY + 0.76, D / 2 + 0.05, false, false);
+    addBox(g, W * 0.52, 0.11, 0.46, wood, -W * 0.18, baseY + 0.46, D / 2 + 0.24, true, true);
+    const bunMat = mats.getSwatch("#D99B4E", { roughness: 0.86 });
+    for (const bx of [-0.52, -0.18, 0.16]) {
+      addBox(g, 0.24, 0.09, 0.22, getMat("#A8784C", { roughness: 0.88, tex: "timber" }), -W * 0.18 + bx * 0.7, baseY + 0.55, D / 2 + 0.26, false);
+      addPuff(g, 0.09, bunMat, -W * 0.18 + bx * 0.7, baseY + 0.62, D / 2 + 0.26, 0.75, 6);
+    }
+    // Striped coral & cream bakery awning
+    const awningZ = D / 2 + 0.44;
+    const awnY = baseY + 1.24;
+    for (let s = 0; s < 5; s++) {
+      const sx = -W * 0.36 + s * (W * 0.18);
+      const st = addBox(g, W * 0.185, 0.06, 0.72, getMat(s % 2 === 0 ? "#DF7447" : "#FAF5EC", { roughness: 0.78 }), sx, awnY, awningZ, true, false);
+      st.rotation.x = 0.28;
+    }
+    // Timber PANADERYA fascia signboard above awning
+    addBox(g, W * 0.68, 0.30, 0.09, wood, 0, baseY + 1.56, D / 2 + 0.11, true, false);
+    addBox(g, W * 0.58, 0.18, 0.11, mats.getSwatch("#E9B44C"), 0, baseY + 1.56, D / 2 + 0.13, false, false);
+    // Brick clay oven chimney rising above roofline on +X side
+    const brickMat = getMat("#B85F42", { roughness: 0.9, tex: "stone" });
+    const chimH = bodyH + 1.35;
+    addBox(g, 0.52, chimH, 0.52, brickMat, W / 2 - 0.18, baseY + chimH / 2, -0.22, true, true);
+    addBox(g, 0.64, 0.14, 0.64, stonePlinthMat, W / 2 - 0.18, baseY + chimH + 0.06, -0.22, true, true);
   } else if (style === "hall") {
     addBox(g, W * 0.64, 0.12, 0.72, accentMat, 0, baseY + Math.min(bodyH, 1.38), D / 2 + 0.34);
     for (const px of [-W * 0.26, W * 0.26]) {
@@ -1705,6 +1731,48 @@ export function buildPlaceableElement(el, mats, flattenProp) {
     return { proto: flattenProp(g), radius: span * 0.56, hasBeacon: false, hasLamp: true };
   }
 
+  if (el.kind === "jeepney_stop") {
+    const stoneMat = getMat("#D4CCC0", { roughness: 0.9, tex: "stone" });
+    const postMat = getMat("#6E4B2E", { roughness: 0.88, tex: "timber" });
+    const isFiesta = el.variant === "fiesta";
+    const roofMat = getMat(isFiesta ? el.color || "#E06D53" : "#4B9B96", {
+      roughness: 0.72,
+      tex: isFiesta ? "corrugated" : "tile",
+    });
+    // Concrete commuter curb pad
+    addBox(g, 4.6, 0.16, 2.6, stoneMat, 0, 0.02, 0, false, true);
+    // Open-air waiting shelter bay (2.8 x 1.65)
+    const sx = -0.65;
+    const sz = -0.35;
+    for (const px of [-1.2, 1.2]) {
+      for (const pz of [-0.66, 0.66]) {
+        addBox(g, 0.12, 1.75, 0.12, postMat, sx + px, 0.96, sz + pz, true, true);
+      }
+    }
+    const canopy = addBox(g, 2.95, 0.14, 1.85, roofMat, sx, 1.88, sz, true, true);
+    canopy.rotation.x = 0.1;
+    if (isFiesta) {
+      const bandCols = ["#E9B44C", "#FAF5EC", "#5AA8A4", "#E06D53", "#E9B44C"];
+      bandCols.forEach((hex, idx) => {
+        addBox(g, 0.42, 0.16, 0.06, getMat(hex, { roughness: 0.7 }), sx - 0.96 + idx * 0.48, 1.74, sz + 0.91, false, false);
+      });
+    }
+    // Waiting bench
+    addBox(g, 1.9, 0.08, 0.42, postMat, sx, 0.42, sz - 0.42, true, true);
+    addBox(g, 1.9, 0.28, 0.06, accentMat, sx, 0.62, sz - 0.60, false, false);
+    // Route sign pole with warm lamp
+    addCyl(g, 0.055, 0.07, 2.25, 6, mats.drainBoxMat, 1.85, 1.2, -0.75);
+    addBox(g, 0.56, 0.34, 0.08, getMat("#E9B44C", { roughness: 0.55 }), 1.85, 1.95, -0.75, true, false);
+    addBox(g, 0.26, 0.20, 0.26, mats.lampGlowMat, 1.85, 2.38, -0.75, false, false);
+    // Scaled parked miniature Filipino jeepney neatly beside curb
+    const parked = buildJeepneyMesh(mats, el.color || "#E06D53", "#4B9B96");
+    parked.scale.setScalar(0.85);
+    parked.rotation.y = Math.PI / 2;
+    parked.position.set(0.65, 0.08, 0.72);
+    g.add(parked);
+    return { proto: flattenProp(g), radius: 2.35, hasBeacon: false, hasLamp: true };
+  }
+
   // rain_garden (Bioswale Rain Planter)
   const size = 1.9 + (lenScale - 1) * 0.4;
   addBox(g, size, 0.44, size, getMat("#CCC4B6", { roughness: 0.88, tex: "stone" }), 0, 0.06, 0, false, true);
@@ -1833,6 +1901,49 @@ export function buildTricycleMesh(mats, colorHex = "#E06D53") {
     wh.rotation.z = Math.PI / 2;
   }
 
+  return g;
+}
+
+export function buildJeepneyMesh(mats, bodyHex = "#E06D53", stripeHex = "#4B9B96") {
+  const g = new THREE.Group();
+  const bodyMat = mats.getSwatch(bodyHex, { roughness: 0.48, metalness: 0.18 });
+  const stripeMat = mats.getSwatch(stripeHex, { roughness: 0.52, metalness: 0.14 });
+  const chromeMat = mats.getSwatch("#EAE6DC", { roughness: 0.28, metalness: 0.55 });
+  const goldMat = mats.getSwatch("#E9B44C", { roughness: 0.3, metalness: 0.58 });
+  const glassMat = mats.getSwatch("#355866", { roughness: 0.22, metalness: 0.25 });
+  const tireMat = mats.getSwatch("#34312E", { roughness: 0.92 });
+  const roofMat = mats.trimMat;
+
+  // Elongated classic jeepney body (+Z forward so atan2(dx, dy) aligns cleanly)
+  addBox(g, 0.78, 0.52, 1.32, bodyMat, 0, 0.46, -0.22, true, true);
+  addBox(g, 0.81, 0.12, 1.34, stripeMat, 0, 0.36, -0.22, false, false);
+  // Recessed side passenger window openings
+  for (const sx of [-0.4, 0.4]) {
+    addBox(g, 0.04, 0.24, 1.06, glassMat, sx, 0.60, -0.24, false, false);
+  }
+  // Lengthened painted hood, chrome bumper, grille, headlights & tiny gold hood ornament
+  addBox(g, 0.68, 0.34, 0.56, bodyMat, 0, 0.38, 0.70, true, true);
+  addBox(g, 0.66, 0.10, 0.10, chromeMat, 0, 0.22, 1.01, false, false);
+  addBox(g, 0.44, 0.18, 0.05, chromeMat, 0, 0.38, 0.99, false, false);
+  addBox(g, 0.06, 0.10, 0.08, goldMat, 0, 0.58, 0.88, false, false);
+  for (const hx of [-0.24, 0.24]) {
+    addBox(g, 0.12, 0.11, 0.06, mats.lampGlowMat, hx, 0.40, 0.99, false, false);
+  }
+  // Slanted cab windshield
+  const ws = addBox(g, 0.68, 0.26, 0.06, glassMat, 0, 0.66, 0.44, false, false);
+  ws.rotation.x = -0.22;
+  // Overhanging cream roof + slim luggage rack rails
+  addBox(g, 0.84, 0.08, 1.48, roofMat, 0, 0.78, -0.18, true, true);
+  for (const rx of [-0.34, 0.34]) {
+    addBox(g, 0.035, 0.07, 1.08, chromeMat, rx, 0.85, -0.24, false, false);
+  }
+  // Rear step bumper
+  addBox(g, 0.72, 0.08, 0.14, chromeMat, 0, 0.20, -0.92, false, false);
+  // 4 rubber wheels
+  for (const [wx, wz] of [[-0.41, 0.60], [0.41, 0.60], [-0.41, -0.50], [0.41, -0.50]]) {
+    const wh = addCyl(g, 0.16, 0.16, 0.10, 8, tireMat, wx, 0.16, wz, false);
+    wh.rotation.z = Math.PI / 2;
+  }
   return g;
 }
 

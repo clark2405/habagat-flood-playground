@@ -31,12 +31,14 @@ import {
   computeRoadFacingAngle,
   findMostAtRiskHouse,
   computeFloodReadiness,
+  computeBarangayRating,
   encodeTypedArray,
   decodeFloat32Array,
   decodeUint8Array,
 } from "./barangayData";
 import { createBarangayResidents } from "./residentData";
 import { evaluateQuests, QUEST_CHAPTERS } from "./questData";
+import { BARANGAY_DISPATCHES } from "./dispatchData";
 import {
   STARTER_BLUEPRINTS,
   loadUserBlueprints,
@@ -301,6 +303,8 @@ export default function FloodPlayground() {
   const [clipboardOpen, setClipboardOpen] = useState(true);
   const [fiestaActive, setFiestaActive] = useState(false);
   const [hoverInfo, setHoverInfo] = useState(null);
+  const [activeDispatch, setActiveDispatch] = useState(null);
+  const [dispatchMoraleBonus, setDispatchMoraleBonus] = useState(0);
   const [reportCard, setReportCard] = useState(null);
   const [shareUrl, setShareUrl] = useState("");
   const [copied, setCopied] = useState(false);
@@ -328,6 +332,7 @@ export default function FloodPlayground() {
   const notifiedQuestsRef = useRef(new Set());
   const fiestaTimerRef = useRef(null);
   const lastHoverRef = useRef(0);
+  const dispatchIdxRef = useRef(0);
   const brushRadiusRef = useRef(brushRadius);
   const brushStrengthRef = useRef(brushStrength);
   const activeKeyRef = useRef(activePresetKey);
@@ -1292,7 +1297,7 @@ export default function FloodPlayground() {
     return [...ready, ...directives, ...chapterTasks, ...laterTasks].slice(0, 3);
   }, [quests, activeChapter]);
 
-  const displayMorale = Math.min(100, metrics.morale + (fiestaActive ? 8 : 0));
+  const displayMorale = Math.max(0, Math.min(100, metrics.morale + dispatchMoraleBonus + (fiestaActive ? 8 : 0)));
 
   const startFiesta = useCallback(
     (msg) => {
@@ -1355,6 +1360,125 @@ export default function FloodPlayground() {
         metrics,
       }),
     [houses, elements, stats, metrics]
+  );
+
+  const rating = useMemo(
+    () =>
+      computeBarangayRating({
+        houses,
+        stats,
+        metrics: { ...metrics, morale: displayMorale },
+        readiness,
+        completedSignals,
+        claimedCount,
+        totalQuests: quests.length,
+      }),
+    [houses, stats, metrics, displayMorale, readiness, completedSignals, claimedCount, quests.length]
+  );
+
+  const openNextDispatch = useCallback(() => {
+    if (activeDispatch) {
+      setActiveDispatch(null);
+      sound.playUiTick();
+      return;
+    }
+    const next = BARANGAY_DISPATCHES[dispatchIdxRef.current % BARANGAY_DISPATCHES.length];
+    dispatchIdxRef.current += 1;
+    setActiveDispatch(next);
+    sound.playPop(540);
+  }, [activeDispatch]);
+
+  useEffect(() => {
+    if (storm || photoMode || activeDispatch || showQuestsModal || showClusterModal || showShareModal) return undefined;
+    const id = window.setInterval(() => {
+      if (stormRef.current) return;
+      const next = BARANGAY_DISPATCHES[dispatchIdxRef.current % BARANGAY_DISPATCHES.length];
+      dispatchIdxRef.current += 1;
+      setActiveDispatch(next);
+      sound.playPop(520);
+    }, 75000);
+    return () => window.clearInterval(id);
+  }, [storm, photoMode, activeDispatch, showQuestsModal, showClusterModal, showShareModal]);
+
+  const handleDispatchChoice = useCallback(
+    (choice) => {
+      if (!choice) return;
+      if (choice.budgetDelta && (!sandboxMode || choice.budgetDelta > 0)) {
+        setBudget((b) => Math.max(0, b + choice.budgetDelta));
+      }
+      if (choice.moraleDelta) {
+        setDispatchMoraleBonus((m) => Math.max(-10, Math.min(15, m + choice.moraleDelta)));
+      }
+      const act = choice.action;
+      let extraMsg = "";
+      if (act === "fiesta") {
+        startFiesta();
+      } else if (act === "sunset_fiesta") {
+        setTimeOfDay("sunset");
+        startFiesta("Golden Hour Fiesta! Sunset glow & confetti for 25s!");
+      } else if (act === "spot_risk") {
+        handleSpotRisk();
+      } else if (act === "lens_flow") {
+        setOverlayMode("flow");
+      } else if (act === "open_readiness") {
+        setQuestsModalTab("advisor");
+        setShowQuestsModal(true);
+      } else if (act === "equip_panaderya") {
+        setUiMode("build");
+        setActiveTab("build");
+        setBuildSubTab("catalog");
+        setBuildCategory("homes");
+        setSelectedItem(null);
+        setTemplateHouse(createDefaultHouse("panaderya", 0, 0, 0));
+        setTool("build:panaderya");
+        extraMsg = " · Equipped Pandesal Panaderya";
+      } else if (act === "equip_evac") {
+        setUiMode("build");
+        setActiveTab("build");
+        setBuildSubTab("catalog");
+        setBuildCategory("civic");
+        setSelectedItem(null);
+        setTemplateHouse(createDefaultHouse("evac_gym", 0, 0, 0));
+        setTool("build:evac_gym");
+        extraMsg = " · Equipped Evac Gym";
+      } else if (act === "equip_bioswale") {
+        setUiMode("build");
+        setActiveTab("terrain");
+        setSelectedItem(null);
+        setBrushMode("spline");
+        setTool("bioswale");
+        extraMsg = " · Equipped Bioswale Spline";
+      } else if (act === "equip_road") {
+        setUiMode("build");
+        setActiveTab("terrain");
+        setSelectedItem(null);
+        setBrushMode("spline");
+        setTool("road");
+        extraMsg = " · Equipped Road Spline";
+      } else if (act === "plant_mangroves" && sim.current) {
+        const S = sim.current;
+        pushUndo();
+        let planted = 0;
+        for (let gy = 4; gy < H - 4 && planted < 3; gy += 3) {
+          for (let gx = 4; gx < W - 4 && planted < 3; gx += 4) {
+            const idx = gy * W + gx;
+            if (S.elev[idx] > 0.05 && S.elev[idx] < 0.75 && S.pave[idx] === 0 && !S.mang[idx]) {
+              simPaint(S, "mangrove", gx, gy, 1);
+              planted++;
+            }
+          }
+        }
+        if (planted > 0) sound.playPlant();
+        extraMsg = planted > 0 ? ` · Planted ${planted} shoreline mangroves!` : " · Shore already lush!";
+      } else {
+        sound.playBuild();
+      }
+      setActiveDispatch(null);
+      if (act !== "fiesta" && act !== "sunset_fiesta") {
+        showToast(`${choice.label} (${choice.rewardText})${extraMsg}`);
+      }
+    },
+    [handleSpotRisk, pushUndo, sandboxMode, showToast, startFiesta]
   );
 
   const handleQuestAction = useCallback(
@@ -1674,6 +1798,7 @@ export default function FloodPlayground() {
                 className="paper-pill"
                 style={{ padding: "3px 7px", fontSize: 10.5 }}
                 onClick={() => {
+                  setQuestsModalTab("goals");
                   setShowQuestsModal(true);
                   sound.playUiTick();
                 }}
@@ -1682,6 +1807,21 @@ export default function FloodPlayground() {
                 {readyQuestCount > 0 && <span className="quest-ready-dot" />}
                 <Icons.Trophy style={{ width: 11, height: 11, color: "var(--accent-honey)" }} />
                 {claimedCount}/{quests.length}
+              </button>
+              <button
+                id="btn-star-rank"
+                type="button"
+                className="paper-pill"
+                style={{ padding: "3px 6px", fontSize: 10.5 }}
+                onClick={() => {
+                  setQuestsModalTab("rank");
+                  setShowQuestsModal(true);
+                  sound.playUiTick();
+                }}
+                title={`Barangay Star Rating: ${rating.stars.toFixed(1)}★ · ${rating.title}`}
+              >
+                <Icons.Star style={{ width: 11, height: 11, color: "#D99A1E" }} />
+                {rating.stars.toFixed(1)}
               </button>
               <button
                 id="mode-toggle-btn"
@@ -1767,6 +1907,16 @@ export default function FloodPlayground() {
                   <span>{QUEST_CHAPTERS[activeChapter] || "Barangay Tasks"}</span>
                 </span>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                  <button
+                    id="btn-dispatch"
+                    type="button"
+                    className={`paper-pill ${activeDispatch ? "active" : ""}`}
+                    style={{ padding: "2px 5px", fontSize: 9.5 }}
+                    onClick={openNextDispatch}
+                    title="Open Kapitbahay Council Dispatch request"
+                  >
+                    <Icons.Bell style={{ width: 11, height: 11, color: activeDispatch ? "#FFFFFF" : "var(--ink)" }} />
+                  </button>
                   <button
                     id="task-open-all-btn"
                     type="button"
@@ -2039,6 +2189,47 @@ export default function FloodPlayground() {
             </button>
           </div>
         </div>
+
+        {activeDispatch && !activeSigSpec && (
+          <div id="dispatch-card" className="para-card hud-interactive dispatch-card">
+            <div className="dispatch-head">
+              <div className="dispatch-speaker-wrap">
+                <span className="dispatch-avatar" style={{ background: activeDispatch.badgeColor }}>
+                  {activeDispatch.speaker.charAt(0)}
+                </span>
+                <div>
+                  <div className="dispatch-title">{activeDispatch.title}</div>
+                  <div className="dispatch-role">{activeDispatch.speaker} · {activeDispatch.role}</div>
+                </div>
+              </div>
+              <button
+                id="dispatch-dismiss"
+                type="button"
+                className="pm-icon-btn"
+                style={{ width: 22, height: 22 }}
+                onClick={() => setActiveDispatch(null)}
+                title="Dismiss request"
+              >
+                <Icons.X style={{ width: 11, height: 11 }} />
+              </button>
+            </div>
+            <div className="dispatch-prompt">{activeDispatch.prompt}</div>
+            <div className="dispatch-choices">
+              {activeDispatch.choices.map((ch, idx) => (
+                <button
+                  key={ch.label}
+                  id={idx === 0 ? "dispatch-choice-a" : "dispatch-choice-b"}
+                  type="button"
+                  className="dispatch-choice-btn"
+                  onClick={() => handleDispatchChoice(ch)}
+                >
+                  <span>{ch.label}</span>
+                  <span className="dispatch-choice-sub">{ch.rewardText}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* ── Floating Data Lens Legend Pill ── */}
         {overlayMode !== "none" && (
@@ -2820,10 +3011,16 @@ export default function FloodPlayground() {
               <h2 className="heading-title" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 18 }}>
                 {questsModalTab === "advisor" ? (
                   <Icons.ClipboardCheck style={{ color: "var(--accent-teal)" }} />
+                ) : questsModalTab === "rank" ? (
+                  <Icons.Star style={{ color: "#D99A1E" }} />
                 ) : (
                   <Icons.Trophy style={{ color: "var(--accent-honey)" }} />
                 )}
-                {questsModalTab === "advisor" ? "Readiness Check" : "Bayanihan Goals"}
+                {questsModalTab === "advisor"
+                  ? "Readiness Check"
+                  : questsModalTab === "rank"
+                  ? "Barangay Star Rank"
+                  : "Bayanihan Goals"}
               </h2>
               <button className="pm-icon-btn" onClick={() => setShowQuestsModal(false)}>
                 <Icons.X style={{ width: 14, height: 14 }} />
@@ -2837,7 +3034,7 @@ export default function FloodPlayground() {
                 className={`pm-tab-btn ${questsModalTab === "goals" ? "active" : ""}`}
                 onClick={() => setQuestsModalTab("goals")}
               >
-                Bayanihan Goals ({claimedCount}/{quests.length})
+                Goals ({claimedCount}/{quests.length})
               </button>
               <button
                 id="quests-tab-advisor"
@@ -2845,7 +3042,15 @@ export default function FloodPlayground() {
                 className={`pm-tab-btn ${questsModalTab === "advisor" ? "active" : ""}`}
                 onClick={() => setQuestsModalTab("advisor")}
               >
-                Readiness Check ({readiness.overallScore}%)
+                Readiness ({readiness.overallScore}%)
+              </button>
+              <button
+                id="quests-tab-rank"
+                type="button"
+                className={`pm-tab-btn ${questsModalTab === "rank" ? "active" : ""}`}
+                onClick={() => setQuestsModalTab("rank")}
+              >
+                Rank {rating.stars.toFixed(1)}★
               </button>
             </div>
 
@@ -2934,6 +3139,75 @@ export default function FloodPlayground() {
                   ))}
                 </div>
               </>
+            ) : questsModalTab === "rank" ? (
+              <div id="rank-panel" className="rank-panel">
+                <div className="rank-hero">
+                  <div>
+                    <div className="pm-hint" style={{ fontSize: 10.5 }}>
+                      {BARANGAYS[activePresetKey]?.name || "Barangay"}
+                    </div>
+                    <div className="pm-label" style={{ fontSize: 19 }}>{rating.title}</div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div className="rank-stars-row">
+                      {[1, 2, 3, 4, 5].map((idx) => (
+                        <Icons.Star
+                          key={idx}
+                          style={{
+                            width: 17,
+                            height: 17,
+                            color: rating.stars >= idx - 0.2 ? "#E59D17" : "#D4CCC0",
+                            fill: rating.stars >= idx ? "#F6CF69" : rating.stars >= idx - 0.5 ? "#FCE4A2" : "none",
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <div className="pm-hint" style={{ fontSize: 10.5 }}>
+                      {rating.stars.toFixed(1)} / 5.0 · Score {rating.score}%
+                    </div>
+                  </div>
+                </div>
+
+                <div className="advisor-score-bar">
+                  <div
+                    className="advisor-score-fill"
+                    style={{
+                      width: `${rating.score}%`,
+                      background:
+                        rating.score >= 80
+                          ? "var(--accent-sage)"
+                          : rating.score >= 55
+                          ? "var(--accent-honey)"
+                          : "var(--accent-apricot)",
+                    }}
+                  />
+                </div>
+
+                <div className="advisor-grid">
+                  {rating.pillars.map((p) => (
+                    <div key={p.id} id={`rank-pillar-${p.id}`} className={`advisor-card ${p.score >= 80 ? "good" : p.score >= 50 ? "warn" : "risk"}`}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                        <span className="pm-label" style={{ fontSize: 12 }}>{p.label}</span>
+                        <span className="res-trait-pill" style={{ fontSize: 9.5 }}>{p.weight}</span>
+                      </div>
+                      <div className="quest-progress" style={{ height: 6 }}>
+                        <div
+                          className="quest-progress-fill"
+                          style={{
+                            width: `${p.score}%`,
+                            background: p.score >= 80 ? "var(--accent-sage)" : p.score >= 50 ? "var(--accent-honey)" : "var(--accent-apricot)",
+                          }}
+                        />
+                      </div>
+                      <span className="pm-hint" style={{ fontSize: 10 }}>{p.score}%</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rank-hint-card">
+                  <strong>Next Step:</strong> {rating.nextHint}
+                </div>
+              </div>
             ) : (
               <div id="readiness-panel" className="advisor-panel">
                 <div className="advisor-score-head">

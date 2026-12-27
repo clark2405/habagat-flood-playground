@@ -511,4 +511,34 @@ const ILLUSTRATIONS = {
       <path d="M14 14l1.5 3.5L19 19l-3.5 1.5L14 24l-1.5-3.5L9 19l3.5-1.5Z" fill="#E06D53" />
     </>
   ),
+  panaderya: (
+    <>
+      <ellipse cx="28" cy="40" rx="20" ry="4.5" fill="#E8DCC8" />
+      <rect x="37" y="6" width="5" height="12" rx="1" fill="#C46A4A" stroke={INK} strokeWidth="1.4" />
+      <circle cx="39.5" cy="4" r="2.1" fill="#FFFFFF" opacity="0.88" />
+      <rect x="12" y="19" width="32" height="19" rx="1.5" fill="#F7EEDE" stroke={INK} strokeWidth="1.6" />
+      <rect x="15" y="25" width="16" height="8" rx="1" fill="#FFF0C4" stroke={INK} strokeWidth="1.2" />
+      <circle cx="19" cy="29.5" r="2.1" fill="#D99B4E" />
+      <circle cx="23.5" cy="29.5" r="2.1" fill="#C9873E" />
+      <circle cx="27.5" cy="29.5" r="2.1" fill="#E5AE5C" />
+      <rect x="34" y="26" width="6" height="12" rx="1" fill="#8A5E42" stroke={INK} strokeWidth="1.2" />
+      <path d="M9 20 19 11h18l10 9Z" fill="#DF7447" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M12 21h32v4c-2 1.8-4.5 1.8-6 0-1.5 1.8-4.5 1.8-6 0-1.5 1.8-4.5 1.8-6 0-1.5 1.8-4.5 1.8-6 0-1.5 1.8-4.5 1.8-6 0Z" fill="#E9B44C" stroke={INK} strokeWidth="1.3" />
+    </>
+  ),
+  jeepney_stop: (
+    <>
+      <ellipse cx="28" cy="40" rx="22" ry="4.5" fill="#E8DCC8" />
+      <rect x="8" y="34" width="40" height="4" rx="1" fill="#D4CCC0" stroke={INK} strokeWidth="1.3" />
+      <line x1="12" y1="34" x2="12" y2="14" stroke={INK} strokeWidth="2.1" strokeLinecap="round" />
+      <line x1="30" y1="34" x2="30" y2="14" stroke={INK} strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M8 15 11 9h21l3 6Z" fill="#4B9B96" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+      <rect x="19" y="23" width="27" height="10" rx="2" fill="#E06D53" stroke={INK} strokeWidth="1.5" />
+      <rect x="19" y="21" width="25" height="3.2" rx="1" fill="#FAF5EC" stroke={INK} strokeWidth="1.1" />
+      <rect x="23" y="25.5" width="12" height="3.5" rx="0.7" fill="#CDE4EB" stroke={INK} strokeWidth="0.9" />
+      <rect x="42" y="26" width="5.5" height="6.5" rx="1" fill="#E9B44C" stroke={INK} strokeWidth="1.2" />
+      <circle cx="24" cy="34" r="3" fill="#4A403A" stroke={INK} strokeWidth="1" />
+      <circle cx="40" cy="34" r="3" fill="#4A403A" stroke={INK} strokeWidth="1" />
+    </>
+  ),
 };
