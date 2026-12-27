@@ -15,27 +15,27 @@ export const BARANGAYS = {
     startBudget: 18000,
     starterHouses: [
       // West Barrio Row (facing West Main Street +X -> rotation -90, or Bay +Z -> 0)
-      { id: 1, x: 11, y: 31, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: -90, addons: ["garden"] },
+      { id: 1, x: 11, y: 31, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#DF7447", accentColor: "#4B9B96", balconyStyle: "front", rotation: -90, addons: ["garden"] },
       { id: 2, x: 12, y: 23, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: -90, addons: ["awning"] },
-      { id: 3, x: 19, y: 16, style: "house", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#88B899", roofColor: "#D16A42", accentColor: "#F3EAD8", balconyStyle: "front", rotation: 0, addons: ["garden"] },
-      { id: 4, x: 27, y: 14, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 3, x: 19, y: 16, style: "house", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#88B899", roofColor: "#DF7447", accentColor: "#F3EAD8", balconyStyle: "front", rotation: 0, addons: ["garden"] },
+      { id: 4, x: 27, y: 14, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#DF7447", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
       { id: 5, x: 36, y: 14, style: "hall", name: "Brgy. Dalampasigan Hall", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["solar"] },
       // West Inner Peninsula (lining canal & harbor plaza)
-      { id: 6, x: 29, y: 26, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 6, x: 29, y: 26, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#DF7447", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
       { id: 7, x: 37, y: 26, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#88B899", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "none", rotation: 0, addons: ["awning"] },
-      { id: 8, x: 39, y: 33, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: -90, addons: ["awning"] },
-      { id: 9, x: 39, y: 40, style: "chapel", name: "Kapilya ng Dalampasigan", floors: 1, stilts: 0, roofStyle: "gable", wallColor: "#F6F0E4", roofColor: "#D16A42", accentColor: "#E9B85C", balconyStyle: "none", rotation: 0, addons: ["garden"] },
+      { id: 8, x: 39, y: 33, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#DF7447", accentColor: "#4B9B96", balconyStyle: "front", rotation: -90, addons: ["awning"] },
+      { id: 9, x: 39, y: 40, style: "chapel", name: "Kapilya ng Dalampasigan", floors: 1, stilts: 0, roofStyle: "gable", wallColor: "#F6F0E4", roofColor: "#DF7447", accentColor: "#E9B85C", balconyStyle: "none", rotation: 0, addons: ["garden"] },
       // North Upland Lookout overlooking the canal
-      { id: 10, x: 42, y: 6, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning", "garden"] },
+      { id: 10, x: 42, y: 6, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#DF7447", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning", "garden"] },
       // Central Canal Headland & East Village Terrace
-      { id: 11, x: 58, y: 26, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#88B899", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 11, x: 58, y: 26, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#88B899", roofColor: "#DF7447", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
       { id: 12, x: 61, y: 14, style: "bahay_villa", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "wrap", rotation: 0, addons: ["garden"] },
       // East Seaside Barrio & Market Row
       { id: 13, x: 65, y: 27, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#4B9B96", accentColor: "#D16A42", balconyStyle: "front", rotation: 0, addons: ["awning"] },
-      { id: 14, x: 72, y: 28, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#DF7E6B", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
-      { id: 15, x: 71, y: 14, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
-      { id: 16, x: 79, y: 15, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
-      { id: 17, x: 87, y: 22, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 90, addons: ["garden"] },
+      { id: 14, x: 72, y: 28, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#DF7E6B", roofColor: "#DF7447", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 15, x: 71, y: 14, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#DF7447", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 16, x: 79, y: 15, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#DF7447", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
+      { id: 17, x: 87, y: 22, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#F3EAD8", roofColor: "#DF7447", accentColor: "#4B9B96", balconyStyle: "front", rotation: 90, addons: ["garden"] },
       { id: 18, x: 78, y: 27, style: "bahay_bato", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F1DFAC", roofColor: "#4B9B96", accentColor: "#9E7048", balconyStyle: "front", rotation: 0, addons: [] },
     ],
     starterElements: [
@@ -180,7 +180,7 @@ export const WALL_SWATCHES = [
 ];
 
 export const ROOF_SWATCHES = [
-  { hex: "#D16A42", name: "Heritage Clay" },
+  { hex: "#DF7447", name: "Heritage Clay" },
   { hex: "#4B9B96", name: "Coastal Teal" },
   { hex: "#C45C3B", name: "Terracotta" },
   { hex: "#B58E52", name: "Nipa Thatch" },
@@ -285,7 +285,7 @@ export const BUILDING_CATALOG = {
       roofStyle: "gable",
       balconyStyle: "front",
       wallColor: "#F3EAD8",
-      roofColor: "#D16A42",
+      roofColor: "#DF7447",
       accentColor: "#4B9B96",
       addons: ["awning"],
     },
@@ -329,6 +329,31 @@ export const BUILDING_CATALOG = {
       wallColor: "#E9B85C",
       roofColor: "#4B9B96",
       accentColor: "#D16A42",
+      addons: ["awning"],
+    },
+  },
+  panaderya: {
+    id: "panaderya",
+    category: "homes",
+    label: "Pandesal Panaderya",
+    short: "Panaderya",
+    cost: 1250,
+    residents: 4,
+    shelterCapacity: 0,
+    happiness: 9,
+    isShelter: false,
+    boostRadius: 10,
+    boostPct: 8,
+    specCategory: "civic",
+    defaults: {
+      stilts: 0,
+      floors: 2,
+      widthScale: 1.04,
+      roofStyle: "gable",
+      balconyStyle: "front",
+      wallColor: "#F3EAD8",
+      roofColor: "#DF7447",
+      accentColor: "#E9B85C",
       addons: ["awning"],
     },
   },
@@ -879,6 +904,24 @@ export const ELEMENT_CATALOG = {
     defaults: { tier: 1, lengthScale: 2, variant: "cabana", color: "#E06D53" },
     readout: () => "Coastal +20% pop boost · Striped beach cabanas",
   },
+  jeepney_stop: {
+    id: "jeepney_stop",
+    category: "parks",
+    label: "Jeepney & Trike Terminal",
+    short: "Jeep Stop",
+    cost: 850,
+    allowWater: false,
+    happiness: 8,
+    boostRadius: 12,
+    boostPct: 12,
+    specCategory: "civic",
+    variants: [
+      { id: "timber", label: "Timber Bay" },
+      { id: "fiesta", label: "Fiesta Tin" },
+    ],
+    defaults: { tier: 1, lengthScale: 1, variant: "timber", color: "#E06D53" },
+    readout: () => "Commuter hub · +8 morale · +12% civic boost",
+  },
 };
 
 export const TYPHOON_SIGNALS = [
@@ -948,6 +991,8 @@ export function normalizeHouse(h, idx = 0) {
       ? "Plaza Rizal Kiosko"
       : style === "ferris_wheel"
       ? "Barangay Perya Wheel"
+      : style === "panaderya"
+      ? "Joy's Pandesal Panaderya"
       : style === "store"
       ? idx % 2 === 0
         ? "Aling Nena's Sari-Sari"
@@ -1783,4 +1828,52 @@ export function applyBarangayStarterLayout(sim, key = "coastal") {
     paintPlazaRect(sim, 72, 27, 81, 33, 3, 0.20);
   }
 }
+
+export function computeBarangayRating({
+  houses = [],
+  stats = {},
+  metrics = {},
+  readiness = {},
+  completedSignals = [],
+  claimedCount = 0,
+  totalQuests = 13,
+}) {
+  const dryRatio = houses.length > 0 ? Math.max(0, houses.length - (stats.floodedHouses || 0)) / houses.length : 1;
+  const safeCheck = readiness?.checks?.[0]?.score ?? Math.round(dryRatio * 100);
+  const dryPillar = Math.round(Math.max(0, Math.min(100, safeCheck)));
+  const prepPillar = Math.round(Math.max(0, Math.min(100, readiness?.overallScore ?? 0)));
+  const taskPct = totalQuests > 0 ? (claimedCount / totalQuests) * 100 : 0;
+  const moraleVal = Math.max(0, Math.min(100, metrics?.morale ?? 75));
+  const commPillar = Math.round(Math.min(100, moraleVal * 0.5 + taskPct * 0.5));
+  const stormPillar = Math.round(Math.min(100, ((completedSignals?.length || 0) / 3) * 100));
+
+  const score = Math.round(dryPillar * 0.4 + prepPillar * 0.3 + commPillar * 0.2 + stormPillar * 0.1);
+  const stars = Math.max(1.0, Math.min(5.0, Math.round((1 + (score / 100) * 4) * 2) / 2));
+
+  let title = "Sitio Starter";
+  if (stars >= 4.5) title = "Bayanihan Paradise";
+  else if (stars >= 4.0) title = "Model Sponge Town";
+  else if (stars >= 3.0) title = "Resilient Barangay";
+  else if (stars >= 2.0) title = "Cozy Barrio";
+
+  let nextHint = "Complete Typhoon Signal #3 & raise homes to reach 5.0★ Paradise!";
+  if (dryPillar < 80) nextHint = "Raise low-slab homes on Stilts (2) or build coastal seawalls.";
+  else if (prepPillar < 75) nextHint = "Boost Readiness with a Pump Station, Sluice Gate, or Evac Gym.";
+  else if (commPillar < 75) nextHint = "Claim Captain's Clipboard tasks and add parks or a Panaderya.";
+  else if (stormPillar < 100) nextHint = "Test your defenses against Typhoon Signals #1–#3 for storm badges!";
+
+  return {
+    score,
+    stars,
+    title,
+    nextHint,
+    pillars: [
+      { id: "dry", label: "Dry & Safe Homes", weight: "40%", score: dryPillar },
+      { id: "prep", label: "Flood Preparedness", weight: "30%", score: prepPillar },
+      { id: "comm", label: "Community & Tasks", weight: "20%", score: commPillar },
+      { id: "storm", label: "Typhoon Badges", weight: "10%", score: stormPillar },
+    ],
+  };
+}
+
 

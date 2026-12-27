@@ -80,20 +80,20 @@ function buildTileRoof() {
     const offset = r % 2 === 0 ? 0 : cw * 0.5;
     for (let k = -1; k <= cols; k++) {
       const x0 = k * cw + offset;
-      const tone = 0.90 + (hash2D(k + 5, r + 3, 41) - 0.5) * 0.16;
+      const tone = 0.94 + (hash2D(k + 5, r + 3, 41) - 0.5) * 0.12;
       const grad = ctx.createLinearGradient(x0, y0, x0 + cw, y0);
-      const l = Math.round(Math.min(255, tone * 176));
+      const l = Math.round(Math.min(255, tone * 218));
       const h = Math.round(Math.min(255, tone * 255));
-      const s = Math.round(Math.min(255, tone * 162));
+      const s = Math.round(Math.min(255, tone * 202));
       grad.addColorStop(0, `rgb(${l},${l},${l})`);
       grad.addColorStop(0.42, `rgb(${h},${h},${h})`);
       grad.addColorStop(0.86, `rgb(${s},${s},${s})`);
-      grad.addColorStop(1, "rgb(118,112,106)");
+      grad.addColorStop(1, "rgb(166,154,142)");
       ctx.fillStyle = grad;
       ctx.fillRect(x0, y0, cw, rh - 2);
 
       // Crisper scalloped course overlap shadow along bottom edge of each tile row
-      ctx.fillStyle = "rgba(48,34,26,0.34)";
+      ctx.fillStyle = "rgba(66,44,32,0.22)";
       ctx.fillRect(x0, y0 + rh - 4, cw, 4);
 
       // Deeper matching bump gradient

@@ -23,6 +23,7 @@ import {
   buildPlaceableElement,
   buildResidentMesh,
   buildTricycleMesh,
+  buildJeepneyMesh,
   buildFerrisWheelRotor,
   buildLighthouseBeam,
   buildDogMesh,
@@ -302,7 +303,7 @@ const ENV = {
       sea: [0.76, 0.64, 0.40], deep: [0.32, 0.44, 0.42], beach: 0.36,
       low: [0.25, 0.46, 0.085], mid: [0.21, 0.40, 0.065], high: [0.30, 0.51, 0.11],
     },
-    water: { shallow: [0.16, 0.72, 0.76], deep: [0.03, 0.36, 0.50] },
+    water: { shallow: [0.15, 0.78, 0.83], deep: [0.03, 0.41, 0.56] },
     outer: { sea: true, reach: 430, rings: 64, step0: 1.0, amp: 2.4, rise: 3.4, seabed: -6.0, freq: 0.019 },
     backdrop: { kind: "mountains", color: 0x6f969a, count: 34, behindOnly: true, radius: 300, height: [20, 50], spread: 95 },
   },
@@ -353,7 +354,7 @@ const ENV = {
       sea: [0.78, 0.66, 0.42], deep: [0.30, 0.45, 0.44], beach: 0.45,
       low: [0.24, 0.45, 0.08], mid: [0.19, 0.38, 0.06], high: [0.29, 0.49, 0.105],
     },
-    water: { shallow: [0.22, 0.74, 0.72], deep: [0.06, 0.42, 0.52] },
+    water: { shallow: [0.18, 0.80, 0.79], deep: [0.04, 0.45, 0.58] },
     outer: { sea: true, reach: 430, rings: 64, step0: 1.0, amp: 2.0, rise: 1.2, seabed: -6.0, freq: 0.024 },
     backdrop: { kind: "mountains", color: 0x608f9a, count: 22, behindOnly: false, radius: 300, height: [12, 30], spread: 95 },
   },
@@ -574,14 +575,14 @@ export default function ThreeCanvas({
     controls.maxDistance = 220;
     controls.minPolarAngle = Math.PI / 12;
     controls.maxPolarAngle = Math.PI / 2.15;
-    controls.target.set(1, -13.5, -1);
+    controls.target.set(1, -12.8, -1);
     controlsRef.current = controls;
 
     const getCameraGoal = (preset) => {
       if (preset === "top") return { pos: [0, 128, 0.1], target: [0, 0, 0] };
       if (preset === "close") return { pos: [28, 22, 36], target: [2, 1, 4] };
       if (preset === "street") return { pos: [-16, 11, 26], target: [4, 1.5, 0] };
-      return { pos: [140, 102, 120], target: [1, -13.5, -1] };
+      return { pos: [132, 96, 113], target: [1, -12.8, -1] };
     };
 
     const initGoal = getCameraGoal(cameraPresetRef.current);
@@ -886,10 +887,10 @@ void main() {`
             "#include <color_fragment>",
             `#include <color_fragment>
 // Clean smooth feathery white surf curl ONLY along shallow beach rim (zero blotchy mid-bay noise)
-float rimSurf = smoothstep(0.04, 0.24, diffuseColor.a) * (1.0 - smoothstep(0.36, 0.56, diffuseColor.a));
+float rimSurf = smoothstep(0.03, 0.26, diffuseColor.a) * (1.0 - smoothstep(0.38, 0.60, diffuseColor.a));
 float surfWave = sin(uTime * 1.6 + vWaterWorldPos.x * 0.42 + vWaterWorldPos.z * 0.36) * 0.5 + 0.5;
 float softBreak = watNoise(vWaterWorldPos.xz * 0.9 + vec2(uTime * 0.22, -uTime * 0.14));
-float foamLace = rimSurf * smoothstep(0.38, 0.78, softBreak * 0.65 + surfWave * 0.35) * (0.58 + uStorm * 0.22);
+float foamLace = rimSurf * smoothstep(0.34, 0.76, softBreak * 0.65 + surfWave * 0.35) * (0.68 + uStorm * 0.22);
 
 // Soft luminous sea-glass caustics shimmer in shallow turquoise water
 float shallowMask = smoothstep(0.18, 0.42, diffuseColor.a) * (1.0 - smoothstep(0.68, 0.88, diffuseColor.a));
@@ -1202,10 +1203,10 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       const strataTop = [0.56, 0.45, 0.29];
       const strataMid = [0.58, 0.46, 0.31];
       const strataBot = [0.43, 0.33, 0.21];
-      const wTopC = [0.04, 0.54, 0.66, 0.84];
-      const wBotC = [0.02, 0.28, 0.44, 0.88];
-      const menC = [0.46, 0.90, 0.92, 0.96];
-      const menBotC = [0.14, 0.68, 0.76, 0.90];
+      const wTopC = [0.06, 0.62, 0.76, 0.76];
+      const wBotC = [0.03, 0.34, 0.54, 0.84];
+      const menC = [0.58, 0.94, 0.96, 0.96];
+      const menBotC = [0.18, 0.74, 0.82, 0.88];
 
       for (const ed of slabEdges) {
         const { nx, nz } = ed;
@@ -1287,7 +1288,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       const ctx = c.getContext("2d");
       ctx.clearRect(0, 0, 256, 256);
       ctx.filter = "blur(16px)";
-      ctx.fillStyle = "rgba(72, 58, 42, 0.34)";
+      ctx.fillStyle = "rgba(64, 48, 34, 0.44)";
       ctx.beginPath();
       ctx.roundRect(34, 34, 188, 188, 22);
       ctx.fill();
@@ -1296,16 +1297,16 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       return tex;
     };
     const studioDropShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(130, 98).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(136, 104).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: makeSoftShadowTex(), transparent: true, depthWrite: false })
     );
-    studioDropShadow.position.set(-5.5, SLAB_BOTTOM - 0.06, 3.2);
+    studioDropShadow.position.set(-6.8, SLAB_BOTTOM - 0.06, 4.2);
     studioDropShadow.renderOrder = 0;
     scene.add(studioDropShadow);
 
     const studioShadowCatcher = new THREE.Mesh(
       new THREE.PlaneGeometry(190, 190).rotateX(-Math.PI / 2),
-      new THREE.ShadowMaterial({ color: 0x5c4c38, opacity: 0.18 })
+      new THREE.ShadowMaterial({ color: 0x5c4c38, opacity: 0.24 })
     );
     studioShadowCatcher.position.set(0, SLAB_BOTTOM - 0.02, 0);
     studioShadowCatcher.receiveShadow = true;
@@ -3052,13 +3053,36 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       });
     }
 
-    const trikeColors = ["#E06D53", "#5AA8A4", "#E9B44C"];
     const vehicles = [];
-    for (let v = 0; v < 3; v++) {
-      const vm = buildTricycleMesh(factoryMats, trikeColors[v]);
+    const vehicleSpecs = [
+      { kind: "jeepney", body: "#E06D53", stripe: "#4B9B96", speed: 2.6, stormSpeed: 1.2 },
+      { kind: "jeepney", body: "#4B9B96", stripe: "#E9B44C", speed: 2.4, stormSpeed: 1.15 },
+      { kind: "trike", body: "#E06D53", speed: 3.2, stormSpeed: 1.4 },
+      { kind: "trike", body: "#E9B44C", speed: 3.0, stormSpeed: 1.35 },
+    ];
+    for (let v = 0; v < vehicleSpecs.length; v++) {
+      const sp = vehicleSpecs[v];
+      const vm =
+        sp.kind === "jeepney"
+          ? buildJeepneyMesh(factoryMats, sp.body, sp.stripe)
+          : buildTricycleMesh(factoryMats, sp.body);
       vm.visible = false;
       vehicleGroup.add(vm);
-      vehicles.push({ mesh: vm, gx: -1, gy: -1, tx: -1, ty: -1, px: 0, py: 0, prog: 1, headingX: 1, headingY: 0 });
+      vehicles.push({
+        mesh: vm,
+        kind: sp.kind,
+        speed: sp.speed,
+        stormSpeed: sp.stormSpeed,
+        gx: -1,
+        gy: -1,
+        tx: -1,
+        ty: -1,
+        px: 0,
+        py: 0,
+        prog: 1,
+        headingX: 1,
+        headingY: 0,
+      });
     }
     let lastRoadRefresh = -5;
     let cachedRoadSet = new Set();
@@ -3157,6 +3181,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     }
     let lastResidentReport = 0;
     let lastFiestaBurst = 0;
+    let lastBakePuff = 0;
     let lastFrameTime = 0;
 
     // ── Calm Velvety Meadow (Curved grass ribbons + yard-edge blooms) ────────
@@ -3932,6 +3957,11 @@ transformed.x += mBend;`
       for (const b of boatAnchors) {
         b.obj.position.y = SEA_LEVEL + 0.05 + swellAt(b.x, b.z, time) * swellAmp;
         b.obj.rotation.z = swellAt(b.x + 1.2, b.z, time) * swellAmp * 0.35;
+        if (b.ripple) {
+          const s = (Math.sin(time * 1.9 + b.phase) + 1) * 0.5;
+          b.ripple.scale.setScalar(1.0 + 0.16 * s);
+          b.ripple.material.opacity = 0.20 + 0.20 * (1 - s);
+        }
       }
 
       // Sync Mangroves & Drains
@@ -4106,6 +4136,12 @@ transformed.x += mBend;`
               const e = elev[35 * W + Math.floor(gx)] || 1.35;
               pushBox(qStoneGeos, 1.06, 1.15, 0.52, gx - W / 2 + 0.5, e - 0.18, 35.8 - H / 2 + 0.5);
               pushBox(qCapGeos, 1.12, 0.12, 0.62, gx - W / 2 + 0.5, e + 0.42, 35.8 - H / 2 + 0.5);
+            }
+            // Matching low stone garden wall beside the West pocket beach
+            for (let gx = 15; gx <= 20; gx += 1.0) {
+              const e = elev[43 * W + Math.floor(gx)] || 1.35;
+              pushBox(qStoneGeos, 1.06, 1.15, 0.52, gx - W / 2 + 0.5, e - 0.18, 43.4 - H / 2 + 0.5);
+              pushBox(qCapGeos, 1.12, 0.12, 0.62, gx - W / 2 + 0.5, e + 0.42, 43.4 - H / 2 + 0.5);
             }
           }
 
@@ -4394,7 +4430,19 @@ transformed.x += mBend;`
             boat.castShadow = true;
             boat.position.set(px - W / 2, SEA_LEVEL + 0.05, py - H / 2);
             propsGroup.add(boat);
-            boatAnchors.push({ obj: boat, x: px - W / 2, z: py - H / 2 });
+            const rippleMat = new THREE.MeshBasicMaterial({
+              color: 0xf4fbfc,
+              transparent: true,
+              opacity: 0.34,
+              depthWrite: false,
+            });
+            const ripple = new THREE.Mesh(
+              new THREE.RingGeometry(0.95, 1.18, 18).rotateX(-Math.PI / 2),
+              rippleMat
+            );
+            ripple.position.set(px - W / 2, SEA_LEVEL + 0.045, py - H / 2);
+            propsGroup.add(ripple);
+            boatAnchors.push({ obj: boat, x: px - W / 2, z: py - H / 2, ripple, phase: taken.length * 1.3 });
           };
           const fleets = {
             coastal: [
@@ -4722,6 +4770,19 @@ transformed.x += mBend;`
         }
       }
 
+      // Gentle warm-white baking steam puffs from Pandesal Panaderya chimneys
+      if (time - lastBakePuff > 2.6) {
+        lastBakePuff = time;
+        const bakeries = (housesRef.current || []).filter((h) => h.style === "panaderya");
+        if (bakeries.length) {
+          const bk = bakeries[Math.floor(time) % bakeries.length];
+          const bwx = bk.x - W / 2 + 0.5;
+          const bwz = bk.y - H / 2 + 0.5;
+          const bwy = Math.max(SEA_LEVEL + 0.5, elevAtW(bwx, bwz)) + 1.5 * (bk.floors || 2) + 1.55;
+          spawnPuffBurst(bwx + 1.1, bwy, bwz, 0xfaf5ec);
+        }
+      }
+
       // Advance pooled pastel build/demolish dust puffs
       for (let i = 0; i < puffs.length; i++) {
         const pf = puffs[i];
@@ -4926,7 +4987,8 @@ transformed.x += mBend;`
             el.kind === "court" ||
             el.kind === "fiesta_arch" ||
             el.kind === "retention_pond" ||
-            el.kind === "boardwalk_pier") &&
+            el.kind === "boardwalk_pier" ||
+            el.kind === "jeepney_stop") &&
           waterAtGrid(el.x, el.y) <= 0.04
         ) {
           hangouts.push({ x: el.x, y: el.y, kind: el.kind, weight: el.kind === "retention_pond" ? 2 : 3 });
@@ -4976,7 +5038,9 @@ transformed.x += mBend;`
               "fiesta_arch",
               "court",
               "store",
+              "panaderya",
               "shed",
+              "jeepney_stop",
               "palengke",
               "retention_pond",
               "plaza_gazebo",
@@ -5209,25 +5273,33 @@ transformed.x += mBend;`
         }
       }
 
-      // Refresh paved road cell cache every ~1.2s for cruising barangay tricycles
+      // Refresh paved road cell cache every ~1.2s for cruising jeepneys & tricycles
       if (time - lastRoadRefresh > 1.2) {
         lastRoadRefresh = time;
         cachedRoadSet = new Set();
         cachedRoadList = [];
+        const liveHs = housesRef.current || [];
         if (sim.pave) {
-          for (let ry = 1; ry < H - 1; ry++) {
-            for (let rx = 1; rx < W - 1; rx++) {
+          for (let ry = 2; ry < H - 2; ry++) {
+            for (let rx = 2; rx < W - 2; rx++) {
               const i = ry * W + rx;
-              if (sim.pave[i] === 1 && elev[i] > SEA_LEVEL && water[i] < 0.12) {
-                cachedRoadSet.add(i);
-                cachedRoadList.push({ x: rx, y: ry });
+              const pv = sim.pave[i];
+              if ((pv !== 1 && pv !== 3) || elev[i] <= SEA_LEVEL + 0.35 || water[i] >= 0.12) continue;
+              let nearBldg = false;
+              for (let hi = 0; hi < liveHs.length; hi++) {
+                if (Math.hypot(liveHs[hi].x - rx, liveHs[hi].y - ry) < 2.2) {
+                  nearBldg = true;
+                  break;
+                }
               }
+              if (nearBldg) continue;
+              cachedRoadSet.add(i);
+              cachedRoadList.push({ x: rx, y: ry });
             }
           }
         }
       }
       const roadsReady = cachedRoadList.length >= 6;
-      const trikeSpeed = isStorm ? 1.4 : 3.2;
       for (let v = 0; v < vehicles.length; v++) {
         const vh = vehicles[v];
         if (!roadsReady) {
@@ -5236,10 +5308,10 @@ transformed.x += mBend;`
         }
         vh.mesh.visible = true;
         if (vh.gx < 0 || !cachedRoadSet.has(vh.gy * W + vh.gx)) {
-          const spawn = cachedRoadList[(v * Math.floor(cachedRoadList.length / 3)) % cachedRoadList.length];
+          const spawn = cachedRoadList[(v * Math.floor(cachedRoadList.length / vehicles.length)) % cachedRoadList.length];
           vh.gx = spawn.x; vh.gy = spawn.y; vh.px = spawn.x; vh.py = spawn.y; vh.tx = spawn.x; vh.ty = spawn.y; vh.prog = 1;
         }
-        vh.prog += trikeSpeed * dt;
+        vh.prog += (isStorm ? (vh.stormSpeed || 1.3) : (vh.speed || 2.8)) * dt;
         if (vh.prog >= 1) {
           vh.px = vh.tx;
           vh.py = vh.ty;

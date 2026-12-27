@@ -167,6 +167,16 @@ export function computeResidentThought(profile, liveState = {}, context = {}) {
     statusColor = "#3F8783";
     moodScore = Math.min(100, morale + 10);
     thought = "Sunset halo-halo on the boardwalk cabanas — pure tropical bliss.";
+  } else if (nearLandmark === "panaderya") {
+    status = "Bakery Run";
+    statusColor = "#C98718";
+    moodScore = Math.min(100, morale + 9);
+    thought = "Fresh hot pandesal straight from the brick oven — smell that morning aroma!";
+  } else if (nearLandmark === "jeepney_stop") {
+    status = "Commuting";
+    statusColor = "#3F8783";
+    moodScore = Math.min(100, morale + 7);
+    thought = "Catching the colorful jeepney down the paved lane to the plaza!";
   } else if (nearLandmark === "shed") {
     status = "Resting";
     statusColor = "#558B58";

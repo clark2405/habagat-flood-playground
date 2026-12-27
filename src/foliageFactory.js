@@ -192,6 +192,12 @@ export function createSculptedPalm(rnd, mats) {
     crown.add(nut);
   }
   g.add(crown);
+  const aoDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.05, 14).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x2f4d1c, transparent: true, opacity: 0.18, depthWrite: false })
+  );
+  aoDisc.position.y = 0.04;
+  g.add(aoDisc);
   g.rotation.y = rnd() * Math.PI * 2;
   return g;
 }
@@ -257,6 +263,12 @@ export function createCloudTree(rnd, mats, opts = {}) {
     puff.receiveShadow = true;
     g.add(puff);
   }
+  const treeAo = new THREE.Mesh(
+    new THREE.CircleGeometry(compact ? 1.15 : 1.65, 16).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x2f4d1c, transparent: true, opacity: 0.21, depthWrite: false })
+  );
+  treeAo.position.y = 0.04;
+  g.add(treeAo);
   return g;
 }
 
