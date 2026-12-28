@@ -300,6 +300,9 @@ export default function FloodPlayground() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [showClusterModal, setShowClusterModal] = useState(false);
   const [showQuestsModal, setShowQuestsModal] = useState(false);
+  const [showGuideModal, setShowGuideModal] = useState(false);
+  const [activePopover, setActivePopover] = useState(null); // null | "barangay" | "lens" | "view" | "system"
+  const [showAllTasks, setShowAllTasks] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -311,7 +314,6 @@ export default function FloodPlayground() {
         ? !(window.innerWidth <= 768 || (window.innerWidth <= 960 && window.innerHeight <= 500))
         : true
   );
-  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [mobileTemplateOpen, setMobileTemplateOpen] = useState(false);
   const [fiestaActive, setFiestaActive] = useState(false);
   const [hoverInfo, setHoverInfo] = useState(null);
@@ -1196,6 +1198,8 @@ export default function FloodPlayground() {
           setSelectedItem(null);
           setFollowResidentId(null);
           setPhotoMode(false);
+          setActivePopover(null);
+          setShowGuideModal(false);
         }
       } else if ((k === "delete" || k === "backspace") && (selectedHouseObj || selectedElementObj)) {
         e.preventDefault();
@@ -1220,6 +1224,22 @@ export default function FloodPlayground() {
     handlePanelDemolish,
     showToast,
   ]);
+
+  useEffect(() => {
+    if (!activePopover) return undefined;
+    const onPointerDown = (e) => {
+      if (!e.target?.closest?.(".popover-anchor")) {
+        setActivePopover(null);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [activePopover]);
+
+  const togglePopover = (name) => {
+    setActivePopover((cur) => (cur === name ? null : name));
+    sound.playUiTick();
+  };
 
   const triggerSignal = (sig) => {
     setActiveSignalId(sig.id);
@@ -1415,7 +1435,7 @@ export default function FloodPlayground() {
   }, [activeDispatch]);
 
   useEffect(() => {
-    if (storm || photoMode || activeDispatch || showQuestsModal || showClusterModal || showShareModal) return undefined;
+    if (storm || photoMode || activeDispatch || showQuestsModal || showClusterModal || showShareModal || showGuideModal) return undefined;
     const id = window.setInterval(() => {
       if (stormRef.current) return;
       const next = BARANGAY_DISPATCHES[dispatchIdxRef.current % BARANGAY_DISPATCHES.length];
@@ -1424,7 +1444,7 @@ export default function FloodPlayground() {
       sound.playPop(520);
     }, 75000);
     return () => window.clearInterval(id);
-  }, [storm, photoMode, activeDispatch, showQuestsModal, showClusterModal, showShareModal]);
+  }, [storm, photoMode, activeDispatch, showQuestsModal, showClusterModal, showShareModal, showGuideModal]);
 
   const handleDispatchChoice = useCallback(
     (choice) => {
@@ -1784,146 +1804,169 @@ export default function FloodPlayground() {
       {!photoMode && (
       <div className="hud-overlay">
         <div className="hud-top-stack">
-        {/* ── Top-Left: Barangay Postcard & Vitals ── */}
+        {/* ── GROUP 1 & 2 (Top-Left): Unified Barangay Status + Focused Next Goal ── */}
         <div className="corner-top-left hud-interactive">
-          <div className="para-card postcard-card">
-            <div className="postcard-head">
-              <span className="brand-badge">
-                <Icons.Home style={{ width: 16, height: 16 }} />
-              </span>
-              <h1 className="heading-title">
-                HABAGAT <span style={{ color: "var(--accent-apricot)" }}>3D</span>
-              </h1>
-              <span
-                className="status-chip"
-                style={{
-                  background: `${threatColor}1A`,
-                  color: threatColor,
-                  borderColor: `${threatColor}44`,
-                }}
-              >
-                <span className="pm-status-dot" style={{ background: threatColor }} />
-                {threatLabel}
-              </span>
-              <button
-                id="btn-cluster"
-                type="button"
-                className="paper-pill"
-                style={{ padding: "3px 7px" }}
-                onClick={() => {
-                  persistCurrentBarangay(activeKeyRef.current);
-                  setShowClusterModal(true);
-                  sound.playUiTick();
-                }}
-                title="Open 4-Barangay Cluster Overview & Saves"
-              >
-                <Icons.Map style={{ width: 12, height: 12 }} />
-              </button>
-              <button
-                id="btn-quests"
-                type="button"
-                className="paper-pill"
-                style={{ padding: "3px 7px", fontSize: 10.5 }}
-                onClick={() => {
-                  setQuestsModalTab("goals");
-                  setShowQuestsModal(true);
-                  sound.playUiTick();
-                }}
-                title="Bayanihan Goals & Resilience Milestones"
-              >
-                {readyQuestCount > 0 && <span className="quest-ready-dot" />}
-                <Icons.Trophy style={{ width: 11, height: 11, color: "var(--accent-honey)" }} />
-                {claimedCount}/{quests.length}
-              </button>
-              <button
-                id="btn-star-rank"
-                type="button"
-                className="paper-pill"
-                style={{ padding: "3px 6px", fontSize: 10.5 }}
-                onClick={() => {
-                  setQuestsModalTab("rank");
-                  setShowQuestsModal(true);
-                  sound.playUiTick();
-                }}
-                title={`Barangay Star Rating: ${rating.stars.toFixed(1)}★ · ${rating.title}`}
-              >
-                <Icons.Star style={{ width: 11, height: 11, color: "#D99A1E" }} />
-                {rating.stars.toFixed(1)}
-              </button>
-              <button
-                id="mode-toggle-btn"
-                className={`paper-pill ${sandboxMode ? "mode-sandbox" : "mode-captain"}`}
-                style={{ marginLeft: "auto" }}
-                onClick={() => {
-                  setSandboxMode((m) => !m);
-                  sound.playPop(520);
-                }}
-                title="Toggle Creative Sandbox vs Barangay Captain budget mode"
-              >
-                <Icons.Coins style={{ width: 11, height: 11 }} />
-                {sandboxMode ? "∞ Sandbox" : `₱${budget.toLocaleString()}`}
-              </button>
+          <div className="para-card barangay-status-card">
+            <div className="status-header-row">
+              <div className="popover-anchor">
+                <button
+                  id="btn-barangay-picker"
+                  type="button"
+                  className={`barangay-picker-btn ${activePopover === "barangay" ? "active" : ""}`}
+                  onClick={() => togglePopover("barangay")}
+                  title="Switch between all 4 barangay scenarios & saves"
+                >
+                  <span className="brand-badge sm">
+                    <Icons.Home style={{ width: 13, height: 13 }} />
+                  </span>
+                  <span className="picker-text-col">
+                    <span className="picker-kicker">BARANGAY</span>
+                    <span className="picker-name">
+                      <span className="brgy-lbl-full">{BARANGAYS[activePresetKey]?.name || "Brgy. Dalampasigan"}</span>
+                      <span className="brgy-lbl-short">{BARANGAYS[activePresetKey]?.shortName || "Dalampasigan"}</span>
+                    </span>
+                  </span>
+                  <Icons.ChevronDown
+                    style={{
+                      width: 13,
+                      height: 13,
+                      color: "var(--ink-muted)",
+                      transform: activePopover === "barangay" ? "rotate(180deg)" : "none",
+                      transition: "transform 150ms ease",
+                      flexShrink: 0,
+                    }}
+                  />
+                </button>
+
+                {activePopover === "barangay" && (
+                  <div id="popover-barangay" className="para-card hud-popover barangay-popover">
+                    <div className="popover-section-lbl">SWITCH BARANGAY SCENARIO</div>
+                    <div className="popover-opt-list">
+                      {Object.values(BARANGAYS).map((b) => {
+                        const isActive = activePresetKey === b.id;
+                        const isDone = isActive
+                          ? completedSignals.length > 0
+                          : (clusterStoreRef.current.barangays?.[b.id]?.completedSignals?.length || 0) > 0;
+                        return (
+                          <button
+                            key={b.id}
+                            id={`barangay-btn-${b.id}`}
+                            type="button"
+                            className={`popover-opt-row ${isActive ? "active" : ""}`}
+                            onClick={() => {
+                              switchBarangay(b.id);
+                              setActivePopover(null);
+                            }}
+                          >
+                            <div className="popover-opt-text">
+                              <span className="popover-opt-title">
+                                {isDone && <span className="trophy-dot" />}
+                                {b.name}
+                              </span>
+                              <span className="popover-opt-desc">{b.subtitle}</span>
+                            </div>
+                            {isActive && <Icons.Check style={{ width: 13, height: 13, flexShrink: 0 }} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="popover-divider" />
+                    <button
+                      id="btn-cluster"
+                      type="button"
+                      className="popover-menu-item"
+                      onClick={() => {
+                        persistCurrentBarangay(activeKeyRef.current);
+                        setActivePopover(null);
+                        setShowClusterModal(true);
+                        sound.playUiTick();
+                      }}
+                    >
+                      <Icons.Map style={{ width: 13, height: 13, color: "var(--accent-teal-deep)" }} />
+                      <span>All 4 Saves, Export &amp; Import (.json)</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="status-pills-right">
+                <button
+                  id="btn-star-rank"
+                  type="button"
+                  className="paper-pill status-metric-pill"
+                  onClick={() => {
+                    setActivePopover(null);
+                    setQuestsModalTab("rank");
+                    setShowQuestsModal(true);
+                    sound.playUiTick();
+                  }}
+                  title={`Barangay Star Rating: ${rating.stars.toFixed(1)}★ · ${rating.title}`}
+                >
+                  <Icons.Star style={{ width: 11, height: 11, color: "#D99A1E" }} />
+                  <strong>{rating.stars.toFixed(1)}</strong>
+                  <span className="pill-sublabel">Rank</span>
+                </button>
+                <button
+                  id="mode-toggle-btn"
+                  type="button"
+                  className={`paper-pill status-metric-pill ${sandboxMode ? "mode-sandbox" : "mode-captain"}`}
+                  onClick={() => {
+                    setSandboxMode((m) => !m);
+                    sound.playPop(520);
+                  }}
+                  title="Toggle Unlimited Sandbox vs Barangay Captain Budget Mode"
+                >
+                  <Icons.Coins style={{ width: 11, height: 11 }} />
+                  <span>{sandboxMode ? "Sandbox ∞" : `₱${budget.toLocaleString()}`}</span>
+                </button>
+              </div>
             </div>
 
-            <div className="barangay-tabs">
-              {Object.values(BARANGAYS).map((b) => {
-                const isDone =
-                  activePresetKey === b.id
-                    ? completedSignals.length > 0
-                    : (clusterStoreRef.current.barangays?.[b.id]?.completedSignals?.length || 0) > 0;
-                return (
-                  <button
-                    key={b.id}
-                    id={`barangay-btn-${b.id}`}
-                    className={`paper-pill ${activePresetKey === b.id ? "active" : ""}`}
-                    onClick={() => switchBarangay(b.id)}
-                    title={b.subtitle}
-                  >
-                    {isDone && <span className="trophy-dot" />}
-                    {b.shortName}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="para-card vitals-row">
-            <span className="vital-chip">
-              <Icons.Home style={{ width: 12, height: 12, color: stats.floodedHouses > 0 ? "#D9533D" : "#558B58" }} />
-              <strong style={{ color: stats.floodedHouses > 0 ? "#D9533D" : "#558B58" }}>
-                {Math.max(0, houses.length - stats.floodedHouses)}/{houses.length}
-              </strong> dry
-            </span>
-            {stats.stiltProtectedHouses > 0 && (
-              <span className="vital-chip" style={{ color: "#2D7A73" }}>
-                <Icons.Shield style={{ width: 12, height: 12, color: "#5AA8A4" }} />
-                <strong>{stats.stiltProtectedHouses}</strong> stilted
+            <div className="vitals-well">
+              <span className="vital-chip" title="Dry homes vs total placed homes">
+                <Icons.Home style={{ width: 12, height: 12, color: stats.floodedHouses > 0 ? "#D9533D" : "#558B58" }} />
+                <strong style={{ color: stats.floodedHouses > 0 ? "#D9533D" : "#558B58" }}>
+                  {Math.max(0, houses.length - stats.floodedHouses)}/{houses.length}
+                </strong>
+                <span>{stats.floodedHouses > 0 ? "Dry!" : "Dry"}</span>
+                {stats.stiltProtectedHouses > 0 && (
+                  <span className="vital-lbl-full" style={{ color: "#2D7A73" }}>
+                    · {stats.stiltProtectedHouses} Stilted
+                  </span>
+                )}
               </span>
-            )}
-            <button
-              id="vitals-residents-btn"
-              type="button"
-              className="vital-chip vital-btn"
-              title="Inspect named Kapitbahay residents"
-              onClick={() => {
-                if (residentProfiles.length) {
-                  setSelectedItem({ kind: "resident", id: residentProfiles[0].id });
-                  sound.playUiTick();
-                }
-              }}
-            >
-              <Icons.Users style={{ width: 12, height: 12, color: "#6BA5CE" }} />
-              <strong>{metrics.population}</strong> · {metrics.shelterCapacity} shelter
-              {residentStats.evacuating > 0 && ` · evac ${residentStats.sheltered}/${residentStats.evacuating}`}
-            </button>
-            <span className="vital-chip">
-              <Icons.Smile style={{ width: 12, height: 12, color: fiestaActive ? "#E06D53" : "#C98718" }} />
-              <strong>{displayMorale}%</strong>{fiestaActive ? " 🎉" : ""}
-            </span>
-            <span className="vital-chip">
-              <Icons.Droplet style={{ width: 12, height: 12, color: "#5AA8A4" }} />
-              <strong>{stats.water.toFixed(0)}</strong>m³
-            </span>
+              <button
+                id="vitals-residents-btn"
+                type="button"
+                className="vital-chip vital-btn"
+                title="Inspect named Kapitbahay residents"
+                onClick={() => {
+                  if (residentProfiles.length) {
+                    setSelectedItem({ kind: "resident", id: residentProfiles[0].id });
+                    sound.playUiTick();
+                  }
+                }}
+              >
+                <Icons.Users style={{ width: 12, height: 12, color: "#6BA5CE" }} />
+                <strong>{metrics.population}</strong>
+                <span className="vital-lbl-full">Pop · {metrics.shelterCapacity} Shelter</span>
+                <span className="vital-lbl-short">/{metrics.shelterCapacity} Cap</span>
+                {residentStats.evacuating > 0 && (
+                  <span>· evac {residentStats.sheltered}/{residentStats.evacuating}</span>
+                )}
+              </button>
+              <span className="vital-chip" title="Community morale">
+                <Icons.Smile style={{ width: 12, height: 12, color: fiestaActive ? "#E06D53" : "#C98718" }} />
+                <strong>{displayMorale}%</strong>
+                <span className="vital-lbl-full">Morale</span>
+                {fiestaActive ? " 🎉" : ""}
+              </span>
+              <span className="vital-chip" title="Total surface floodwater volume">
+                <Icons.Droplet style={{ width: 12, height: 12, color: "#5AA8A4" }} />
+                <strong>{stats.water.toFixed(0)}m³</strong>
+                <span className="vital-lbl-full">Water</span>
+              </span>
+            </div>
           </div>
 
           <div className="mobile-subbar">
@@ -1932,49 +1975,52 @@ export default function FloodPlayground() {
               <div className="task-tracker-head">
                 <span className="task-chapter-label">
                   <Icons.ClipboardCheck style={{ width: 13, height: 13, color: "var(--accent-teal-deep)", flexShrink: 0 }} />
-                  <span>{QUEST_CHAPTERS[activeChapter] || "Barangay Tasks"}</span>
+                  <span className="group-tag">NEXT GOAL</span>
+                  <span className="chapter-chip">Ch. {activeChapter}</span>
                 </span>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
                   <button
                     id="btn-dispatch"
                     type="button"
-                    className={`paper-pill ${activeDispatch ? "active" : ""}`}
-                    style={{ padding: "2px 5px", fontSize: 9.5 }}
+                    className={`paper-pill task-head-pill ${activeDispatch ? "active" : ""}`}
                     onClick={openNextDispatch}
-                    title="Open Kapitbahay Council Dispatch request"
+                    title="Open Kapitbahay neighbor request"
                   >
                     <Icons.Bell style={{ width: 11, height: 11, color: activeDispatch ? "#FFFFFF" : "var(--ink)" }} />
+                    <span>Request</span>
                   </button>
                   <button
-                    id="task-open-all-btn"
+                    id="btn-quests"
                     type="button"
-                    className="paper-pill"
-                    style={{ padding: "2px 6px", fontSize: 9.5 }}
+                    className="paper-pill task-head-pill"
                     onClick={() => {
+                      setActivePopover(null);
                       setQuestsModalTab("goals");
                       setShowQuestsModal(true);
                       sound.playUiTick();
                     }}
-                    title="View all Bayanihan Goals & Readiness Check"
+                    title="View all Bayanihan Goals, Readiness Check & Star Rank"
                   >
-                    All ({claimedCount}/{quests.length})
+                    {readyQuestCount > 0 && <span className="quest-ready-dot" />}
+                    <Icons.Trophy style={{ width: 11, height: 11, color: "var(--accent-honey)" }} />
+                    <span>{claimedCount}/{quests.length}</span>
                   </button>
                   <button
                     id="task-tracker-toggle"
                     type="button"
-                    className="paper-pill"
+                    className="paper-pill task-head-pill"
                     style={{ padding: "2px 5px" }}
                     onClick={() => {
                       setClipboardOpen((o) => !o);
                       sound.playUiTick();
                     }}
-                    title={clipboardOpen ? "Collapse Captain's Clipboard" : "Expand Captain's Clipboard"}
+                    title={clipboardOpen ? "Collapse Next Goal card" : "Expand Next Goal card"}
                   >
-                    <Icons.ChevronLeft
+                    <Icons.ChevronDown
                       style={{
                         width: 11,
                         height: 11,
-                        transform: clipboardOpen ? "rotate(90deg)" : "rotate(-90deg)",
+                        transform: clipboardOpen ? "rotate(180deg)" : "none",
                         transition: "transform 160ms ease",
                       }}
                     />
@@ -1987,89 +2033,83 @@ export default function FloodPlayground() {
                   {visibleTasks.length === 0 ? (
                     <div className="task-item ready">
                       <div className="task-item-top">
-                        <span className="task-item-title">All Tasks Complete!</span>
+                        <span className="task-item-title">All Goals Complete!</span>
                       </div>
-                      <span className="task-item-desc">Celebrate with Barangay Fiesta or test Typhoon Signal #4.</span>
+                      <span className="task-item-desc">Host a Fiesta in Sky &amp; View or test Signal 4 below.</span>
                     </div>
                   ) : (
-                    visibleTasks.map((q) => (
-                      <div
-                        key={q.id}
-                        id={`task-item-${q.id}`}
-                        className={`task-item ${q.done ? "ready" : q.isDirective ? "directive" : ""}`}
-                      >
-                        <div className="task-item-top">
-                          <span className="task-item-title">
-                            {q.isDirective ? "★ " : ""}{q.title}
-                          </span>
-                          <span className="res-trait-pill" style={{ fontSize: 9, padding: "1px 5px", flexShrink: 0 }}>
-                            +₱{q.reward.toLocaleString()}
-                          </span>
-                        </div>
-                        <span className="task-item-desc">{q.desc}</span>
-                        <div className="task-item-foot">
-                          <div className="quest-progress" style={{ flex: 1, marginTop: 0, height: 5 }}>
-                            <div
-                              className="quest-progress-fill"
-                              style={{
-                                width: `${q.pct}%`,
-                                background: q.done ? "var(--accent-sage)" : q.isDirective ? "var(--accent-teal)" : "var(--accent-honey)",
-                              }}
-                            />
+                    <>
+                      {(showAllTasks ? visibleTasks : visibleTasks.slice(0, 1)).map((q) => (
+                        <div
+                          key={q.id}
+                          id={`task-item-${q.id}`}
+                          className={`task-item ${q.done ? "ready" : q.isDirective ? "directive" : ""}`}
+                        >
+                          <div className="task-item-top">
+                            <span className="task-item-title">
+                              {q.isDirective ? "★ " : ""}{q.title}
+                            </span>
+                            <span className="res-trait-pill" style={{ fontSize: 9, padding: "1px 5px", flexShrink: 0 }}>
+                              +₱{q.reward.toLocaleString()}
+                            </span>
                           </div>
-                          {q.done ? (
-                            <button
-                              id={`task-claim-${q.id}`}
-                              type="button"
-                              className="quest-claim-btn"
-                              style={{ padding: "2px 7px", fontSize: 9.5 }}
-                              onClick={() => claimQuest(q)}
-                            >
-                              Claim
-                            </button>
-                          ) : q.action ? (
-                            <button
-                              id={`task-action-${q.id}`}
-                              type="button"
-                              className="task-action-btn"
-                              onClick={() => handleQuestAction(q)}
-                            >
-                              {q.action.label}
-                            </button>
-                          ) : (
-                            <span className="pm-hint" style={{ fontSize: 9 }}>{q.current}/{q.target}</span>
-                          )}
+                          <span className="task-item-desc">{q.desc}</span>
+                          <div className="task-item-foot">
+                            <div className="quest-progress" style={{ flex: 1, marginTop: 0, height: 5 }}>
+                              <div
+                                className="quest-progress-fill"
+                                style={{
+                                  width: `${q.pct}%`,
+                                  background: q.done ? "var(--accent-sage)" : q.isDirective ? "var(--accent-teal)" : "var(--accent-honey)",
+                                }}
+                              />
+                            </div>
+                            {q.done ? (
+                              <button
+                                id={`task-claim-${q.id}`}
+                                type="button"
+                                className="quest-claim-btn"
+                                style={{ padding: "2px 7px", fontSize: 9.5 }}
+                                onClick={() => claimQuest(q)}
+                              >
+                                Claim
+                              </button>
+                            ) : q.action ? (
+                              <button
+                                id={`task-action-${q.id}`}
+                                type="button"
+                                className="task-action-btn"
+                                onClick={() => handleQuestAction(q)}
+                              >
+                                {q.action.label}
+                              </button>
+                            ) : (
+                              <span className="pm-hint" style={{ fontSize: 9 }}>{q.current}/{q.target}</span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))
+                      ))}
+                      {visibleTasks.length > 1 && (
+                        <button
+                          id="btn-more-tasks"
+                          type="button"
+                          className="task-more-toggle"
+                          onClick={() => {
+                            setShowAllTasks((v) => !v);
+                            sound.playUiTick();
+                          }}
+                        >
+                          {showAllTasks
+                            ? "Show fewer goals ▴"
+                            : `+ ${visibleTasks.length - 1} more chapter goal${visibleTasks.length - 1 === 1 ? "" : "s"} ▾`}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               )}
             </div>
           )}
-            <button
-              id="btn-mobile-undo"
-              type="button"
-              className="para-card paper-pill mobile-only-btn"
-              disabled={historyCounts.undo === 0}
-              onClick={handleUndo}
-              title="Undo"
-            >
-              <Icons.Undo style={{ width: 12, height: 12 }} />
-            </button>
-            <button
-              id="btn-mobile-tools"
-              type="button"
-              className={`para-card paper-pill mobile-only-btn ${mobileToolsOpen ? "active" : ""}`}
-              onClick={() => {
-                setMobileToolsOpen((o) => !o);
-                sound.playUiTick();
-              }}
-              title="Studio, Lighting, Lens & Camera Tools"
-            >
-              <Icons.Sliders style={{ width: 12, height: 12 }} />
-              <span>Tools</span>
-            </button>
           </div>
 
           {activeSigSpec && (
@@ -2100,145 +2140,303 @@ export default function FloodPlayground() {
           )}
         </div>
 
-        {/* ── Top-Right: Studio, Lens, History, Lighting & Camera Bubbles ── */}
-        <div className={`corner-top-right hud-interactive ${mobileToolsOpen ? "mobile-open" : ""}`}>
-          <div className="para-card bubble-cluster">
-            <button
-              id="style-cycle-btn"
-              className="bubble-btn style-pill"
-              onClick={cycleVisualStyle}
-              title="Switch 3D Rendering Style (Ink / Pastel / Clean)"
-            >
-              <Icons.Palette style={{ width: 12, height: 12 }} />
-              {currentStyleLabel}
-            </button>
-            <button
-              id="lens-cycle-btn"
-              className={`bubble-btn style-pill ${overlayMode !== "none" ? "active" : ""}`}
-              onClick={cycleLensMode}
-              title="Toggle Data Lens: Off / Elevation Risk / Defenses (L)"
-            >
-              <Icons.Compass style={{ width: 12, height: 12 }} />
-              {currentLensLabel}
-            </button>
+        {/* ── GROUP 3 (Top-Right): Overlays, Sky & View, Photo, Guide & System ── */}
+        <div className="corner-top-right hud-interactive">
+          <div className="para-card view-studio-bar">
+            <div className="popover-anchor">
+              <button
+                id="btn-menu-lens"
+                type="button"
+                className={`studio-menu-btn ${overlayMode !== "none" || activePopover === "lens" ? "active" : ""}`}
+                onClick={() => togglePopover("lens")}
+                title="Map data overlays: Elevation, Defenses, and Water Flow (L)"
+              >
+                <Icons.Compass style={{ width: 13, height: 13 }} />
+                <span>{overlayMode === "none" ? "Overlays" : currentLensLabel}</span>
+                <Icons.ChevronDown style={{ width: 11, height: 11, opacity: 0.72 }} />
+              </button>
 
-            <span className="cluster-sep" />
+              {activePopover === "lens" && (
+                <div id="popover-lens" className="para-card hud-popover studio-popover">
+                  <div className="popover-section-lbl">MAP DATA OVERLAYS (L)</div>
+                  <div className="popover-opt-list">
+                    {[
+                      { id: "none", title: "Natural View (Off)", desc: "Clean diorama materials & water", dot: "#A9CBB7" },
+                      { id: "elevation", title: "Elevation & Risk", desc: "Terrain height & low-lying flood zones", dot: "#E06D53" },
+                      { id: "defense", title: "Flood Defenses", desc: "Pumps, walls, sponge & civic boost rings", dot: "#3BA99C" },
+                      { id: "flow", title: "Water Flow", desc: "Live runoff arrows & weakest-home rings", dot: "#6BA5CE" },
+                    ].map((opt) => {
+                      const active = overlayMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          id={`lens-opt-${opt.id}`}
+                          type="button"
+                          className={`popover-opt-row ${active ? "active" : ""}`}
+                          onClick={() => {
+                            setOverlayMode(opt.id);
+                            sound.playUiTick();
+                            setActivePopover(null);
+                          }}
+                        >
+                          <span className="popover-opt-dot" style={{ background: opt.dot }} />
+                          <div className="popover-opt-text">
+                            <span className="popover-opt-title">{opt.title}</span>
+                            <span className="popover-opt-desc">{opt.desc}</span>
+                          </div>
+                          {active && <Icons.Check style={{ width: 13, height: 13, flexShrink: 0 }} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="popover-divider" />
+                  <div className="popover-action-row">
+                    <button
+                      id="popover-spot-risk"
+                      type="button"
+                      className="paper-pill"
+                      onClick={() => {
+                        setActivePopover(null);
+                        handleSpotRisk();
+                      }}
+                    >
+                      <Icons.Crosshair style={{ width: 11, height: 11 }} />
+                      Spot Weakest Home
+                    </button>
+                    {hasFloodgates && (
+                      <button
+                        type="button"
+                        className="paper-pill"
+                        onClick={() => {
+                          toggleAllFloodgates();
+                          setActivePopover(null);
+                        }}
+                      >
+                        <Icons.Lock style={{ width: 11, height: 11 }} />
+                        Toggle Floodgates
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
-            <button
-              id="btn-undo"
-              className="bubble-btn"
-              disabled={historyCounts.undo === 0}
-              onClick={handleUndo}
-              title="Undo (Ctrl+Z)"
-            >
-              <Icons.Undo style={{ width: 12, height: 12 }} />
-            </button>
-            <button
-              id="btn-redo"
-              className="bubble-btn"
-              disabled={historyCounts.redo === 0}
-              onClick={handleRedo}
-              title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
-            >
-              <Icons.Redo style={{ width: 12, height: 12 }} />
-            </button>
+            <div className="popover-anchor">
+              <button
+                id="btn-menu-view"
+                type="button"
+                className={`studio-menu-btn ${activePopover === "view" ? "active" : ""}`}
+                onClick={() => togglePopover("view")}
+                title="Camera angle, Time of Day, Fiesta, and 3D Art Style"
+              >
+                {timeOfDay === "night" ? (
+                  <Icons.Moon style={{ width: 13, height: 13 }} />
+                ) : timeOfDay === "sunset" ? (
+                  <Icons.Sunset style={{ width: 13, height: 13 }} />
+                ) : (
+                  <Icons.Sun style={{ width: 13, height: 13 }} />
+                )}
+                <span className="btn-lbl-desktop">Sky &amp; View</span>
+                <span className="btn-lbl-mobile">View</span>
+                <Icons.ChevronDown style={{ width: 11, height: 11, opacity: 0.72 }} />
+              </button>
 
-            <span className="cluster-sep" />
+              {activePopover === "view" && (
+                <div id="popover-view" className="para-card hud-popover studio-popover view-popover">
+                  <div className="popover-section-lbl">CAMERA ANGLE</div>
+                  <div className="popover-grid-3">
+                    {[
+                      { id: "isometric", btnId: "cam-iso", label: "Isometric" },
+                      { id: "top", btnId: "cam-top", label: "Top-Down" },
+                      { id: "street", btnId: "cam-street", label: "Street" },
+                    ].map((cam) => (
+                      <button
+                        key={cam.id}
+                        id={cam.btnId}
+                        type="button"
+                        className={`pm-seg-btn ${cameraPreset === cam.id ? "active" : ""}`}
+                        onClick={() => {
+                          setCameraPreset(cam.id);
+                          sound.playUiTick();
+                        }}
+                      >
+                        {cam.label}
+                      </button>
+                    ))}
+                  </div>
 
-            <button
-              id="mood-day"
-              className={`bubble-btn ${timeOfDay === "day" ? "active" : ""}`}
-              onClick={() => setTimeOfDay("day")}
-              title="Sunny Day"
-            >
-              <Icons.Sun style={{ width: 12, height: 12 }} />
-            </button>
-            <button
-              id="mood-sunset"
-              className={`bubble-btn ${timeOfDay === "sunset" ? "active" : ""}`}
-              onClick={() => setTimeOfDay("sunset")}
-              title="Golden Sunset"
-            >
-              <Icons.Sunset style={{ width: 12, height: 12 }} />
-            </button>
-            <button
-              id="mood-night"
-              className={`bubble-btn ${timeOfDay === "night" ? "active" : ""}`}
-              onClick={() => setTimeOfDay("night")}
-              title="Cozy Night Lights"
-            >
-              <Icons.Moon style={{ width: 12, height: 12 }} />
-            </button>
-            <button
-              id="btn-fiesta"
-              className={`bubble-btn ${fiestaActive ? "fiesta-active" : ""}`}
-              onClick={toggleFiesta}
-              title={fiestaActive ? "End Barangay Fiesta" : "Launch Barangay Fiesta (25s celebration)"}
-            >
-              <Icons.Sparkles style={{ width: 12, height: 12 }} />
-            </button>
+                  <div className="popover-section-lbl" style={{ marginTop: 6 }}>TIME OF DAY &amp; FIESTA</div>
+                  <div className="popover-grid-3">
+                    <button
+                      id="mood-day"
+                      type="button"
+                      className={`pm-seg-btn ${timeOfDay === "day" ? "active" : ""}`}
+                      onClick={() => setTimeOfDay("day")}
+                    >
+                      <Icons.Sun style={{ width: 11, height: 11, marginRight: 3 }} /> Day
+                    </button>
+                    <button
+                      id="mood-sunset"
+                      type="button"
+                      className={`pm-seg-btn ${timeOfDay === "sunset" ? "active" : ""}`}
+                      onClick={() => setTimeOfDay("sunset")}
+                    >
+                      <Icons.Sunset style={{ width: 11, height: 11, marginRight: 3 }} /> Sunset
+                    </button>
+                    <button
+                      id="mood-night"
+                      type="button"
+                      className={`pm-seg-btn ${timeOfDay === "night" ? "active" : ""}`}
+                      onClick={() => setTimeOfDay("night")}
+                    >
+                      <Icons.Moon style={{ width: 11, height: 11, marginRight: 3 }} /> Night
+                    </button>
+                  </div>
+                  <button
+                    id="btn-fiesta"
+                    type="button"
+                    className={`popover-fiesta-btn ${fiestaActive ? "fiesta-active" : ""}`}
+                    onClick={() => {
+                      toggleFiesta();
+                      setActivePopover(null);
+                    }}
+                  >
+                    <Icons.Sparkles style={{ width: 12, height: 12 }} />
+                    <span>{fiestaActive ? "End Barangay Fiesta 🎉" : "Start Barangay Fiesta (25s)"}</span>
+                  </button>
 
-            <span className="cluster-sep" />
-
-            <button
-              id="cam-iso"
-              className={`bubble-btn ${cameraPreset === "isometric" ? "active" : ""}`}
-              onClick={() => setCameraPreset("isometric")}
-            >
-              Iso
-            </button>
-            <button
-              id="cam-top"
-              className={`bubble-btn ${cameraPreset === "top" ? "active" : ""}`}
-              onClick={() => setCameraPreset("top")}
-            >
-              Top
-            </button>
-            <button
-              id="cam-street"
-              className={`bubble-btn ${cameraPreset === "street" ? "active" : ""}`}
-              onClick={() => setCameraPreset("street")}
-            >
-              Street
-            </button>
-
-            <span className="cluster-sep" />
+                  <div className="popover-section-lbl" style={{ marginTop: 6 }}>3D ART STYLE</div>
+                  <div className="popover-grid-2">
+                    {VISUAL_STYLES.map((st) => (
+                      <button
+                        key={st.id}
+                        id={`style-opt-${st.id}`}
+                        type="button"
+                        className={`pm-seg-btn ${visualStyle === st.id ? "active" : ""}`}
+                        onClick={() => {
+                          setVisualStyle(st.id);
+                          showToast(`Graphics: ${st.label}`);
+                          sound.playPop(520);
+                        }}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <button
               id="btn-photo"
-              className="bubble-btn"
+              type="button"
+              className="studio-menu-btn"
               onClick={() => {
+                setActivePopover(null);
                 setPhotoMode(true);
                 sound.playUiTick();
               }}
-              title="Photo Mode & Postcard Snapshot (H)"
+              title="Open Photo Studio & Postcard Export (H)"
             >
-              <Icons.Camera style={{ width: 12, height: 12 }} />
+              <Icons.Camera style={{ width: 13, height: 13 }} />
+              <span>Photo</span>
             </button>
+
             <button
-              id="btn-mute"
-              className="bubble-btn"
-              onClick={() => setMuted(sound.toggleMute())}
-              title="Toggle Sound"
+              id="btn-help"
+              type="button"
+              className="studio-menu-btn"
+              onClick={() => {
+                setActivePopover(null);
+                setShowGuideModal(true);
+                sound.playUiTick();
+              }}
+              title="How to Play & Controls Guide"
             >
-              {muted ? <Icons.VolumeX style={{ width: 12, height: 12 }} /> : <Icons.Volume2 style={{ width: 12, height: 12 }} />}
+              <Icons.HelpCircle style={{ width: 13, height: 13 }} />
+              <span className="btn-lbl-desktop">Guide</span>
             </button>
-            <button
-              id="btn-share"
-              className="bubble-btn"
-              onClick={generateShareLink}
-              title="Share Barangay Link"
-            >
-              <Icons.Share2 style={{ width: 12, height: 12 }} />
-            </button>
-            <button
-              id="btn-reset"
-              className="bubble-btn danger-soft"
-              onClick={resetCurrentBarangay}
-              title="Reset this barangay"
-            >
-              <Icons.Refresh style={{ width: 12, height: 12 }} />
-            </button>
+
+            <div className="popover-anchor">
+              <button
+                id="btn-menu-system"
+                type="button"
+                className={`studio-menu-btn ${activePopover === "system" ? "active" : ""}`}
+                onClick={() => togglePopover("system")}
+                title="Sound, Saves, Share & Reset"
+              >
+                <Icons.Menu style={{ width: 13, height: 13 }} />
+                <span>Menu</span>
+              </button>
+
+              {activePopover === "system" && (
+                <div id="popover-system" className="para-card hud-popover system-popover">
+                  <div className="popover-section-lbl">SYSTEM &amp; SAVES</div>
+                  <button
+                    id="btn-mute"
+                    type="button"
+                    className="popover-menu-item"
+                    onClick={() => setMuted(sound.toggleMute())}
+                  >
+                    {muted ? <Icons.VolumeX style={{ width: 13, height: 13 }} /> : <Icons.Volume2 style={{ width: 13, height: 13 }} />}
+                    <span>Sound Effects</span>
+                    <span className="popover-menu-meta">{muted ? "Muted" : "On"}</span>
+                  </button>
+                  <button
+                    id="btn-open-guide"
+                    type="button"
+                    className="popover-menu-item"
+                    onClick={() => {
+                      setActivePopover(null);
+                      setShowGuideModal(true);
+                      sound.playUiTick();
+                    }}
+                  >
+                    <Icons.HelpCircle style={{ width: 13, height: 13 }} />
+                    <span>How to Play &amp; Controls Guide</span>
+                  </button>
+                  <button
+                    id="btn-menu-cluster"
+                    type="button"
+                    className="popover-menu-item"
+                    onClick={() => {
+                      persistCurrentBarangay(activeKeyRef.current);
+                      setActivePopover(null);
+                      setShowClusterModal(true);
+                      sound.playUiTick();
+                    }}
+                  >
+                    <Icons.Map style={{ width: 13, height: 13 }} />
+                    <span>Barangay Cluster &amp; Save (.json)</span>
+                  </button>
+                  <button
+                    id="btn-share"
+                    type="button"
+                    className="popover-menu-item"
+                    onClick={() => {
+                      setActivePopover(null);
+                      generateShareLink();
+                    }}
+                  >
+                    <Icons.Share2 style={{ width: 13, height: 13 }} />
+                    <span>Share Barangay Link</span>
+                  </button>
+                  <div className="popover-divider" />
+                  <button
+                    id="btn-reset"
+                    type="button"
+                    className="popover-menu-item danger-row"
+                    onClick={() => {
+                      setActivePopover(null);
+                      resetCurrentBarangay();
+                    }}
+                  >
+                    <Icons.Refresh style={{ width: 13, height: 13 }} />
+                    <span>Reset Current Barangay</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -2334,59 +2532,57 @@ export default function FloodPlayground() {
         </div>
 
         <div className="hud-bottom-stack">
-        {/* ── Bottom-Left: Paralives Live/Build Medallion & Weather Pod ── */}
-        <div className="corner-bottom-left hud-interactive">
-          <div className="mode-medallions">
-            <button
-              id="mode-live-btn"
-              className={`medallion-btn ${uiMode === "live" ? "active-live" : ""}`}
-              onClick={enterLiveMode}
-              title="Live Mode — Hide build shelf & watch residents (B)"
-            >
-              <span className="medallion-icon">
-                <Icons.Smile style={{ width: 15, height: 15 }} />
+          {hoverInfo && (
+            <div id="hover-cell-readout" className="hover-cell-pill">
+              <span>
+                {hoverInfo.label} · Elev{" "}
+                <strong>{hoverInfo.elev >= 0 ? "+" : ""}{hoverInfo.elev.toFixed(1)}m</strong>
               </span>
-              Live
-            </button>
-            <button
-              id="mode-build-btn"
-              className={`medallion-btn ${uiMode === "build" ? "active-build" : ""}`}
-              onClick={enterBuildMode}
-              title="Build Mode — Homes, terrain & defenses (B)"
-            >
-              <span className="medallion-icon">
-                <Icons.Hammer style={{ width: 14, height: 14 }} />
-              </span>
-              Build
-            </button>
-          </div>
+              {hoverInfo.water > 0.04 && (
+                <span style={{ color: "#2E6F6B" }}>
+                  · {hoverInfo.water.toFixed(1)}m water
+                </span>
+              )}
+            </div>
+          )}
 
-          <div className="para-card clock-weather-pod">
-            <div className="clock-row">
-              <button
-                id="btn-pause"
-                className="paper-pill"
-                style={{ padding: "4px 9px" }}
-                onClick={() => {
-                  setRunning((r) => !r);
-                  sound.playPop(360);
-                }}
-                title="Pause / Resume (Space)"
-              >
-                {running ? <Icons.Pause style={{ width: 11, height: 11 }} /> : <Icons.Play style={{ width: 11, height: 11 }} />}
-              </button>
-              <button
-                id="btn-speed"
-                className={`paper-pill ${simSpeed === 2 ? "active" : ""}`}
-                style={{ padding: "4px 9px" }}
-                onClick={() => setSimSpeed((s) => (s === 1 ? 2 : 1))}
-                title="Simulation Speed (1× / 2×)"
-              >
-                <Icons.FastForward style={{ width: 11, height: 11 }} />
-                {simSpeed}×
-              </button>
-              <div className="rain-mini">
-                <Icons.CloudRain style={{ width: 12, height: 12 }} />
+          {/* ── GROUP 4A (Bottom-Left): Labeled Weather & Typhoon Pod ── */}
+          <div id="weather-sim-pod" className="para-card hud-interactive weather-sim-pod">
+            <div className="pod-group-head">
+              <span className="pod-kicker">
+                <Icons.CloudRain style={{ width: 11, height: 11, color: "var(--accent-teal-deep)" }} />
+                <span>WEATHER &amp; TYPHOON</span>
+              </span>
+              <div className="sim-time-controls">
+                <button
+                  id="btn-pause"
+                  type="button"
+                  className="paper-pill sim-ctrl-btn"
+                  onClick={() => {
+                    setRunning((r) => !r);
+                    sound.playPop(360);
+                  }}
+                  title="Pause / Resume simulation (Space)"
+                >
+                  {running ? <Icons.Pause style={{ width: 10, height: 10 }} /> : <Icons.Play style={{ width: 10, height: 10 }} />}
+                  <span className="sim-ctrl-lbl">{running ? "Pause" : "Play"}</span>
+                </button>
+                <button
+                  id="btn-speed"
+                  type="button"
+                  className={`paper-pill sim-ctrl-btn ${simSpeed === 2 ? "active" : ""}`}
+                  onClick={() => setSimSpeed((s) => (s === 1 ? 2 : 1))}
+                  title="Simulation speed (1× / 2×)"
+                >
+                  <Icons.FastForward style={{ width: 10, height: 10 }} />
+                  <span>{simSpeed}×</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="weather-controls-row">
+              <label className="rain-mini" htmlFor="rain-slider" title={`Rain intensity: ${rain}`}>
+                <span className="ctrl-micro-lbl">Rain</span>
                 <input
                   id="rain-slider"
                   type="range"
@@ -2395,460 +2591,523 @@ export default function FloodPlayground() {
                   value={rain}
                   onChange={(e) => setRain(+e.target.value)}
                   className="para-slider"
-                  style={{ width: 62 }}
-                  title={`Rain intensity: ${rain}`}
+                  style={{ width: 56 }}
                 />
-                <span style={{ minWidth: 16, textAlign: "right", color: "var(--ink)" }}>{rain}</span>
-              </div>
-            </div>
+                <strong style={{ minWidth: 14, textAlign: "right", color: "var(--ink)" }}>{rain}</strong>
+              </label>
 
-            <div className="sig-row">
-              {TYPHOON_SIGNALS.map((sig) => (
-                <button
-                  key={sig.id}
-                  id={`signal-${sig.id}`}
-                  className={`sig-chip ${sig.id === "calm" ? "calm" : ""} ${activeSignalId === sig.id ? "active" : ""}`}
-                  onClick={() => triggerSignal(sig)}
-                  title={sig.desc}
-                >
-                  {sig.id !== "calm" && completedSignals.includes(sig.id) && (
-                    <span className="trophy-dot" />
-                  )}
-                  {sig.id === "calm" ? "Calm" : `S${sig.id.slice(3)}`}
-                  {activeSignalId === sig.id && signalRemaining > 0 && (
-                    <span style={{ opacity: 0.9 }}> {Math.ceil(signalRemaining / 60)}s</span>
-                  )}
-                </button>
-              ))}
+              <span className="weather-sep" />
+
+              <div className="sig-row">
+                <span className="ctrl-micro-lbl sig-prefix">Test</span>
+                {TYPHOON_SIGNALS.map((sig) => (
+                  <button
+                    key={sig.id}
+                    id={`signal-${sig.id}`}
+                    type="button"
+                    className={`sig-chip ${sig.id === "calm" ? "calm" : ""} ${activeSignalId === sig.id ? "active" : ""}`}
+                    onClick={() => triggerSignal(sig)}
+                    title={sig.desc}
+                  >
+                    {sig.id !== "calm" && completedSignals.includes(sig.id) && (
+                      <span className="trophy-dot" />
+                    )}
+                    <span className="sig-lbl-full">
+                      {sig.id === "calm" ? "Calm" : `Sig ${sig.id.slice(3)}`}
+                    </span>
+                    <span className="sig-lbl-short">
+                      {sig.id === "calm" ? "Calm" : `S${sig.id.slice(3)}`}
+                    </span>
+                    {activeSignalId === sig.id && signalRemaining > 0 && (
+                      <span style={{ opacity: 0.9 }}> {Math.ceil(signalRemaining / 60)}s</span>
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* ── Bottom-Center: Illustrated Paralives Build Catalog Shelf ── */}
-        <div className={`catalog-shelf-wrap hud-interactive ${uiMode === "live" ? "hidden-live" : ""}`}>
-          <div className="shelf-header-row">
-            <div className="folder-tabs">
-              <button
-                id="tab-select"
-                className={`folder-tab ${activeTab === "select" ? "active" : ""}`}
-                onClick={() => {
-                  setActiveTab("select");
-                  setTool("select");
-                  sound.playPop(440);
-                }}
-              >
-                <Icons.Cursor style={{ width: 12, height: 12 }} /> Select
-              </button>
-              <button
-                id="tab-terrain"
-                className={`folder-tab ${activeTab === "terrain" ? "active" : ""}`}
-                onClick={() => {
-                  setActiveTab("terrain");
-                  setSelectedItem(null);
-                  if (!TERRAIN_TOOLS.some((t) => t.id === tool)) setTool("raise");
-                  sound.playPop(460);
-                }}
-              >
-                <Icons.Mountain style={{ width: 12, height: 12 }} /> Terrain & Paths
-              </button>
-              <button
-                id="tab-build"
-                className={`folder-tab ${activeTab === "build" ? "active" : ""}`}
-                onClick={() => {
-                  setActiveTab("build");
-                  setSelectedItem(null);
-                  setTemplateHouse((prev) =>
-                    prev.style === "house" ? prev : createDefaultHouse("house", 0, 0, 0)
-                  );
-                  setTool("build:house");
-                  sound.playPop(490);
-                }}
-              >
-                <Icons.Home style={{ width: 12, height: 12 }} /> Homes & Civic
-              </button>
-              <button
-                id="tab-defense"
-                className={`folder-tab ${activeTab === "defense" ? "active" : ""}`}
-                onClick={() => {
-                  setActiveTab("defense");
-                  setSelectedItem(null);
-                  setTool("elem:seawall");
-                  setTemplateElement((prev) =>
-                    prev.kind === "seawall" ? prev : createDefaultElement("seawall", 0, 0, 0)
-                  );
-                  sound.playPop(510);
-                }}
-              >
-                <Icons.Shield style={{ width: 12, height: 12 }} /> Defense & Yard
-              </button>
-            </div>
+          {/* ── GROUP 4B (Bottom-Right): Unified Live/Build & Edit Dock ── */}
+          <div id="build-dock-wrap" className="build-dock-wrap hud-interactive">
+            {uiMode === "build" && activeTab !== "select" && (
+              <div id="catalog-drawer" className="para-card catalog-drawer">
+                <div className="drawer-toolbar">
+                  <div className="drawer-toolbar-left">
+                    <span className="drawer-kicker">
+                      {activeTab === "terrain"
+                        ? "TERRAIN & PATHS"
+                        : activeTab === "build"
+                        ? "HOMES & CIVIC"
+                        : "FLOOD DEFENSE"}
+                    </span>
 
-            {activeTab === "terrain" && (
-              <div className="brush-inline-pill">
-                <div className="brush-mode-group">
-                  <button
-                    id="brush-mode-freehand"
-                    type="button"
-                    className={`paper-pill ${brushMode === "freehand" ? "active" : ""}`}
-                    style={{ padding: "2px 7px", fontSize: 10 }}
-                    onClick={() => {
-                      setBrushMode("freehand");
-                      sound.playUiTick();
-                    }}
-                    title="Freehand Brush — paint directly while dragging"
-                  >
-                    <Icons.Brush style={{ width: 10, height: 10 }} /> Brush
-                  </button>
-                  <button
-                    id="brush-mode-spline"
-                    type="button"
-                    className={`paper-pill ${brushMode === "spline" ? "active" : ""}`}
-                    style={{ padding: "2px 7px", fontSize: 10 }}
-                    onClick={() => {
-                      setBrushMode("spline");
-                      sound.playUiTick();
-                      showToast("Spline mode: drag on map to preview curved road/canal path (right-click/Esc cancels)");
-                    }}
-                    title="Spline Path — drag to preview curved road, dike, or canal before committing"
-                  >
-                    <Icons.Route style={{ width: 10, height: 10 }} /> Spline
-                  </button>
-                </div>
-                <span>Size <strong>{brushRadius}</strong></span>
-                <input
-                  id="brush-size-slider"
-                  type="range"
-                  min="1"
-                  max="7"
-                  step="1"
-                  value={brushRadius}
-                  onChange={(e) => setBrushRadius(+e.target.value)}
-                  className="para-slider"
-                  style={{ width: 64 }}
-                />
-                {[
-                  { v: 0.55, l: "Soft" },
-                  { v: 1.0, l: "Med" },
-                  { v: 1.75, l: "Firm" },
-                ].map((st) => (
-                  <button
-                    key={st.l}
-                    id={`strength-${st.l.toLowerCase()}`}
-                    className={`paper-pill ${brushStrength === st.v ? "active" : ""}`}
-                    style={{ padding: "2px 7px", fontSize: 10 }}
-                    onClick={() => setBrushStrength(st.v)}
-                  >
-                    {st.l}
-                  </button>
-                ))}
-              </div>
-            )}
+                    {activeTab === "terrain" && (
+                      <div className="drawer-subcontrols">
+                        <div className="brush-mode-group">
+                          <button
+                            id="brush-mode-freehand"
+                            type="button"
+                            className={`paper-pill drawer-pill ${brushMode === "freehand" ? "active" : ""}`}
+                            onClick={() => {
+                              setBrushMode("freehand");
+                              sound.playUiTick();
+                            }}
+                            title="Freehand Brush — paint directly while dragging"
+                          >
+                            <Icons.Brush style={{ width: 10, height: 10 }} /> Brush
+                          </button>
+                          <button
+                            id="brush-mode-spline"
+                            type="button"
+                            className={`paper-pill drawer-pill ${brushMode === "spline" ? "active" : ""}`}
+                            onClick={() => {
+                              setBrushMode("spline");
+                              sound.playUiTick();
+                              showToast("Spline mode: drag on map to preview curved road/canal path (right-click/Esc cancels)");
+                            }}
+                            title="Spline Path — drag to preview curved road, dike, or canal before committing"
+                          >
+                            <Icons.Route style={{ width: 10, height: 10 }} /> Spline
+                          </button>
+                        </div>
+                        <span className="drawer-inline-lbl">
+                          Size <strong>{brushRadius}</strong>
+                          <input
+                            id="brush-size-slider"
+                            type="range"
+                            min="1"
+                            max="7"
+                            step="1"
+                            value={brushRadius}
+                            onChange={(e) => setBrushRadius(+e.target.value)}
+                            className="para-slider"
+                            style={{ width: 60 }}
+                          />
+                        </span>
+                        <div className="drawer-chip-group">
+                          {[
+                            { v: 0.55, l: "Soft" },
+                            { v: 1.0, l: "Med" },
+                            { v: 1.75, l: "Firm" },
+                          ].map((st) => (
+                            <button
+                              key={st.l}
+                              id={`strength-${st.l.toLowerCase()}`}
+                              type="button"
+                              className={`paper-pill drawer-pill ${brushStrength === st.v ? "active" : ""}`}
+                              onClick={() => setBrushStrength(st.v)}
+                            >
+                              {st.l}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
-            {activeTab === "build" && (
-              <div className="brush-inline-pill">
-                <button
-                  id="btn-auto-face"
-                  type="button"
-                  className={`paper-pill ${autoFaceStreet ? "active" : ""}`}
-                  style={{ padding: "2px 7px", fontSize: 10 }}
-                  onClick={() => {
-                    setAutoFaceStreet((v) => !v);
-                    sound.playUiTick();
-                  }}
-                  title="Auto-Face nearest street or plaza when placing (G)"
-                >
-                  <Icons.Magnet style={{ width: 10, height: 10 }} /> Auto-Face
-                </button>
-                <button
-                  id="btn-mobile-customize"
-                  type="button"
-                  className={`paper-pill mobile-only-btn ${mobileTemplateOpen ? "active" : ""}`}
-                  style={{ padding: "2px 7px", fontSize: 10 }}
-                  onClick={() => {
-                    setMobileTemplateOpen((o) => !o);
-                    sound.playUiTick();
-                  }}
-                  title="Customize building style, stilts & colors"
-                >
-                  <Icons.Palette style={{ width: 10, height: 10 }} /> Style
-                </button>
-                <span className="cluster-sep" style={{ height: 14 }} />
-                {[
-                  { id: "all", label: "All" },
-                  { id: "homes", label: "Homes" },
-                  { id: "civic", label: "Civic" },
-                  { id: "landmarks", label: "Landmarks" },
-                ].map((cat) => (
-                  <button
-                    key={cat.id}
-                    id={`build-cat-${cat.id}`}
-                    type="button"
-                    className={`paper-pill ${buildSubTab === "catalog" && buildCategory === cat.id ? "active" : ""}`}
-                    style={{ padding: "2px 7px", fontSize: 10 }}
-                    onClick={() => {
-                      setBuildSubTab("catalog");
-                      setBuildCategory(cat.id);
-                      sound.playUiTick();
-                    }}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-                <button
-                  id="btn-build-blueprints"
-                  type="button"
-                  className={`paper-pill ${buildSubTab === "blueprints" ? "active" : ""}`}
-                  style={{ padding: "2px 7px", fontSize: 10 }}
-                  onClick={() => {
-                    setBuildSubTab("blueprints");
-                    sound.playUiTick();
-                  }}
-                >
-                  <Icons.Bookmark style={{ width: 10, height: 10 }} /> Blueprints ({allBlueprints.length})
-                </button>
-              </div>
-            )}
-
-            {activeTab === "defense" && (
-              <div className="brush-inline-pill">
-                <button
-                  id="btn-auto-face"
-                  type="button"
-                  className={`paper-pill ${autoFaceStreet ? "active" : ""}`}
-                  style={{ padding: "2px 7px", fontSize: 10 }}
-                  onClick={() => {
-                    setAutoFaceStreet((v) => !v);
-                    sound.playUiTick();
-                  }}
-                  title="Auto-Face nearest street or plaza when placing (G)"
-                >
-                  <Icons.Magnet style={{ width: 10, height: 10 }} /> Auto-Face
-                </button>
-                <button
-                  id="btn-mobile-customize"
-                  type="button"
-                  className={`paper-pill mobile-only-btn ${mobileTemplateOpen ? "active" : ""}`}
-                  style={{ padding: "2px 7px", fontSize: 10 }}
-                  onClick={() => {
-                    setMobileTemplateOpen((o) => !o);
-                    sound.playUiTick();
-                  }}
-                  title="Customize defense style & colors"
-                >
-                  <Icons.Palette style={{ width: 10, height: 10 }} /> Style
-                </button>
-                <span className="cluster-sep" style={{ height: 14 }} />
-                {[
-                  { id: "all", label: "All" },
-                  { id: "flood", label: "Flood" },
-                  { id: "parks", label: "Parks" },
-                  { id: "coastal", label: "Coastal" },
-                ].map((cat) => (
-                  <button
-                    key={cat.id}
-                    id={`def-cat-${cat.id}`}
-                    type="button"
-                    className={`paper-pill ${defenseCategory === cat.id ? "active" : ""}`}
-                    style={{ padding: "2px 7px", fontSize: 10 }}
-                    onClick={() => {
-                      setDefenseCategory(cat.id);
-                      sound.playUiTick();
-                    }}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {hoverInfo && (
-              <div id="hover-cell-readout" className="hover-cell-pill">
-                <span>
-                  {hoverInfo.label} · Elev{" "}
-                  <strong>{hoverInfo.elev >= 0 ? "+" : ""}{hoverInfo.elev.toFixed(1)}m</strong>
-                </span>
-                {hoverInfo.water > 0.04 && (
-                  <span style={{ color: "#2E6F6B" }}>
-                    · {hoverInfo.water.toFixed(1)}m water
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="para-card catalog-body">
-            {activeTab === "select" && (
-              <div className="select-hint-card">
-                <Icons.Cursor style={{ width: 18, height: 18, color: "var(--accent-apricot)", flexShrink: 0 }} />
-                <span className="hint-desktop">
-                  Click residents, homes, animals, or floodgates · Drag to move ·
-                  <span className="key-cap">WASD</span> pan ·
-                  <span className="key-cap">L</span> lens ·
-                  <span className="key-cap">G</span> face road ·
-                  <span className="key-cap">R</span> rotate ·
-                  <span className="key-cap">Ctrl+Z</span> undo ·
-                  <span className="key-cap">H</span> photo
-                </span>
-                <span className="hint-mobile">
-                  Tap homes, residents, or gates · 1-finger orbit · Pinch to zoom
-                </span>
-              </div>
-            )}
-
-            {activeTab === "terrain" && (
-              <div className="catalog-cards-strip">
-                {TERRAIN_TOOLS.map(({ id, label, desc }) => (
-                  <button
-                    key={id}
-                    id={`tool-${id}`}
-                    className={`cat-card ${tool === id ? "active" : ""}`}
-                    onClick={() => {
-                      setTool(id);
-                      sound.playPop(460);
-                    }}
-                    title={desc}
-                  >
-                    <CatalogIllustration id={id} />
-                    <span className="cat-card-label">{label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {activeTab === "build" && buildSubTab === "catalog" && (
-              <div className="catalog-cards-strip">
-                {Object.values(BUILDING_CATALOG)
-                  .filter((b) => buildCategory === "all" || b.category === buildCategory)
-                  .map((b) => {
-                  const cantAfford = !sandboxMode && budget < b.cost;
-                  return (
-                    <button
-                      key={b.id}
-                      id={`build-${b.id}`}
-                      className={`cat-card ${tool === `build:${b.id}` ? "active" : ""}`}
-                      disabled={cantAfford}
-                      title={`${b.label} · ${b.residents ? `${b.residents} residents` : `Shelter ${b.shelterCapacity}`}${b.boostPct ? ` · +${b.boostPct}% ${b.specCategory} boost` : ""}`}
-                      onClick={() => {
-                        setSelectedItem(null);
-                        setTemplateHouse(createDefaultHouse(b.id, 0, 0, 0));
-                        setTool(`build:${b.id}`);
-                        sound.playPop(500);
-                      }}
-                    >
-                      {!sandboxMode && <span className="cat-price-badge">₱{b.cost}</span>}
-                      <CatalogIllustration id={b.id} />
-                      <span className="cat-card-label">{b.short}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {activeTab === "build" && buildSubTab === "blueprints" && (
-              <div id="blueprint-strip" className="catalog-cards-strip">
-                {allBlueprints.map((bp) => {
-                  const spec = BUILDING_CATALOG[bp.recipe.style] || BUILDING_CATALOG.house;
-                  const cantAfford = !sandboxMode && budget < spec.cost;
-                  return (
-                    <button
-                      key={bp.id}
-                      id={`bp-card-${bp.id}`}
-                      type="button"
-                      className="cat-card bp-card"
-                      disabled={cantAfford}
-                      title={`${bp.name} · ${spec.label}`}
-                      onClick={() => handleSelectBlueprint(bp)}
-                    >
-                      {!bp.builtin && (
-                        <span
-                          id={`bp-del-${bp.id}`}
-                          role="button"
-                          tabIndex={0}
-                          className="bp-del-btn"
-                          title="Delete saved blueprint"
-                          onClick={(e) => handleDeleteBlueprint(bp.id, e)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") handleDeleteBlueprint(bp.id, e);
+                    {activeTab === "build" && (
+                      <div className="drawer-subcontrols">
+                        {[
+                          { id: "all", label: "All" },
+                          { id: "homes", label: "Homes" },
+                          { id: "civic", label: "Civic" },
+                          { id: "landmarks", label: "Landmarks" },
+                        ].map((cat) => (
+                          <button
+                            key={cat.id}
+                            id={`build-cat-${cat.id}`}
+                            type="button"
+                            className={`paper-pill drawer-pill ${buildSubTab === "catalog" && buildCategory === cat.id ? "active" : ""}`}
+                            onClick={() => {
+                              setBuildSubTab("catalog");
+                              setBuildCategory(cat.id);
+                              sound.playUiTick();
+                            }}
+                          >
+                            {cat.label}
+                          </button>
+                        ))}
+                        <button
+                          id="btn-build-blueprints"
+                          type="button"
+                          className={`paper-pill drawer-pill ${buildSubTab === "blueprints" ? "active" : ""}`}
+                          onClick={() => {
+                            setBuildSubTab("blueprints");
+                            sound.playUiTick();
                           }}
                         >
-                          <Icons.X style={{ width: 9, height: 9 }} />
-                        </span>
-                      )}
-                      {!sandboxMode && <span className="cat-price-badge">₱{spec.cost}</span>}
-                      <CatalogIllustration id={bp.recipe.style} />
-                      <span className="bp-dots">
-                        <i style={{ background: bp.recipe.wallColor }} />
-                        <i style={{ background: bp.recipe.roofColor }} />
-                        <i style={{ background: bp.recipe.accentColor }} />
-                      </span>
-                      <span className="cat-card-label">{bp.name}</span>
-                      <span className="bp-meta">{bp.recipe.floors}F · S{bp.recipe.stilts}</span>
+                          <Icons.Bookmark style={{ width: 10, height: 10 }} /> Blueprints ({allBlueprints.length})
+                        </button>
+                      </div>
+                    )}
+
+                    {activeTab === "defense" && (
+                      <div className="drawer-subcontrols">
+                        {[
+                          { id: "all", label: "All" },
+                          { id: "flood", label: "Flood" },
+                          { id: "parks", label: "Parks" },
+                          { id: "coastal", label: "Coastal" },
+                        ].map((cat) => (
+                          <button
+                            key={cat.id}
+                            id={`def-cat-${cat.id}`}
+                            type="button"
+                            className={`paper-pill drawer-pill ${defenseCategory === cat.id ? "active" : ""}`}
+                            onClick={() => {
+                              setDefenseCategory(cat.id);
+                              sound.playUiTick();
+                            }}
+                          >
+                            {cat.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="drawer-toolbar-right">
+                    {(activeTab === "build" || activeTab === "defense") && (
+                      <>
+                        <button
+                          id="btn-auto-face"
+                          type="button"
+                          className={`paper-pill drawer-pill ${autoFaceStreet ? "active" : ""}`}
+                          onClick={() => {
+                            setAutoFaceStreet((v) => !v);
+                            sound.playUiTick();
+                          }}
+                          title="Auto-Face nearest street or plaza when placing (G)"
+                        >
+                          <Icons.Magnet style={{ width: 10, height: 10 }} /> Auto-Face
+                        </button>
+                        <button
+                          id="btn-mobile-customize"
+                          type="button"
+                          className={`paper-pill drawer-pill mobile-only-btn ${mobileTemplateOpen ? "active" : ""}`}
+                          onClick={() => {
+                            setMobileTemplateOpen((o) => !o);
+                            sound.playUiTick();
+                          }}
+                          title="Customize style, stilts & colors"
+                        >
+                          <Icons.Palette style={{ width: 10, height: 10 }} /> Style
+                        </button>
+                      </>
+                    )}
+                    <button
+                      id="btn-close-drawer"
+                      type="button"
+                      className="pm-icon-btn sm"
+                      style={{ width: 22, height: 22 }}
+                      onClick={() => {
+                        setActiveTab("select");
+                        setTool("select");
+                        setMobileTemplateOpen(false);
+                        sound.playUiTick();
+                      }}
+                      title="Close drawer & return to Inspect"
+                    >
+                      <Icons.X style={{ width: 11, height: 11 }} />
                     </button>
-                  );
-                })}
+                  </div>
+                </div>
+
+                {activeTab === "terrain" && (
+                  <div className="catalog-cards-strip">
+                    {TERRAIN_TOOLS.map(({ id, label, desc }) => (
+                      <button
+                        key={id}
+                        id={`tool-${id}`}
+                        className={`cat-card ${tool === id ? "active" : ""}`}
+                        onClick={() => {
+                          setTool(id);
+                          sound.playPop(460);
+                        }}
+                        title={desc}
+                      >
+                        <CatalogIllustration id={id} />
+                        <span className="cat-card-label">{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {activeTab === "build" && buildSubTab === "catalog" && (
+                  <div className="catalog-cards-strip">
+                    {Object.values(BUILDING_CATALOG)
+                      .filter((b) => buildCategory === "all" || b.category === buildCategory)
+                      .map((b) => {
+                      const cantAfford = !sandboxMode && budget < b.cost;
+                      return (
+                        <button
+                          key={b.id}
+                          id={`build-${b.id}`}
+                          className={`cat-card ${tool === `build:${b.id}` ? "active" : ""}`}
+                          disabled={cantAfford}
+                          title={`${b.label} · ${b.residents ? `${b.residents} residents` : `Shelter ${b.shelterCapacity}`}${b.boostPct ? ` · +${b.boostPct}% ${b.specCategory} boost` : ""}`}
+                          onClick={() => {
+                            setSelectedItem(null);
+                            setTemplateHouse(createDefaultHouse(b.id, 0, 0, 0));
+                            setTool(`build:${b.id}`);
+                            sound.playPop(500);
+                          }}
+                        >
+                          {!sandboxMode && <span className="cat-price-badge">₱{b.cost}</span>}
+                          <CatalogIllustration id={b.id} />
+                          <span className="cat-card-label">{b.short}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {activeTab === "build" && buildSubTab === "blueprints" && (
+                  <div id="blueprint-strip" className="catalog-cards-strip">
+                    {allBlueprints.map((bp) => {
+                      const spec = BUILDING_CATALOG[bp.recipe.style] || BUILDING_CATALOG.house;
+                      const cantAfford = !sandboxMode && budget < spec.cost;
+                      return (
+                        <button
+                          key={bp.id}
+                          id={`bp-card-${bp.id}`}
+                          type="button"
+                          className="cat-card bp-card"
+                          disabled={cantAfford}
+                          title={`${bp.name} · ${spec.label}`}
+                          onClick={() => handleSelectBlueprint(bp)}
+                        >
+                          {!bp.builtin && (
+                            <span
+                              id={`bp-del-${bp.id}`}
+                              role="button"
+                              tabIndex={0}
+                              className="bp-del-btn"
+                              title="Delete saved blueprint"
+                              onClick={(e) => handleDeleteBlueprint(bp.id, e)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") handleDeleteBlueprint(bp.id, e);
+                              }}
+                            >
+                              <Icons.X style={{ width: 9, height: 9 }} />
+                            </span>
+                          )}
+                          {!sandboxMode && <span className="cat-price-badge">₱{spec.cost}</span>}
+                          <CatalogIllustration id={bp.recipe.style} />
+                          <span className="bp-dots">
+                            <i style={{ background: bp.recipe.wallColor }} />
+                            <i style={{ background: bp.recipe.roofColor }} />
+                            <i style={{ background: bp.recipe.accentColor }} />
+                          </span>
+                          <span className="cat-card-label">{bp.name}</span>
+                          <span className="bp-meta">{bp.recipe.floors}F · S{bp.recipe.stilts}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {activeTab === "defense" && (
+                  <div className="catalog-cards-strip">
+                    {Object.values(ELEMENT_CATALOG)
+                      .filter((el) => defenseCategory === "all" || el.category === defenseCategory)
+                      .map((el) => {
+                      const cantAfford = !sandboxMode && budget < el.cost;
+                      return (
+                        <button
+                          key={el.id}
+                          id={`elem-${el.id}`}
+                          className={`cat-card ${tool === `elem:${el.id}` ? "active" : ""}`}
+                          disabled={cantAfford}
+                          title={el.label}
+                          onClick={() => {
+                            setSelectedItem(null);
+                            setTemplateElement(createDefaultElement(el.id, 0, 0, 0));
+                            setTool(`elem:${el.id}`);
+                            sound.playPop(500);
+                          }}
+                        >
+                          {!sandboxMode && <span className="cat-price-badge">₱{el.cost}</span>}
+                          <CatalogIllustration id={el.id} />
+                          <span className="cat-card-label">{el.short}</span>
+                        </button>
+                      );
+                    })}
+                    {(defenseCategory === "all" || defenseCategory === "coastal" || defenseCategory === "parks") && (
+                      <button
+                        id="tool-mangrove"
+                        className={`cat-card ${tool === "mangrove" ? "active" : ""}`}
+                        onClick={() => {
+                          setSelectedItem(null);
+                          setTool("mangrove");
+                          sound.playPop(500);
+                        }}
+                        title="Paint coastal mangrove buffers"
+                      >
+                        <CatalogIllustration id="mangrove" />
+                        <span className="cat-card-label">Mangroves</span>
+                      </button>
+                    )}
+                    {(defenseCategory === "all" || defenseCategory === "flood") && (
+                      <button
+                        id="tool-drain"
+                        className={`cat-card ${tool === "drain" ? "active" : ""}`}
+                        onClick={() => {
+                          setSelectedItem(null);
+                          setTool("drain");
+                          sound.playPop(500);
+                        }}
+                        title="Paint kerbside drain grates"
+                      >
+                        <CatalogIllustration id="drain" />
+                        <span className="cat-card-label">Drain</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
-            {activeTab === "defense" && (
-              <div className="catalog-cards-strip">
-                {Object.values(ELEMENT_CATALOG)
-                  .filter((el) => defenseCategory === "all" || el.category === defenseCategory)
-                  .map((el) => {
-                  const cantAfford = !sandboxMode && budget < el.cost;
-                  return (
-                    <button
-                      key={el.id}
-                      id={`elem-${el.id}`}
-                      className={`cat-card ${tool === `elem:${el.id}` ? "active" : ""}`}
-                      disabled={cantAfford}
-                      title={el.label}
-                      onClick={() => {
-                        setSelectedItem(null);
-                        setTemplateElement(createDefaultElement(el.id, 0, 0, 0));
-                        setTool(`elem:${el.id}`);
-                        sound.playPop(500);
-                      }}
-                    >
-                      {!sandboxMode && <span className="cat-price-badge">₱{el.cost}</span>}
-                      <CatalogIllustration id={el.id} />
-                      <span className="cat-card-label">{el.short}</span>
-                    </button>
-                  );
-                })}
-                {(defenseCategory === "all" || defenseCategory === "coastal" || defenseCategory === "parks") && (
-                  <button
-                    id="tool-mangrove"
-                    className={`cat-card ${tool === "mangrove" ? "active" : ""}`}
-                    onClick={() => {
-                      setSelectedItem(null);
-                      setTool("mangrove");
-                      sound.playPop(500);
-                    }}
-                    title="Paint coastal mangrove buffers"
-                  >
-                    <CatalogIllustration id="mangrove" />
-                    <span className="cat-card-label">Mangroves</span>
-                  </button>
-                )}
-                {(defenseCategory === "all" || defenseCategory === "flood") && (
-                  <button
-                    id="tool-drain"
-                    className={`cat-card ${tool === "drain" ? "active" : ""}`}
-                    onClick={() => {
-                      setSelectedItem(null);
-                      setTool("drain");
-                      sound.playPop(500);
-                    }}
-                    title="Paint kerbside drain grates"
-                  >
-                    <CatalogIllustration id="drain" />
-                    <span className="cat-card-label">Drain</span>
-                  </button>
-                )}
+            <div id="build-dock" className="para-card build-dock-bar">
+              <div className="dock-mode-seg">
+                <button
+                  id="mode-live-btn"
+                  type="button"
+                  className={`dock-mode-btn ${uiMode === "live" ? "active-live" : ""}`}
+                  onClick={enterLiveMode}
+                  title="Live Mode — Hide build dock & watch your barangay (B)"
+                >
+                  <Icons.Smile style={{ width: 13, height: 13 }} />
+                  <span>Live</span>
+                </button>
+                <button
+                  id="mode-build-btn"
+                  type="button"
+                  className={`dock-mode-btn ${uiMode === "build" ? "active-build" : ""}`}
+                  onClick={enterBuildMode}
+                  title="Build Mode — Shape terrain, place homes & flood defenses (B)"
+                >
+                  <Icons.Hammer style={{ width: 13, height: 13 }} />
+                  <span>Build</span>
+                </button>
               </div>
-            )}
+
+              {uiMode === "build" && (
+                <>
+                  <span className="dock-sep" />
+                  <div className="dock-tabs-seg">
+                    <button
+                      id="tab-select"
+                      type="button"
+                      className={`dock-tab-btn ${activeTab === "select" ? "active" : ""}`}
+                      onClick={() => {
+                        setActiveTab("select");
+                        setTool("select");
+                        setMobileTemplateOpen(false);
+                        sound.playPop(440);
+                      }}
+                      title="Inspect & drag residents, homes, animals, or floodgates (V)"
+                    >
+                      <Icons.Cursor style={{ width: 12, height: 12 }} />
+                      <span>Inspect</span>
+                    </button>
+                    <button
+                      id="tab-terrain"
+                      type="button"
+                      className={`dock-tab-btn ${activeTab === "terrain" ? "active" : ""}`}
+                      onClick={() => {
+                        if (activeTab === "terrain") {
+                          setActiveTab("select");
+                          setTool("select");
+                        } else {
+                          setActiveTab("terrain");
+                          setSelectedItem(null);
+                          if (!TERRAIN_TOOLS.some((t) => t.id === tool)) setTool("raise");
+                        }
+                        sound.playPop(460);
+                      }}
+                      title="Sculpt hills, dig canals, paint roads & plazas"
+                    >
+                      <Icons.Mountain style={{ width: 12, height: 12 }} />
+                      <span className="tab-lbl-full">Terrain &amp; Paths</span>
+                      <span className="tab-lbl-short">Terrain</span>
+                    </button>
+                    <button
+                      id="tab-build"
+                      type="button"
+                      className={`dock-tab-btn ${activeTab === "build" ? "active" : ""}`}
+                      onClick={() => {
+                        if (activeTab === "build") {
+                          setActiveTab("select");
+                          setTool("select");
+                        } else {
+                          setActiveTab("build");
+                          setSelectedItem(null);
+                          setTemplateHouse((prev) =>
+                            prev.style === "house" ? prev : createDefaultHouse("house", 0, 0, 0)
+                          );
+                          setTool("build:house");
+                        }
+                        sound.playPop(490);
+                      }}
+                      title="Place homes, bakeries, civic shelters & landmarks"
+                    >
+                      <Icons.Home style={{ width: 12, height: 12 }} />
+                      <span className="tab-lbl-full">Homes &amp; Civic</span>
+                      <span className="tab-lbl-short">Homes</span>
+                    </button>
+                    <button
+                      id="tab-defense"
+                      type="button"
+                      className={`dock-tab-btn ${activeTab === "defense" ? "active" : ""}`}
+                      onClick={() => {
+                        if (activeTab === "defense") {
+                          setActiveTab("select");
+                          setTool("select");
+                        } else {
+                          setActiveTab("defense");
+                          setSelectedItem(null);
+                          setTool("elem:seawall");
+                          setTemplateElement((prev) =>
+                            prev.kind === "seawall" ? prev : createDefaultElement("seawall", 0, 0, 0)
+                          );
+                        }
+                        sound.playPop(510);
+                      }}
+                      title="Build seawalls, sluice gates, pumps, mangroves & parks"
+                    >
+                      <Icons.Shield style={{ width: 12, height: 12 }} />
+                      <span className="tab-lbl-full">Flood Defense</span>
+                      <span className="tab-lbl-short">Defense</span>
+                    </button>
+                  </div>
+
+                  <span className="dock-sep" />
+                  <div className="dock-history-seg">
+                    <button
+                      id="btn-undo"
+                      type="button"
+                      className="bubble-btn"
+                      disabled={historyCounts.undo === 0}
+                      onClick={handleUndo}
+                      title="Undo (Ctrl+Z)"
+                    >
+                      <Icons.Undo style={{ width: 13, height: 13 }} />
+                    </button>
+                    <button
+                      id="btn-redo"
+                      type="button"
+                      className="bubble-btn"
+                      disabled={historyCounts.redo === 0}
+                      onClick={handleRedo}
+                      title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
+                    >
+                      <Icons.Redo style={{ width: 13, height: 13 }} />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </div>
         </div>
       </div>
       )}
@@ -3428,6 +3687,92 @@ export default function FloodPlayground() {
             </div>
             <div style={{ textAlign: "right" }}>
               <button className="paper-pill" onClick={() => setShowShareModal(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Barangay Captain's Quick Guide & Controls Modal */}
+      {showGuideModal && (
+        <div className="modal-backdrop" onClick={() => setShowGuideModal(false)}>
+          <div id="guide-modal" className="para-card hud-interactive guide-modal" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+              <h2 className="heading-title" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 18 }}>
+                <Icons.HelpCircle style={{ color: "var(--accent-teal-deep)" }} /> Barangay Captain&apos;s Quick Guide
+              </h2>
+              <button className="pm-icon-btn" onClick={() => setShowGuideModal(false)} aria-label="Close guide">
+                <Icons.X style={{ width: 14, height: 14 }} />
+              </button>
+            </div>
+
+            <div className="popover-section-lbl" style={{ marginBottom: 5 }}>HOW TO PLAY (3 STEPS)</div>
+            <div className="guide-steps-grid">
+              <div className="guide-step-card">
+                <span className="guide-step-num">1</span>
+                <strong>Build &amp; Elevate Homes</strong>
+                <p>Place houses, bakeries &amp; civic shelters from <b>Homes &amp; Civic</b>. Click any building to raise <b>Flood Stilts</b> (+0.3m to +0.9m) or upgrade to Lv.5.</p>
+              </div>
+              <div className="guide-step-card">
+                <span className="guide-step-num">2</span>
+                <strong>Shape Waterways &amp; Defenses</strong>
+                <p>Use <b>Terrain &amp; Paths</b> and <b>Flood Defense</b> to carve canals, plant mangroves &amp; bioswales, and place seawalls, sluice gates &amp; pumps.</p>
+              </div>
+              <div className="guide-step-card">
+                <span className="guide-step-num">3</span>
+                <strong>Test Typhoon Signals 1–4</strong>
+                <p>Trigger <b>Sig 1–4</b> in <b>Weather &amp; Typhoon</b>, inspect <b>Overlays</b> (Elevation / Water Flow) to spot weak homes, and claim resilience grants.</p>
+              </div>
+            </div>
+
+            <div className="popover-section-lbl" style={{ margin: "8px 0 5px" }}>WHERE EVERYTHING LIVES (4 HUD GROUPS)</div>
+            <div className="guide-zones-grid">
+              <div className="guide-zone-item">
+                <b>Top-Left · Barangay Status</b>
+                <span>Switch scenarios &amp; saves, view Star Rank, toggle Sandbox/Budget, and check Dry Homes, Pop, Morale &amp; Water.</span>
+              </div>
+              <div className="guide-zone-item">
+                <b>Left · Next Goal &amp; Requests</b>
+                <span>Your #1 active chapter goal, neighbor Requests, and full Bayanihan Goals / Readiness checklist.</span>
+              </div>
+              <div className="guide-zone-item">
+                <b>Top-Right · Overlays, View &amp; Menu</b>
+                <span>Flood data Overlays, Camera/Sunset/Fiesta/Art Style, Photo Studio, this Guide, Sound, Share &amp; Reset.</span>
+              </div>
+              <div className="guide-zone-item">
+                <b>Bottom · Weather &amp; Build Dock</b>
+                <span>Left: Pause, Speed, Rain &amp; Typhoon tests. Right: Live/Build mode, Inspect, Terrain, Homes, Defense &amp; Undo/Redo.</span>
+              </div>
+            </div>
+
+            <div className="popover-section-lbl" style={{ margin: "8px 0 5px" }}>CONTROLS CHEAT-SHEET</div>
+            <div className="guide-controls-grid">
+              <div className="guide-ctrl-box">
+                <b>Mouse &amp; Keyboard</b>
+                <div className="guide-ctrl-list guide-ctrl-list--kbd">
+                  <span><span className="key-cap">WASD</span> / Arrows — Pan camera</span>
+                  <span><span className="key-cap">Q</span> / <span className="key-cap">E</span> — Orbit left / right</span>
+                  <span><span className="key-cap">L</span> — Cycle data overlays</span>
+                  <span><span className="key-cap">G</span> — Toggle Auto-Face street</span>
+                  <span><span className="key-cap">R</span> — Rotate building (+45°)</span>
+                  <span><span className="key-cap">Ctrl+Z</span> / <span className="key-cap">Y</span> — Undo / Redo</span>
+                  <span><span className="key-cap">Space</span> — Pause / Resume sim</span>
+                  <span><span className="key-cap">H</span> — Photo Studio</span>
+                </div>
+              </div>
+              <div className="guide-ctrl-box">
+                <b>Touch (Phone &amp; Tablet)</b>
+                <div className="guide-ctrl-list">
+                  <span><b>1-finger drag</b> — Orbit diorama (or paint when Terrain tool is active)</span>
+                  <span><b>2-finger pinch / drag</b> — Zoom in/out &amp; pan smoothly</span>
+                  <span><b>Tap home / resident</b> — Inspect &amp; open customization sheet</span>
+                  <span><b>Tap Build → Style</b> — Pre-customize building colors &amp; stilts before tapping the map to place</span>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ textAlign: "right", marginTop: 10 }}>
+              <button id="guide-close-btn" type="button" className="paper-pill active" style={{ padding: "6px 16px" }} onClick={() => setShowGuideModal(false)}>
+                Got It — Let&apos;s Build!
+              </button>
             </div>
           </div>
         </div>
