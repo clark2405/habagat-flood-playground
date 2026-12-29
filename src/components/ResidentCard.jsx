@@ -110,6 +110,17 @@ export default function ResidentCard({
         </div>
       </div>
 
+      <div className="res-trip-row">
+        <div className="pm-hint" style={{ fontSize: 10 }}>Current Trip</div>
+        <div id="res-trip" className="res-trip-val">
+          {liveState?.onBridge
+            ? `Crossing Bridge${liveState?.destinationName ? ` → ${liveState.destinationName}` : ""}`
+            : liveState?.destinationName
+            ? `${liveState?.activity || "Heading"} → ${liveState.destinationName}`
+            : liveState?.activity || "Strolling Barangay"}
+        </div>
+      </div>
+
       <div className="res-home-row">
         <div style={{ minWidth: 0 }}>
           <div className="pm-hint" style={{ fontSize: 10 }}>Home</div>

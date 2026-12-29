@@ -66,7 +66,7 @@ Press **`H`** (or click the camera icon) to enter the **Photo Studio** with live
 - **Shape**: 1–4 stories, 0–3 flood stilt tiers (`Slab` → `High Piers`), 6 roofs (`Hipped`, `Gable`, `Dutch Gable`, `Shed`, `Flat Deck`, `Roof Grdn`), 4 balconies (`None`, `Front`, `Wrap`, `Juliet`), footprint width slider.
 - **Colors**: Continuous HSL color wheel, shade/lightness slider, hex input/copy, recent shades, and Filipino heritage presets (`Vigan`, `Siargao`, `Batanes`, `Fiesta`).
 - **Details (8 add-ons)**: Solar Roof, Water Tank, Veranda Awning, Yard Garden, floating Rescue Bangka, glowing Capiz Parol Lanterns, Sampayan & Clay Pots, and painted Barangay Signboard.
-- **Auto-Face Street (`G`)** snaps placed buildings and props toward the nearest paved lane or plaza.
+- **Smart Auto-Orientation & Active Placement Bar (`src/placementUtils.js`)**: shared `evaluatePlacement` validation drives both the 3D ghost (footprint disc, directional front chevron, and bridge bank landing pads) and placement commit — auto-facing homes to streets (`G`), bridges/spillways across canals, and seawalls along shorelines, with a compact **`#placement-bar`** (`Ready` / blocked reason, `Rotate +45°`), a 1-click **`Bridge →`** jump inside `Terrain & Paths`, and **tap-to-preview + Confirm** on mobile touch.
 - **Draggable Spline Path Tool** previews curved roads, canals, dikes, and bioswales before committing in one undo step (`Brush` / `Spline`).
 
 ### SimCity BuildIt-Style Customization & Upgrades
@@ -83,7 +83,7 @@ Press **`H`** (or click the camera icon) to enter the **Photo Studio** with live
 - **Readiness Check Advisor**: live flood preparedness score covering elevation, shelters, defenses, drainage, and specialization summary (`Avg Boost`, `Landmarks`, `Epic`).
 - **13 Active Tasks per Barangay**: 1 bespoke Barangay Signature Directive + 12 Bayanihan Goals across 3 chapters awarding bonus pesos (including *SimCity Barangay Pride* and *Bayanihan Epic Home*).
 - **Typhoon Signals #1–#4**: live countdown banner, rolling thunder/rain audio, sheet lightning, and graded **S–D Report Cards** with actionable engineering tips.
-- **Living Atmosphere**: named **Kapitbahay** residents with umbrellas and landmark thoughts, follow-camera, **cruising colorful Filipino Jeepneys** & barangay tricycles, mixed harbor fleets (bangkas, fishing launches, wooden row skiffs with water ripples), drifting clouds, circling birds, dusk fireflies, and pettable animals.
+- **Bridge-Crossing Navigation & Living Atmosphere (`src/navGrid.js`)**: zero-GC typed-array A* pathfinding routes named **Kapitbahay** residents (with role-based routines, live **`Current Trip`** readout, bridge-crossing thoughts, shelter evacuation paths, and follow-camera) plus pickable **colorful Filipino Jeepneys** & tricycles (stop dwell, bridge-centering lane taper, queueing, and arch-climbing pitch) seamlessly across all **9/9 bridges** on every barangay, alongside mixed harbor fleets, drifting clouds, circling birds, dusk fireflies, and pettable animals.
 
 ---
 
@@ -164,6 +164,8 @@ habagat-flood-playground/
 │   ├── foliageFactory.js           # Sculpted curved palms, puff-normal cloud trees, mangroves, bushes, boulders & grass
 │   ├── sim.js                      # Locked deterministic flood CA engine (matches Unity C#)
 │   ├── barangayData.js             # 4 sculpted barangay layouts, catalogs, swatches, boost calculator & readiness check
+│   ├── navGrid.js                  # Connected bridge-aware nav grids, deck height/slope sampler & zero-GC A*
+│   ├── placementUtils.js           # Shared evaluatePlacement validation, footprint radii & smart auto-orientation
 │   ├── buildingFactory.js          # Procedural 3D buildings (5 house variants), landmarks, props, residents, vehicles, fauna
 │   ├── blueprintData.js            # Starter & user-saved building blueprint library
 │   ├── questData.js                # 3 guided chapters, 4 Barangay Signature Directives & 12 Bayanihan Goals

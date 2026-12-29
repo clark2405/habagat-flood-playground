@@ -80,7 +80,7 @@ export const BARANGAYS = {
       { id: 2002, kind: "footbridge", x: 43.7, y: 47, rotation: 0, tier: 1, lengthScale: 3, variant: "bamboo", color: "#A8784C" },
       { id: 2003, kind: "footbridge", x: 27, y: 33.5, rotation: 90, tier: 1, lengthScale: 2, variant: "bamboo", color: "#A8784C" },
       { id: 2004, kind: "court", x: 80, y: 49, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#D2B28E" },
-      { id: 2005, kind: "shed", x: 42, y: 19, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
+      { id: 2005, kind: "shed", x: 42, y: 14, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
       { id: 2006, kind: "shed", x: 61, y: 45, rotation: 0, tier: 1, lengthScale: 1, variant: "concrete", color: "#B58554" },
       { id: 2007, kind: "rescue_dock", x: 44, y: 37, rotation: 0, tier: 1, lengthScale: 2, variant: "timber", color: "#4B9B96" },
       { id: 2008, kind: "retention_pond", x: 14, y: 18, rotation: 0, tier: 1, lengthScale: 2, variant: "park", color: "#4CB5B0" },
