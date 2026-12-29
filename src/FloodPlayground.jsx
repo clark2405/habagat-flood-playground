@@ -28,7 +28,6 @@ import {
   applyExtendedElementsToSim,
   applyBarangayStarterLayout,
   gradeTyphoonRun,
-  computeRoadFacingAngle,
   findMostAtRiskHouse,
   computeFloodReadiness,
   computeBarangayRating,
@@ -36,6 +35,7 @@ import {
   decodeFloat32Array,
   decodeUint8Array,
 } from "./barangayData";
+import { evaluatePlacement, computeSmartPlacementAngle } from "./placementUtils";
 import { createBarangayResidents } from "./residentData";
 import { evaluateQuests, QUEST_CHAPTERS } from "./questData";
 import { BARANGAY_DISPATCHES } from "./dispatchData";
@@ -317,6 +317,8 @@ export default function FloodPlayground() {
   const [mobileTemplateOpen, setMobileTemplateOpen] = useState(false);
   const [fiestaActive, setFiestaActive] = useState(false);
   const [hoverInfo, setHoverInfo] = useState(null);
+  const [placementPreview, setPlacementPreview] = useState(null);
+  const [pendingTouchPlace, setPendingTouchPlace] = useState(null);
   const [activeDispatch, setActiveDispatch] = useState(null);
   const [dispatchMoraleBonus, setDispatchMoraleBonus] = useState(0);
   const [reportCard, setReportCard] = useState(null);
@@ -696,33 +698,37 @@ export default function FloodPlayground() {
       const S = sim.current;
       const t = toolRef.current;
       if (!S) return;
-      const cellElev = S.elev[Math.max(0, Math.min(H - 1, gy)) * W + Math.max(0, Math.min(W - 1, gx))];
 
       if (t.startsWith("build:")) {
         const style = t.slice(6);
         const spec = BUILDING_CATALOG[style];
         if (!spec) return;
-        if (cellElev <= SEA_LEVEL) {
-          showToast("Raise land above sea level before placing buildings.");
-          return;
-        }
-        if (housesRef.current.some((h) => Math.hypot(h.x - gx, h.y - gy) < 2.1)) {
-          showToast("Too close to an existing building.");
-          return;
-        }
-        if (!sandboxMode && budgetRef.current < spec.cost) {
-          showToast(`Need ₱${spec.cost.toLocaleString()} — switch to Creative or pass a Signal test!`);
+        const tpl = templateHouse.style === style ? templateHouse : null;
+        const probe = createDefaultHouse(style, gx, gy, 0, tpl);
+        const check = evaluatePlacement({
+          sim: S,
+          kind: "house",
+          data: probe,
+          gx,
+          gy,
+          houses: housesRef.current,
+          elements: elementsRef.current,
+          autoFace: autoFaceStreet,
+          budget: budgetRef.current,
+          sandboxMode,
+        });
+        if (!check.valid) {
+          showToast(check.reason || "Cannot place building here.");
           return;
         }
         pushUndo();
         const id = ++nextIdRef.current;
-        const tpl = templateHouse.style === style ? templateHouse : null;
-        const autoRot = autoFaceStreet ? computeRoadFacingAngle(S, gx, gy, null) : null;
         const newHouse = createDefaultHouse(style, gx, gy, id, tpl);
-        if (autoRot !== null) newHouse.rotation = autoRot;
+        newHouse.rotation = check.effRot;
         setHouses((prev) => [...prev, newHouse]);
         if (!sandboxMode) setBudget((b) => b - spec.cost);
         setSelectedItem({ kind: "house", id });
+        setPendingTouchPlace(null);
         sound.playBuild();
         return;
       }
@@ -731,24 +737,31 @@ export default function FloodPlayground() {
         const kind = t.slice(5);
         const spec = ELEMENT_CATALOG[kind];
         if (!spec) return;
-        if (!spec.allowWater && cellElev <= SEA_LEVEL) {
-          showToast(`${spec.label} must be placed on dry ground.`);
-          return;
-        }
-        if (!sandboxMode && budgetRef.current < spec.cost) {
-          showToast(`Need ₱${spec.cost.toLocaleString()} — switch to Creative or pass a Signal test!`);
+        const probe = createDefaultElement(kind, gx, gy, 0, templateElement);
+        const check = evaluatePlacement({
+          sim: S,
+          kind: "element",
+          data: probe,
+          gx,
+          gy,
+          houses: housesRef.current,
+          elements: elementsRef.current,
+          autoFace: autoFaceStreet,
+          budget: budgetRef.current,
+          sandboxMode,
+        });
+        if (!check.valid) {
+          showToast(check.reason || `Cannot place ${spec.label} here.`);
           return;
         }
         pushUndo();
         const id = ++nextIdRef.current;
         const newEl = createDefaultElement(kind, gx, gy, id, templateElement);
-        if (autoFaceStreet && ["shed", "siren", "rescue_dock"].includes(kind)) {
-          const autoRot = computeRoadFacingAngle(S, gx, gy, null);
-          if (autoRot !== null) newEl.rotation = autoRot;
-        }
+        newEl.rotation = check.effRot;
         setElements((prev) => [...prev, newEl]);
         if (!sandboxMode) setBudget((b) => b - spec.cost);
         setSelectedItem({ kind: "element", id });
+        setPendingTouchPlace(null);
         sound.playBuild();
       }
     },
@@ -756,12 +769,42 @@ export default function FloodPlayground() {
   );
 
   const handleMoveSelected = useCallback((kind, id, x, y) => {
+    const S = sim.current;
     if (kind === "house") {
-      setHouses((prev) => prev.map((h) => (h.id === id ? { ...h, x, y } : h)));
+      setHouses((prev) =>
+        prev.map((h) => {
+          if (h.id !== id) return h;
+          const nextRot =
+            autoFaceStreet && S
+              ? computeSmartPlacementAngle(S, "house", h, x, y, h.rotation || 0).angle
+              : h.rotation;
+          return { ...h, x, y, rotation: nextRot };
+        })
+      );
     } else if (kind === "element") {
-      setElements((prev) => prev.map((el) => (el.id === id ? { ...el, x, y } : el)));
+      setElements((prev) =>
+        prev.map((el) => {
+          if (el.id !== id) return el;
+          const nextRot =
+            autoFaceStreet && S
+              ? computeSmartPlacementAngle(S, "element", el, x, y, el.rotation || 0).angle
+              : el.rotation;
+          return { ...el, x, y, rotation: nextRot };
+        })
+      );
     }
-  }, []);
+  }, [autoFaceStreet]);
+
+  const handleVehicleClick = useCallback(
+    (info) => {
+      if (!info) return;
+      sound.playPop(580);
+      const bridgeNote = info.onBridge ? " (crossing bridge!)" : "";
+      const route = info.route ? ` · ${info.route}` : "";
+      showToast(`${info.label}${route}${bridgeNote}`);
+    },
+    [showToast]
+  );
 
   const selectedHouseObj =
     selectedItem?.kind === "house" ? houses.find((h) => h.id === selectedItem.id) || null : null;
@@ -986,6 +1029,11 @@ export default function FloodPlayground() {
     setMobileTemplateOpen(false);
   }, [activeTab]);
 
+  useEffect(() => {
+    setPendingTouchPlace(null);
+    setPlacementPreview(null);
+  }, [tool, activeTab, uiMode]);
+
   const enterLiveMode = () => {
     setUiMode("live");
     setTool("select");
@@ -1181,9 +1229,11 @@ export default function FloodPlayground() {
         if (selectedHouseObj || selectedElementObj) {
           handlePanelRotate(45);
         } else if (isBuildingTool) {
+          setAutoFaceStreet(false);
           setTemplateHouse((prev) => ({ ...prev, rotation: ((prev.rotation || 0) + 45) % 360 }));
           sound.playPop(460);
         } else if (isElementTool) {
+          setAutoFaceStreet(false);
           setTemplateElement((prev) => ({ ...prev, rotation: ((prev.rotation || 0) + 45) % 360 }));
           sound.playPop(460);
         }
@@ -1194,6 +1244,7 @@ export default function FloodPlayground() {
       } else if (k === "v" || k === "escape") {
         setTool("select");
         setActiveTab("select");
+        setPendingTouchPlace(null);
         if (k === "escape") {
           setSelectedItem(null);
           setFollowResidentId(null);
@@ -1668,6 +1719,15 @@ export default function FloodPlayground() {
         }}
         onMoveSelected={handleMoveSelected}
         onPlaceItem={handlePlaceItem}
+        onPlacementPreview={setPlacementPreview}
+        pendingTouchPlacement={pendingTouchPlace}
+        onTouchPreview={(hit) => {
+          setPendingTouchPlace(hit);
+          sound.playUiTick();
+        }}
+        onVehicleClick={handleVehicleClick}
+        sandboxMode={sandboxMode}
+        budget={budget}
         onResidentStats={setResidentStats}
         onResidentInspect={setResidentInspect}
         onPetFauna={handlePetFauna}
@@ -2629,6 +2689,94 @@ export default function FloodPlayground() {
 
           {/* ── GROUP 4B (Bottom-Right): Unified Live/Build & Edit Dock ── */}
           <div id="build-dock-wrap" className="build-dock-wrap hud-interactive">
+            {uiMode === "build" && (isBuildingTool || isElementTool) && (() => {
+              const activeSpec = isBuildingTool
+                ? BUILDING_CATALOG[tool.slice(6)]
+                : ELEMENT_CATALOG[tool.slice(5)];
+              const placeLabel = placementPreview?.label || activeSpec?.short || activeSpec?.label || "Item";
+              const placeCost = placementPreview?.cost ?? activeSpec?.cost ?? 0;
+              const statusOk = placementPreview ? placementPreview.valid : true;
+              const statusText = placementPreview
+                ? placementPreview.valid
+                  ? placementPreview.bridgesWater
+                    ? "Spans canal"
+                    : placementPreview.autoFaced
+                    ? "Auto-aligned"
+                    : "Ready"
+                  : placementPreview.reason
+                : isMobileViewport
+                ? "Tap map to preview"
+                : "Hover map to place";
+              const curRot = placementPreview
+                ? placementPreview.effRot
+                : isBuildingTool
+                ? templateHouse.rotation || 0
+                : templateElement.rotation || 0;
+              return (
+                <div id="placement-bar" className="para-card placement-bar">
+                  <div className="placement-bar-info">
+                    <strong className="placement-item-lbl">
+                      {placeLabel}
+                      {!sandboxMode && placeCost > 0 && (
+                        <span className="placement-cost"> · ₱{placeCost.toLocaleString()}</span>
+                      )}
+                    </strong>
+                    <span
+                      id="placement-status-chip"
+                      className={`placement-status-chip ${placementPreview ? (statusOk ? "valid" : "invalid") : "idle"}`}
+                    >
+                      {placementPreview ? (statusOk ? "✓ " : "✕ ") : ""}
+                      {statusText}
+                    </span>
+                  </div>
+                  <div className="placement-bar-actions">
+                    <button
+                      id="btn-place-rotate"
+                      type="button"
+                      className="paper-pill drawer-pill"
+                      onClick={() => {
+                        setAutoFaceStreet(false);
+                        if (isBuildingTool) {
+                          setTemplateHouse((prev) => ({ ...prev, rotation: ((prev.rotation || 0) + 45) % 360 }));
+                        } else {
+                          setTemplateElement((prev) => ({ ...prev, rotation: ((prev.rotation || 0) + 45) % 360 }));
+                        }
+                        sound.playPop(460);
+                      }}
+                      title="Rotate preview +45° (R)"
+                    >
+                      <Icons.RotateCw style={{ width: 10, height: 10 }} /> {Math.round(curRot)}°
+                    </button>
+                    {pendingTouchPlace && (
+                      <>
+                        <button
+                          id="btn-place-confirm"
+                          type="button"
+                          className="paper-pill drawer-pill place-confirm-btn"
+                          disabled={placementPreview ? !placementPreview.valid : false}
+                          onClick={() => handlePlaceItem(pendingTouchPlace.gx, pendingTouchPlace.gy)}
+                        >
+                          <Icons.Check style={{ width: 10, height: 10 }} /> Place
+                        </button>
+                        <button
+                          id="btn-place-cancel"
+                          type="button"
+                          className="pm-icon-btn sm"
+                          style={{ width: 22, height: 22 }}
+                          onClick={() => {
+                            setPendingTouchPlace(null);
+                            sound.playUiTick();
+                          }}
+                          title="Cancel touch preview"
+                        >
+                          <Icons.X style={{ width: 11, height: 11 }} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             {uiMode === "build" && activeTab !== "select" && (
               <div id="catalog-drawer" className="para-card catalog-drawer">
                 <div className="drawer-toolbar">
@@ -2668,6 +2816,22 @@ export default function FloodPlayground() {
                             title="Spline Path — drag to preview curved road, dike, or canal before committing"
                           >
                             <Icons.Route style={{ width: 10, height: 10 }} /> Spline
+                          </button>
+                          <button
+                            id="btn-quick-bridge"
+                            type="button"
+                            className="paper-pill drawer-pill quick-bridge-pill"
+                            onClick={() => {
+                              setSelectedItem(null);
+                              setActiveTab("defense");
+                              setDefenseCategory("all");
+                              setTemplateElement(createDefaultElement("footbridge", 0, 0, 0));
+                              setTool("elem:footbridge");
+                              sound.playPop(500);
+                            }}
+                            title="Jump straight to Canal Footbridge to connect roads across water"
+                          >
+                            Bridge →
                           </button>
                         </div>
                         <span className="drawer-inline-lbl">

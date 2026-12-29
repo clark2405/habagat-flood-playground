@@ -1415,6 +1415,24 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   transition: width 260ms ease, background 260ms ease;
 }
 
+.res-trip-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  background: #F4FAF9;
+  border: 1.5px solid #B4DDD9;
+}
+
+.res-trip-val {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent-teal-deep);
+  line-height: 1.25;
+}
+
 .res-home-row {
   display: flex;
   align-items: center;
@@ -2007,7 +2025,7 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
 
 .paramaker-panel {
   top: 58px;
-  max-height: calc(100dvh - 280px);
+  max-height: calc(100dvh - 304px);
 }
 
 /* ── GROUP 1: Unified Barangay & Community Status Card ─────── */
@@ -2604,9 +2622,108 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   flex-shrink: 0;
 }
 
+/* ── Active Placement Bar (above catalog drawer) ──────────── */
+.placement-bar {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: rgba(250, 245, 236, 0.98);
+  max-width: 100%;
+}
+
+.placement-bar-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.placement-item-lbl {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.placement-cost {
+  color: var(--ink-muted);
+  font-weight: 800;
+}
+
+.placement-status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-heading);
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1.5px solid var(--line);
+}
+
+.placement-status-chip.valid {
+  background: #E2F2F0;
+  color: #246864;
+  border-color: #B4DDD9;
+}
+
+.placement-status-chip.invalid {
+  background: #FCE6E1;
+  color: #B03F29;
+  border-color: #F0C0B5;
+}
+
+.placement-status-chip.idle {
+  background: var(--paper-soft);
+  color: var(--ink-muted);
+}
+
+.placement-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.place-confirm-btn {
+  background: var(--accent-teal);
+  color: #FFFFFF;
+  border-color: var(--accent-teal-deep);
+  box-shadow: 0 2px 0 var(--accent-teal-deep);
+}
+
+.place-confirm-btn:hover:not(:disabled) {
+  background: #4C9B97;
+  color: #FFFFFF;
+}
+
+.place-confirm-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.quick-bridge-pill {
+  background: #E2F2F0;
+  color: #246864;
+  border-color: #B4DDD9;
+}
+
+.quick-bridge-pill:hover {
+  background: #CBE8E4;
+}
+
 /* ── GROUP 2: Focused Next Goal & Neighbor Requests Card ───── */
 .task-tracker-card {
-  width: 274px;
+  width: 302px;
   max-width: calc(100vw - 28px);
   padding: 6px 8px;
   border-radius: var(--radius-lg);
@@ -2625,9 +2742,10 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
 .task-chapter-label {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .group-tag {
@@ -2647,10 +2765,11 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   font-size: 9px;
   font-weight: 800;
   color: #246864;
+  flex-shrink: 0;
 }
 
 .task-head-pill {
-  padding: 2px 6px;
+  padding: 2px 5px;
   font-size: 9.5px;
   gap: 3px;
 }
@@ -3057,7 +3176,7 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   }
   .paramaker-panel {
     top: 58px;
-    max-height: calc(100dvh - 280px);
+    max-height: calc(100dvh - 304px);
   }
   .lens-legend {
     top: 62px;
@@ -3306,6 +3425,18 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
     gap: 5px;
   }
 
+  .placement-bar {
+    align-self: stretch;
+    width: 100%;
+    padding: 5px 8px;
+    gap: 6px;
+    border-radius: 13px;
+  }
+
+  .placement-status-chip {
+    max-width: 140px;
+  }
+
   .catalog-drawer {
     padding: 6px 8px 7px;
     border-radius: 15px;
@@ -3512,6 +3643,14 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   .build-dock-wrap {
     width: auto;
     min-width: 0;
+  }
+
+  .placement-bar {
+    position: fixed;
+    left: 8px;
+    bottom: calc(146px + env(safe-area-inset-bottom));
+    z-index: 37;
+    max-width: calc(100vw - 16px);
   }
 
   .catalog-drawer {

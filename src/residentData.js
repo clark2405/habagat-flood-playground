@@ -74,6 +74,8 @@ export function computeResidentThought(profile, liveState = {}, context = {}) {
     evacuating = false,
     sheltered = false,
     nearLandmark = null,
+    onBridge = false,
+    destinationName = "",
   } = liveState;
   const {
     storm = false,
@@ -102,6 +104,13 @@ export function computeResidentThought(profile, liveState = {}, context = {}) {
     thought = storm
       ? "Heading straight to the nearest dry shelter — hold onto your salakot!"
       : "Water is creeping up the street. Better move to higher ground!";
+  } else if (onBridge) {
+    status = "Crossing Bridge";
+    statusColor = "#3F8783";
+    moodScore = Math.min(100, morale + 7);
+    thought = destinationName
+      ? `Great view over the water while crossing the bridge to ${destinationName}!`
+      : "Love taking the arched bridge over the canal — saves such a long detour.";
   } else if (waterDepth > 0.08) {
     status = "Wading";
     statusColor = "#C98718";

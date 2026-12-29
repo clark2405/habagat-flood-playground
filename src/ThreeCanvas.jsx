@@ -14,8 +14,15 @@ import {
   ELEMENT_CATALOG,
   houseSignature,
   elementSignature,
-  computeRoadFacingAngle,
 } from "./barangayData";
+import {
+  buildNavGrids,
+  sampleBridgeDeck,
+  getBridgeMetrics,
+  findGridPath,
+  findNearestCell,
+} from "./navGrid";
+import { evaluatePlacement } from "./placementUtils";
 import {
   createSwatchMaterialGetter,
   buildParametricBuilding,
@@ -382,6 +389,12 @@ export default function ThreeCanvas({
   onSelect,
   onMoveSelected,
   onPlaceItem,
+  onPlacementPreview,
+  pendingTouchPlacement = null,
+  onTouchPreview,
+  onVehicleClick,
+  sandboxMode = true,
+  budget = 0,
   onResidentStats,
   onResidentInspect,
   onPetFauna,
@@ -424,6 +437,9 @@ export default function ThreeCanvas({
   const focusTargetRef = useRef(focusTarget);
   const selectedRef = useRef(selectedItem);
   const ghostSpecRef = useRef(ghostSpec);
+  const pendingTouchPlacementRef = useRef(pendingTouchPlacement);
+  const sandboxModeRef = useRef(sandboxMode);
+  const budgetRef = useRef(budget);
   const fiestaActiveRef = useRef(fiestaActive);
   const onPaintRef = useRef(onPaint);
   const onCommitPathRef = useRef(onCommitPath);
@@ -431,6 +447,9 @@ export default function ThreeCanvas({
   const onSelectRef = useRef(onSelect);
   const onMoveSelectedRef = useRef(onMoveSelected);
   const onPlaceItemRef = useRef(onPlaceItem);
+  const onPlacementPreviewRef = useRef(onPlacementPreview);
+  const onTouchPreviewRef = useRef(onTouchPreview);
+  const onVehicleClickRef = useRef(onVehicleClick);
   const onResidentStatsRef = useRef(onResidentStats);
   const onResidentInspectRef = useRef(onResidentInspect);
   const onPetFaunaRef = useRef(onPetFauna);
@@ -471,6 +490,9 @@ export default function ThreeCanvas({
   focusTargetRef.current = focusTarget;
   selectedRef.current = selectedItem;
   ghostSpecRef.current = ghostSpec;
+  pendingTouchPlacementRef.current = pendingTouchPlacement;
+  sandboxModeRef.current = sandboxMode;
+  budgetRef.current = budget;
   fiestaActiveRef.current = fiestaActive;
   onPaintRef.current = onPaint;
   onCommitPathRef.current = onCommitPath;
@@ -478,6 +500,9 @@ export default function ThreeCanvas({
   onSelectRef.current = onSelect;
   onMoveSelectedRef.current = onMoveSelected;
   onPlaceItemRef.current = onPlaceItem;
+  onPlacementPreviewRef.current = onPlacementPreview;
+  onTouchPreviewRef.current = onTouchPreview;
+  onVehicleClickRef.current = onVehicleClick;
   onResidentStatsRef.current = onResidentStats;
   onResidentInspectRef.current = onResidentInspect;
   onPetFaunaRef.current = onPetFauna;
@@ -1567,6 +1592,76 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     ghostBoostRing.renderOrder = 4;
     scene.add(ghostBoostRing);
 
+    const ghostPadGroup = new THREE.Group();
+    ghostPadGroup.visible = false;
+    scene.add(ghostPadGroup);
+
+    const ghostFootprintRingMat = new THREE.MeshBasicMaterial({
+      color: 0x3ba99c,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ghostFootprintRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.84, 1.0, 40).rotateX(-Math.PI / 2),
+      ghostFootprintRingMat
+    );
+    ghostFootprintRing.renderOrder = 6;
+    ghostPadGroup.add(ghostFootprintRing);
+
+    const ghostFootprintDiscMat = new THREE.MeshBasicMaterial({
+      color: 0x3ba99c,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ghostFootprintDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.86, 40).rotateX(-Math.PI / 2),
+      ghostFootprintDiscMat
+    );
+    ghostFootprintDisc.renderOrder = 5;
+    ghostPadGroup.add(ghostFootprintDisc);
+
+    const ghostArrowShape = new THREE.Shape();
+    ghostArrowShape.moveTo(0, 0.58);
+    ghostArrowShape.lineTo(-0.4, -0.18);
+    ghostArrowShape.lineTo(0, -0.02);
+    ghostArrowShape.lineTo(0.4, -0.18);
+    ghostArrowShape.closePath();
+    const ghostFrontArrow = new THREE.Mesh(
+      new THREE.ShapeGeometry(ghostArrowShape).rotateX(Math.PI / 2),
+      ghostFootprintRingMat
+    );
+    ghostFrontArrow.position.set(0, 0.05, 2.2);
+    ghostFrontArrow.renderOrder = 7;
+    ghostPadGroup.add(ghostFrontArrow);
+
+    const ghostBridgePadGeo = new THREE.RingGeometry(0.55, 0.95, 24).rotateX(-Math.PI / 2);
+    const ghostBridgeEndAMat = new THREE.MeshBasicMaterial({
+      color: 0x3ba99c,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ghostBridgeEndBMat = new THREE.MeshBasicMaterial({
+      color: 0x3ba99c,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ghostBridgeEndA = new THREE.Mesh(ghostBridgePadGeo, ghostBridgeEndAMat);
+    ghostBridgeEndA.visible = false;
+    ghostBridgeEndA.renderOrder = 7;
+    ghostPadGroup.add(ghostBridgeEndA);
+    const ghostBridgeEndB = new THREE.Mesh(ghostBridgePadGeo, ghostBridgeEndBMat);
+    ghostBridgeEndB.visible = false;
+    ghostBridgeEndB.renderOrder = 7;
+    ghostPadGroup.add(ghostBridgeEndB);
+
     // 13d. Data Lens Overlay & Selected Resident Ring & Build Puff Pool
     const overlayGroup = new THREE.Group();
     overlayGroup.visible = false;
@@ -1626,6 +1721,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       selectionGroup,
       ghostGroup,
       ghostBoostRing,
+      ghostPadGroup,
       overlayGroup,
       residentRing,
       puffGroup,
@@ -3078,39 +3174,64 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     }
 
     const vehicles = [];
-    const vehicleSpecs = [
-      { kind: "jeepney", body: "#E06D53", stripe: "#4B9B96", speed: 2.6, stormSpeed: 1.2 },
-      { kind: "jeepney", body: "#4B9B96", stripe: "#E9B44C", speed: 2.4, stormSpeed: 1.15 },
-      { kind: "trike", body: "#E06D53", speed: 3.2, stormSpeed: 1.4 },
-      { kind: "trike", body: "#E9B44C", speed: 3.0, stormSpeed: 1.35 },
-    ];
+    const vehicleSpecs = presetType === "island"
+      ? [
+          { kind: "jeepney", label: "Bay Jeepney #1", body: "#E06D53", stripe: "#4B9B96", speed: 2.8, stormSpeed: 1.35 },
+          { kind: "trike", label: "Tricycle #1", body: "#E06D53", speed: 3.3, stormSpeed: 1.5 },
+          { kind: "trike", label: "Tricycle #2", body: "#E9B44C", speed: 3.1, stormSpeed: 1.45 },
+          { kind: "trike", label: "Tricycle #3", body: "#5AA8A4", speed: 3.2, stormSpeed: 1.45 },
+        ]
+      : [
+          { kind: "jeepney", label: "Barangay Jeepney #1", body: "#E06D53", stripe: "#4B9B96", speed: 2.8, stormSpeed: 1.35 },
+          { kind: "jeepney", label: "Barangay Jeepney #2", body: "#4B9B96", stripe: "#E9B44C", speed: 2.6, stormSpeed: 1.25 },
+          { kind: "trike", label: "Tricycle #1", body: "#E06D53", speed: 3.4, stormSpeed: 1.55 },
+          { kind: "trike", label: "Tricycle #2", body: "#E9B44C", speed: 3.2, stormSpeed: 1.45 },
+          { kind: "trike", label: "Tricycle #3", body: "#5AA8A4", speed: 3.1, stormSpeed: 1.4 },
+        ];
     for (let v = 0; v < vehicleSpecs.length; v++) {
       const sp = vehicleSpecs[v];
       const vm =
         sp.kind === "jeepney"
           ? buildJeepneyMesh(factoryMats, sp.body, sp.stripe)
           : buildTricycleMesh(factoryMats, sp.body);
+      vm.userData = { pickKind: "vehicle", pickId: v };
+      vm.traverse((child) => {
+        if (child.isMesh) {
+          child.userData = { pickKind: "vehicle", pickId: v };
+        }
+      });
       vm.visible = false;
       vehicleGroup.add(vm);
       vehicles.push({
+        id: v,
+        label: sp.label,
         mesh: vm,
         kind: sp.kind,
         speed: sp.speed,
         stormSpeed: sp.stormSpeed,
-        gx: -1,
-        gy: -1,
-        tx: -1,
-        ty: -1,
-        px: 0,
-        py: 0,
-        prog: 1,
-        headingX: 1,
-        headingY: 0,
+        x: -1,
+        y: -1,
+        path: null,
+        pathIdx: 0,
+        stopWait: v * 0.35,
+        destName: "",
+        originName: "",
+        routeLabel: "",
+        onBridge: false,
+        inBridgeTrip: false,
+        tripCrossesBridge: false,
+        crossedBridges: 0,
+        curYaw: 0,
+        curPitch: 0,
+        init: false,
       });
     }
-    let lastRoadRefresh = -5;
-    let cachedRoadSet = new Set();
-    let cachedRoadList = [];
+    let lastNavRefresh = -10;
+    let lastNavSig = "";
+    let navState = null;
+    let lastNavDebugReport = -1;
+    let lastPlacementPreviewReport = -1;
+    let lastPlacementPreviewKey = "";
     const _tgtCloud = new THREE.Color();
 
     // Pooled 3D Hydro Flow chevrons (flat V-arrow pointing along +Z local)
@@ -3183,12 +3304,15 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
         const hy = Math.max(0, Math.min(H - 1, Math.floor(hh.y)));
         return (simRef.current?.elev?.[hy * W + hx] ?? 1.0) > 0.45;
       });
-      const homePick = dryHomes.length ? dryHomes[r % dryHomes.length] : { x: 30, y: 26 };
-      const sx = Math.max(4, Math.min(W - 5, homePick.x + (residentRng() - 0.5) * 2.2));
-      const sy = Math.max(4, Math.min(H - 5, homePick.y + (residentRng() - 0.5) * 2.2));
+      const homePick =
+        (profile.homeId && (housesRef.current || []).find((hh) => hh.id === profile.homeId)) ||
+        (dryHomes.length ? dryHomes[r % dryHomes.length] : { x: 30, y: 26 });
+      const sx = Math.max(4, Math.min(W - 5, homePick.x + (residentRng() - 0.5) * 1.8));
+      const sy = Math.max(4, Math.min(H - 5, homePick.y + (residentRng() - 0.5) * 1.8));
       residents.push({
         id: profile.id,
         profile,
+        homeId: homePick.id || profile.homeId || null,
         mesh,
         umb: mesh.getObjectByName("umbrella"),
         dot: mesh.getObjectByName("statusDot"),
@@ -3196,10 +3320,20 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
         y: sy,
         tx: sx,
         ty: sy,
-        wait: residentRng() * 1.5,
+        path: null,
+        pathIdx: 0,
+        destName: "",
+        destKind: "",
+        activity: "At Home",
+        legIdx: r % 3,
+        wait: residentRng() * 0.9,
         phase: residentRng() * Math.PI * 2,
+        laneOffset: ((r % 2 === 0 ? 1 : -1) * (0.22 + (r % 3) * 0.12)),
         evacuating: false,
         sheltered: false,
+        onBridge: false,
+        inBridgeTrip: false,
+        crossedBridges: 0,
         nearLandmark: null,
       });
     }
@@ -4988,24 +5122,71 @@ transformed.x += mBend;`
         warmLightB.intensity = THREE.MathUtils.lerp(warmLightB.intensity, 0, 0.08);
       }
 
-      // Animate Named Barangay Residents ("Kapitbahay")
+      // Refresh connected pedestrian & road navigation grids when layout changes or every ~1.2s
+      const navSig = `${liveHouses.length}:${liveElems.length}:${liveElems.map((e) => (e.kind === "footbridge" ? `${e.id}@${e.x.toFixed(1)},${e.y.toFixed(1)},${e.rotation || 0},${e.lengthScale || 1},${e.variant || ""}` : e.kind === "floodgate" ? `${e.id}:${e.gateOpen ? 1 : 0}` : "")).join("|")}`;
+      if (!navState || navSig !== lastNavSig || time - lastNavRefresh > 1.2) {
+        lastNavRefresh = time;
+        lastNavSig = navSig;
+        navState = buildNavGrids(sim, liveHouses, liveElems, W, H, SEA_LEVEL);
+      }
+      let astarBudget = 4;
+
+      // Helper: readable short label for any house or element destination
+      const labelForHouse = (h) => h?.name || BUILDING_CATALOG[h?.style]?.short || "Neighborhood Home";
+      const labelForElem = (el) => ELEMENT_CATALOG[el?.kind]?.label || el?.kind || "Plaza";
+      const elevAtGridFast = (gx, gy) => {
+        const ix = Math.max(0, Math.min(W - 1, Math.floor(gx)));
+        const iy = Math.max(0, Math.min(H - 1, Math.floor(gy)));
+        return elev[iy * W + ix];
+      };
+      const isNearAnyBridge = (gx, gy) => {
+        for (let bi = 0; bi < navState.bridges.length; bi++) {
+          const b = navState.bridges[bi];
+          if (Math.hypot(gx - b.el.x, gy - b.el.y) < b.halfReach + 2.5) return true;
+        }
+        return false;
+      };
+
+      // Animate Named Barangay Residents ("Kapitbahay") with A* bridge-aware routines
       const shelters = [];
-      const hangouts = [];
+      const destPool = [];
       for (const h of liveHouses) {
         const spec = BUILDING_CATALOG[h.style];
         const hw = waterAtGrid(h.x, h.y);
         if (spec?.isShelter && hw <= 0.08 + (h.stilts || 0) * 0.3) {
-          shelters.push({ x: h.x, y: h.y, kind: h.style });
+          shelters.push({ x: h.x, y: h.y, kind: h.style, name: labelForHouse(h) });
         }
-        if (hw <= 0.04) {
-          hangouts.push({ x: h.x, y: h.y, kind: h.style, weight: h.style === "palengke" ? 2.5 : h.style === "store" ? 2 : 1 });
+        if (hw <= 0.04 && elevAtGridFast(h.x, h.y) > SEA_LEVEL + 0.18) {
+          destPool.push({
+            id: `h-${h.id}`,
+            x: h.x,
+            y: h.y,
+            kind: h.style,
+            name: labelForHouse(h),
+            roleMatch:
+              h.style === "palengke"
+                ? "Market|Vendor|Cook"
+                : h.style === "panaderya"
+                ? "Baker|Coffee"
+                : h.style === "clinic"
+                ? "Health|Nurse"
+                : h.style === "school"
+                ? "Teacher"
+                : h.style === "hall"
+                ? "Kagawad|Tanod|Engineer"
+                : h.style === "chapel"
+                ? "Choir|Teacher"
+                : "",
+            weight: h.style === "palengke" || h.style === "panaderya" || h.style === "store" ? 2.5 : 1.5,
+          });
         }
       }
       const sirens = [];
       for (const el of liveElems) {
         if (el.kind === "siren") sirens.push(el);
         else if (el.kind === "rescue_dock") {
-          shelters.push({ x: el.x, y: el.y, kind: "rescue_dock" });
+          shelters.push({ x: el.x, y: el.y, kind: "rescue_dock", name: "Rescue Bangka Pier" });
+          destPool.push({ id: `e-${el.id}`, x: el.x, y: el.y, kind: "rescue_dock", name: "Rescue Pier", roleMatch: "Fisher|Carpenter", weight: 2 });
         } else if (
           (el.kind === "shed" ||
             el.kind === "court" ||
@@ -5015,47 +5196,102 @@ transformed.x += mBend;`
             el.kind === "jeepney_stop") &&
           waterAtGrid(el.x, el.y) <= 0.04
         ) {
-          hangouts.push({ x: el.x, y: el.y, kind: el.kind, weight: el.kind === "retention_pond" ? 2 : 3 });
+          destPool.push({
+            id: `e-${el.id}`,
+            x: el.x,
+            y: el.y,
+            kind: el.kind,
+            name: labelForElem(el),
+            roleMatch:
+              el.kind === "court"
+                ? "Basketball"
+                : el.kind === "jeepney_stop" || el.kind === "shed"
+                ? "Driver|Commut"
+                : el.kind === "retention_pond"
+                ? "Mangrove|Florist|Engineer"
+                : "",
+            weight: el.kind === "jeepney_stop" || el.kind === "court" || el.kind === "boardwalk_pier" ? 3 : 2,
+          });
         }
       }
-
-      const liveElemsRes = elementsRef.current || [];
-      const isWalkable = (gx, gy) =>
-        elevAtW(gx - W / 2 + 0.5, gy - H / 2 + 0.5) > 0.35 ||
-        liveElemsRes.some(
-          (el) => el.kind === "footbridge" && Math.abs(gx - el.x) < 6.2 && Math.abs(gy - el.y) < 1.8
-        );
-      const dryHangouts = hangouts.filter(
-        (ho) => elevAtW(ho.x - W / 2 + 0.5, ho.y - H / 2 + 0.5) > 0.45
-      );
-      const dryHouseList = (housesRef.current || []).filter(
-        (hh) => elevAtW(hh.x - W / 2 + 0.5, hh.y - H / 2 + 0.5) > 0.45
-      );
 
       const sel = selectedRef.current;
       let evacCount = 0;
       let shelteredCount = 0;
       let selectedResObj = null;
+
+      const pickResidentGoal = (r, idx) => {
+        const myCell = findNearestCell(navState.pedCost, navState.pedComp, 0, W, H, r.x, r.y, 6);
+        const myComp = myCell ? navState.pedComp[myCell.idx] : 0;
+        const reachable = destPool.filter((d) => {
+          if (Math.hypot(d.x - r.x, d.y - r.y) < 3.0) return false;
+          if (!myComp) return true;
+          const dc = findNearestCell(navState.pedCost, navState.pedComp, myComp, W, H, d.x, d.y, 5);
+          return Boolean(dc);
+        });
+        if (!reachable.length) return null;
+
+        const leg = r.legIdx % 3;
+        r.legIdx = (r.legIdx + 1) % 3;
+        const home = r.homeId ? liveHouses.find((h) => h.id === r.homeId) : null;
+        if (leg === 2 && home && Math.hypot(home.x - r.x, home.y - r.y) >= 4.0) {
+          return { x: home.x, y: home.y, kind: "home", name: labelForHouse(home), activity: "Heading Home" };
+        }
+        if (leg === 0 && r.profile?.role) {
+          const roleMatches = reachable.filter((d) => d.roleMatch && new RegExp(d.roleMatch, "i").test(r.profile.role));
+          if (roleMatches.length) {
+            const pick = roleMatches[(idx + Math.floor(time * 0.25)) % roleMatches.length];
+            return { ...pick, activity: "Going to Work" };
+          }
+        }
+        // Favor destinations on the opposite side of any bridge so residents visibly cross canals & rivers!
+        const crossBridgeCands = navState.bridges.length
+          ? reachable.filter((d) => {
+              const dist = Math.hypot(d.x - r.x, d.y - r.y);
+              if (dist < 11) return false;
+              const midX = (d.x + r.x) * 0.5;
+              const midY = (d.y + r.y) * 0.5;
+              return elevAtGridFast(midX, midY) <= SEA_LEVEL + 0.05;
+            })
+          : [];
+        if (crossBridgeCands.length && (idx + Math.floor(time * 0.3 + r.legIdx)) % 2 === 0) {
+          const pick = crossBridgeCands[(idx * 3 + Math.floor(time * 0.4)) % crossBridgeCands.length];
+          return { ...pick, activity: "Visiting" };
+        }
+        const farCands = reachable.filter((d) => Math.hypot(d.x - r.x, d.y - r.y) >= 10);
+        const pool = farCands.length ? farCands : reachable;
+        const pick = pool[(idx * 7 + Math.floor(time * 0.55) + r.legIdx * 3) % pool.length];
+        const act =
+          pick.kind === "palengke" || pick.kind === "store"
+            ? "Shopping"
+            : pick.kind === "panaderya"
+            ? "Bakery Run"
+            : pick.kind === "court"
+            ? "Playing Ball"
+            : pick.kind === "jeepney_stop" || pick.kind === "shed"
+            ? "Catching a Ride"
+            : pick.kind === "boardwalk_pier" || pick.kind === "plaza_gazebo"
+            ? "Strolling"
+            : "Visiting";
+        return { ...pick, activity: act };
+      };
+
       for (let i = 0; i < residents.length; i++) {
         const r = residents[i];
-        if (!isWalkable(r.x, r.y) && dryHouseList.length) {
-          let nearestH = dryHouseList[0];
-          let nearestD = Infinity;
-          for (const hh of dryHouseList) {
-            const dd = Math.hypot(hh.x - r.x, hh.y - r.y);
-            if (dd < nearestD) { nearestD = dd; nearestH = hh; }
-          }
-          r.x = nearestH.x;
-          r.y = nearestH.y;
-          r.tx = nearestH.x;
-          r.ty = nearestH.y;
+        const groundCheck = sampleBridgeDeck(r.x, r.y, elevAtGridFast(r.x, r.y), navState.bridges, elevAtGridFast, SEA_LEVEL);
+        if (!groundCheck.onBridge && elevAtGridFast(r.x, r.y) <= SEA_LEVEL + 0.05 && liveHouses.length) {
+          const fallbackH = liveHouses.find((h) => elevAtGridFast(h.x, h.y) > SEA_LEVEL + 0.2) || liveHouses[0];
+          r.x = fallbackH.x;
+          r.y = fallbackH.y;
+          r.path = null;
+          r.pathIdx = 0;
         }
-        const localW = waterAtGrid(r.x, r.y);
+        const localW = groundCheck.onBridge ? 0 : waterAtGrid(r.x, r.y);
         const nearSiren = sirens.some((s) => Math.hypot(s.x - r.x, s.y - r.y) <= 18);
         const wantEvac = isStorm || currentRainVal >= 6 || localW > 0.03 || (nearSiren && (currentRainVal >= 3 || localW > 0.01));
 
         let nearLandmark = null;
-        for (const ho of hangouts) {
+        for (const ho of destPool) {
           if (
             Math.hypot(ho.x - r.x, ho.y - r.y) <= 4.5 &&
             [
@@ -5078,9 +5314,10 @@ transformed.x += mBend;`
           }
         }
         r.nearLandmark = nearLandmark;
-
         r.umb.visible = hasRain;
+
         if (wantEvac) {
+          const wasEvac = r.evacuating;
           r.evacuating = true;
           evacCount++;
           let best = null;
@@ -5090,65 +5327,124 @@ transformed.x += mBend;`
             if (d < bestDist) { bestDist = d; best = sh; }
           }
           if (best) {
-            r.tx = best.x;
-            r.ty = best.y;
-            r.sheltered = bestDist < 2.4;
+            r.sheltered = bestDist < 2.6;
             if (r.sheltered) shelteredCount++;
+            r.activity = r.sheltered ? "Sheltered" : "Evacuating";
+            r.destName = best.name;
+            if (!r.sheltered && astarBudget > 0 && (!wasEvac || !r.path || r.pathIdx >= r.path.length)) {
+              astarBudget--;
+              const resPath = findGridPath(navState.pedCost, navState.bridgeMask, W, H, r.x, r.y, best.x, best.y, {
+                allowDiag: true,
+                snapRadius: 5,
+                maxExpansions: 2800,
+              });
+              r.path = resPath?.path || null;
+              r.pathIdx = resPath?.path?.length > 1 ? 1 : 0;
+              r.tx = best.x;
+              r.ty = best.y;
+            }
           } else {
             r.sheltered = false;
-            r.tx = 48;
-            r.ty = 26;
+            r.activity = "Seeking High Ground";
+            r.destName = "High Ground";
           }
         } else {
-          r.evacuating = false;
-          r.sheltered = false;
-          const dTgt = Math.hypot(r.tx - r.x, r.ty - r.y);
-          if (dTgt < 0.8 || r.wait <= 0) {
+          if (r.evacuating) {
+            r.evacuating = false;
+            r.sheltered = false;
+            r.path = null;
+            r.pathIdx = 0;
+            r.wait = 0.2;
+          }
+          const hasPath = r.path && r.pathIdx < r.path.length;
+          if (!hasPath) {
             if (r.wait > 0) {
               r.wait -= dt;
-            } else if (dryHangouts.length) {
-              const pick = dryHangouts[(i * 7 + Math.floor(time * 0.5)) % dryHangouts.length];
-              let chosenX = pick.x;
-              let chosenY = pick.y;
-              for (let aIdx = 0; aIdx < 6; aIdx++) {
-                const ang = ((i * 1.9 + time * 0.13 + aIdx * 1.047) % (Math.PI * 2));
-                const cx = Math.max(4, Math.min(W - 5, pick.x + Math.cos(ang) * 2.1));
-                const cy = Math.max(4, Math.min(H - 5, pick.y + Math.sin(ang) * 2.1));
-                if (isWalkable(cx, cy)) {
-                  chosenX = cx;
-                  chosenY = cy;
-                  break;
+              if (r.wait <= 0 && !r.destName) r.activity = "At Home";
+            } else if (astarBudget > 0 && destPool.length) {
+              const goal = pickResidentGoal(r, i);
+              if (goal) {
+                astarBudget--;
+                const resPath = findGridPath(navState.pedCost, navState.bridgeMask, W, H, r.x, r.y, goal.x, goal.y, {
+                  allowDiag: true,
+                  snapRadius: 5,
+                  maxExpansions: 2600,
+                });
+                if (resPath && resPath.path.length > 1) {
+                  r.path = resPath.path;
+                  r.pathIdx = 1;
+                  r.tx = goal.x;
+                  r.ty = goal.y;
+                  r.destName = goal.name;
+                  r.destKind = goal.kind;
+                  r.activity = goal.activity;
+                  r.tripCrossesBridge = resPath.crossesBridge;
+                } else {
+                  r.wait = 1.2 + (i % 4) * 0.4;
                 }
+              } else {
+                r.wait = 1.5;
               }
-              r.tx = chosenX;
-              r.ty = chosenY;
-              r.wait = 1.6 + (i % 5) * 0.65;
             }
           }
         }
 
-        const dx = r.tx - r.x;
-        const dy = r.ty - r.y;
-        const dist = Math.hypot(dx, dy);
-        const speed = r.evacuating ? 4.8 : 1.75;
-        if (dist > 0.25) {
-          const stepLen = Math.min(dist, speed * dt);
-          const nx = r.x + (dx / dist) * stepLen;
-          const ny = r.y + (dy / dist) * stepLen;
-          if (!r.evacuating && !isWalkable(nx, ny)) {
-            r.wait = 0;
-            r.tx = r.x;
-            r.ty = r.y;
+        // Advance along A* waypoints (or gentle direct evac fallback if isolated)
+        let moving = false;
+        const speed = r.evacuating ? 4.4 : 2.15;
+        if (!r.sheltered && r.path && r.pathIdx < r.path.length) {
+          const wp = r.path[r.pathIdx];
+          let targetX = wp.x;
+          let targetY = wp.y;
+          // Apply tiny personal lane offset on streets, tapering to 0 on bridges
+          if (!wp.onBridge && !isNearAnyBridge(wp.x, wp.y)) {
+            const pdx = wp.x - r.x;
+            const pdy = wp.y - r.y;
+            const plen = Math.hypot(pdx, pdy);
+            if (plen > 0.2) {
+              targetX += (-pdy / plen) * r.laneOffset;
+              targetY += (pdx / plen) * r.laneOffset;
+            }
+          }
+          const dx = targetX - r.x;
+          const dy = targetY - r.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 0.48) {
+            r.pathIdx++;
+            if (r.pathIdx >= r.path.length) {
+              r.wait = 2.0 + (i % 5) * 0.65;
+              r.inBridgeTrip = false;
+              r.activity = r.destKind === "home" ? "At Home" : r.destKind ? `At ${r.destName}` : "Resting";
+            }
           } else {
-            r.x = nx;
-            r.y = ny;
+            moving = true;
+            const stepLen = Math.min(dist, speed * dt);
+            r.x += (dx / dist) * stepLen;
+            r.y += (dy / dist) * stepLen;
+            r.mesh.rotation.y = Math.atan2(dx, dy);
+          }
+        } else if (r.evacuating && !r.sheltered) {
+          const dx = r.tx - r.x;
+          const dy = r.ty - r.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 0.35) {
+            moving = true;
+            const stepLen = Math.min(dist, speed * dt);
+            r.x += (dx / dist) * stepLen;
+            r.y += (dy / dist) * stepLen;
             r.mesh.rotation.y = Math.atan2(dx, dy);
           }
         }
+
         const wx = r.x - W / 2 + 0.5;
         const wz = r.y - H / 2 + 0.5;
-        const ry = Math.max(SEA_LEVEL + 0.05, elevAtW(wx, wz));
-        const bob = dist > 0.25 ? Math.abs(Math.sin(time * (r.evacuating ? 11 : 6) + r.phase)) * 0.12 : 0;
+        const deck = sampleBridgeDeck(r.x, r.y, elevAtW(wx, wz), navState.bridges, elevAtGridFast, SEA_LEVEL);
+        if (deck.onBridge && !r.onBridge) {
+          r.crossedBridges++;
+        }
+        r.onBridge = deck.onBridge;
+        const ry = deck.y;
+        const bob = moving ? Math.abs(Math.sin(time * (r.evacuating ? 11 : 6.5) + r.phase)) * 0.12 : 0;
         r.mesh.position.set(wx, ry + bob, wz);
         r.mesh.visible = !r.sheltered || !wantEvac;
 
@@ -5167,7 +5463,7 @@ transformed.x += mBend;`
         }
 
         if (sel?.kind === "resident" && sel.id === r.id) {
-          selectedResObj = { r, wx, ry, wz, localW };
+          selectedResObj = { r, wx, ry, wz, localW: deck.onBridge ? 0 : localW };
         }
       }
 
@@ -5183,6 +5479,9 @@ transformed.x += mBend;`
           evacuating: selectedResObj.r.evacuating,
           sheltered: selectedResObj.r.sheltered,
           nearLandmark: selectedResObj.r.nearLandmark,
+          destinationName: selectedResObj.r.destName,
+          activity: selectedResObj.r.activity,
+          onBridge: selectedResObj.r.onBridge,
           x: selectedResObj.r.x,
           y: selectedResObj.r.y,
         });
@@ -5297,33 +5596,75 @@ transformed.x += mBend;`
         }
       }
 
-      // Refresh paved road cell cache every ~1.2s for cruising jeepneys & tricycles
-      if (time - lastRoadRefresh > 1.2) {
-        lastRoadRefresh = time;
-        cachedRoadSet = new Set();
-        cachedRoadList = [];
-        const liveHs = housesRef.current || [];
-        if (sim.pave) {
-          for (let ry = 2; ry < H - 2; ry++) {
-            for (let rx = 2; rx < W - 2; rx++) {
-              const i = ry * W + rx;
-              const pv = sim.pave[i];
-              if ((pv !== 1 && pv !== 3) || elev[i] <= SEA_LEVEL + 0.35 || water[i] >= 0.12) continue;
-              let nearBldg = false;
-              for (let hi = 0; hi < liveHs.length; hi++) {
-                if (Math.hypot(liveHs[hi].x - rx, liveHs[hi].y - ry) < 2.2) {
-                  nearBldg = true;
-                  break;
-                }
-              }
-              if (nearBldg) continue;
-              cachedRoadSet.add(i);
-              cachedRoadList.push({ x: rx, y: ry });
+      // Purposeful Jeepney & Tricycle routes along connected roads & arched bridges
+      const roadsReady = navState && navState.roadCells.length >= 6;
+      const vehicleStops = [];
+      if (roadsReady) {
+        const stopKinds = new Set([
+          "jeepney_stop",
+          "palengke",
+          "panaderya",
+          "hall",
+          "school",
+          "clinic",
+          "chapel",
+          "store",
+          "evac_gym",
+          "plaza_gazebo",
+          "ferris_wheel",
+        ]);
+        for (const h of liveHouses) {
+          if (!stopKinds.has(h.style)) continue;
+          const cell = findNearestCell(navState.roadCost, navState.roadComp, navState.mainRoadCompId, W, H, h.x, h.y, 7);
+          if (cell) vehicleStops.push({ x: cell.x, y: cell.y, name: labelForHouse(h), kind: h.style });
+        }
+        for (const el of liveElems) {
+          if (el.kind === "jeepney_stop" || el.kind === "shed" || el.kind === "court") {
+            const cell = findNearestCell(navState.roadCost, navState.roadComp, navState.mainRoadCompId, W, H, el.x, el.y, 7);
+            if (cell) vehicleStops.push({ x: cell.x, y: cell.y, name: labelForElem(el), kind: el.kind });
+          } else if (el.kind === "footbridge") {
+            const bm = getBridgeMetrics(el);
+            for (const end of [bm.endA, bm.endB]) {
+              const cell = findNearestCell(navState.roadCost, navState.roadComp, navState.mainRoadCompId, W, H, end.x, end.y, 5);
+              if (cell) vehicleStops.push({ x: cell.x, y: cell.y, name: "Bridge Approach", kind: "bridge_end" });
             }
           }
         }
       }
-      const roadsReady = cachedRoadList.length >= 6;
+
+      const pickVehicleRoute = (vh, vIdx) => {
+        if (!vehicleStops.length) return null;
+        // Prefer far stops, especially across water/bridges, so bridges get active traffic!
+        const far = vehicleStops.filter((st) => Math.hypot(st.x - vh.x, st.y - vh.y) >= 14);
+        const cands = far.length ? far : vehicleStops.filter((st) => Math.hypot(st.x - vh.x, st.y - vh.y) >= 5);
+        if (!cands.length) return null;
+        const crossCands = navState.bridges.length
+          ? cands.filter((st) => elevAtGridFast((st.x + vh.x) * 0.5, (st.y + vh.y) * 0.5) <= SEA_LEVEL + 0.08)
+          : [];
+        const bridgePool = crossCands.length && (vIdx + vh.crossedBridges + Math.floor(time * 0.25)) % 3 !== 0 ? crossCands : cands;
+        const startIdx = (vIdx * 3 + vh.crossedBridges + Math.floor(Math.random() * bridgePool.length)) % bridgePool.length;
+        for (let attempt = 0; attempt < Math.min(4, bridgePool.length); attempt++) {
+          const st = bridgePool[(startIdx + attempt) % bridgePool.length];
+          const route = findGridPath(navState.roadCost, navState.bridgeMask, W, H, vh.x, vh.y, st.x, st.y, {
+            allowDiag: false,
+            snapRadius: 4,
+            maxExpansions: 2800,
+            simplify: false,
+          });
+          if (route && route.path.length > 1) {
+            return { ...route, stop: st };
+          }
+        }
+        return null;
+      };
+
+      const angleLerp = (a, b, t) => {
+        let diff = b - a;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        return a + diff * t;
+      };
+
       for (let v = 0; v < vehicles.length; v++) {
         const vh = vehicles[v];
         if (!roadsReady) {
@@ -5331,41 +5672,152 @@ transformed.x += mBend;`
           continue;
         }
         vh.mesh.visible = true;
-        if (vh.gx < 0 || !cachedRoadSet.has(vh.gy * W + vh.gx)) {
-          const spawn = cachedRoadList[(v * Math.floor(cachedRoadList.length / vehicles.length)) % cachedRoadList.length];
-          vh.gx = spawn.x; vh.gy = spawn.y; vh.px = spawn.x; vh.py = spawn.y; vh.tx = spawn.x; vh.ty = spawn.y; vh.prog = 1;
+        vh.mesh.rotation.order = "YXZ";
+        const curCellIdx = Math.max(0, Math.min(H - 1, Math.round(vh.y))) * W + Math.max(0, Math.min(W - 1, Math.round(vh.x)));
+        const offRoad = !vh.init || (!vh.onBridge && navState.roadCost[curCellIdx] === 0);
+        if (offRoad) {
+          const spawnPool = navState.roadCells;
+          const spawn = spawnPool[(v * Math.max(1, Math.floor(spawnPool.length / vehicles.length))) % spawnPool.length];
+          vh.x = spawn.x;
+          vh.y = spawn.y;
+          vh.path = null;
+          vh.pathIdx = 0;
+          vh.originName = "Main Plaza";
+          vh.destName = "";
+          vh.init = true;
         }
-        vh.prog += (isStorm ? (vh.stormSpeed || 1.3) : (vh.speed || 2.8)) * dt;
-        if (vh.prog >= 1) {
-          vh.px = vh.tx;
-          vh.py = vh.ty;
-          vh.gx = vh.tx;
-          vh.gy = vh.ty;
-          vh.prog = 0;
-          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-          const opts = [];
-          for (const [dx, dy] of dirs) {
-            const nx = vh.gx + dx;
-            const ny = vh.gy + dy;
-            if (nx > 0 && nx < W - 1 && ny > 0 && ny < H - 1 && cachedRoadSet.has(ny * W + nx)) {
-              opts.push({ x: nx, y: ny, dx, dy, score: dx * vh.headingX + dy * vh.headingY });
+
+        const hasPath = vh.path && vh.pathIdx < vh.path.length;
+        if (!hasPath) {
+          if (vh.stopWait > 0) {
+            vh.stopWait -= dt;
+          } else if (astarBudget > 0) {
+            astarBudget--;
+            const next = pickVehicleRoute(vh, v);
+            if (next) {
+              vh.originName = vh.destName || vh.originName || "Main Plaza";
+              vh.destName = next.stop.name;
+              vh.path = next.path;
+              vh.pathIdx = 1;
+              vh.tripCrossesBridge = next.crossesBridge;
+              vh.routeLabel = `${vh.originName} → ${vh.destName}`;
+            } else {
+              vh.stopWait = 0.8;
             }
           }
-          if (opts.length) {
-            opts.sort((a, b) => b.score - a.score);
-            const pick = opts[0].score > -0.5 ? opts[0] : opts[Math.floor(Math.random() * opts.length)];
-            vh.tx = pick.x; vh.ty = pick.y;
-            vh.headingX = pick.dx; vh.headingY = pick.dy;
+        }
+
+        let travelSlope = 0;
+        let moving = false;
+        let speedScale = 1.0;
+        // Smooth queueing slowdown if another vehicle is right ahead in the same heading
+        const fwxDir = Math.sin(vh.curYaw);
+        const fwzDir = Math.cos(vh.curYaw);
+        for (let ov = 0; ov < vehicles.length; ov++) {
+          if (ov === v || !vehicles[ov].mesh.visible) continue;
+          const other = vehicles[ov];
+          const odx = other.x - vh.x;
+          const ody = other.y - vh.y;
+          const od = Math.hypot(odx, ody);
+          if (od < 2.6 && (odx * fwxDir + ody * fwzDir) / Math.max(0.01, od) > 0.55) {
+            speedScale = od < 1.5 ? 0.05 : 0.35;
+            break;
           }
         }
-        const curX = vh.px + (vh.tx - vh.px) * Math.min(1, vh.prog);
-        const curY = vh.py + (vh.ty - vh.py) * Math.min(1, vh.prog);
-        const wx = curX - W / 2 + 0.5;
-        const wz = curY - H / 2 + 0.5;
-        vh.mesh.position.set(wx, Math.max(SEA_LEVEL + 0.08, elevAtW(wx, wz)), wz);
-        if (vh.tx !== vh.px || vh.ty !== vh.py) {
-          vh.mesh.rotation.y = Math.atan2(vh.tx - vh.px, vh.ty - vh.py);
+
+        if (vh.path && vh.pathIdx < vh.path.length) {
+          const wp = vh.path[vh.pathIdx];
+          const onBrWp = wp.onBridge || isNearAnyBridge(wp.x, wp.y);
+          let targetX = wp.x;
+          let targetY = wp.y;
+          const baseDx = wp.x - vh.x;
+          const baseDy = wp.y - vh.y;
+          const baseLen = Math.hypot(baseDx, baseDy);
+          // Subtle right-hand lane offset on roads, tapering to 0 on bridges
+          if (!onBrWp && baseLen > 0.25) {
+            targetX += (-baseDy / baseLen) * 0.32;
+            targetY += (baseDx / baseLen) * 0.32;
+          }
+          const dx = targetX - vh.x;
+          const dy = targetY - vh.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 0.35) {
+            vh.pathIdx++;
+            if (vh.pathIdx >= vh.path.length) {
+              vh.stopWait = 1.3 + (v % 3) * 0.5;
+              vh.tripCrossesBridge = false;
+            }
+          } else {
+            moving = true;
+            const spd = (isStorm ? vh.stormSpeed : vh.speed) * speedScale;
+            const stepLen = Math.min(dist, spd * dt);
+            vh.x += (dx / dist) * stepLen;
+            vh.y += (dy / dist) * stepLen;
+            const targetYaw = Math.atan2(dx, dy);
+            vh.curYaw = angleLerp(vh.curYaw, targetYaw, Math.min(1, dt * 8.5));
+          }
         }
+
+        const wx = vh.x - W / 2 + 0.5;
+        const wz = vh.y - H / 2 + 0.5;
+        const deck = sampleBridgeDeck(vh.x, vh.y, elevAtW(wx, wz), navState.bridges, elevAtGridFast, SEA_LEVEL);
+        if (deck.onBridge && !vh.onBridge) {
+          vh.crossedBridges++;
+        }
+        vh.onBridge = deck.onBridge;
+        if (deck.onBridge) {
+          const travelSign = Math.sin(vh.curYaw) * deck.ux + Math.cos(vh.curYaw) * deck.uy >= 0 ? 1 : -1;
+          travelSlope = deck.slope * travelSign;
+        }
+        const targetPitch = moving || deck.onBridge ? -Math.atan(Math.max(-0.55, Math.min(0.55, travelSlope))) : 0;
+        vh.curPitch = THREE.MathUtils.lerp(vh.curPitch, targetPitch, Math.min(1, dt * 8.0));
+
+        vh.mesh.position.set(wx, deck.onBridge ? deck.y : Math.max(SEA_LEVEL + 0.08, deck.y), wz);
+        vh.mesh.rotation.y = vh.curYaw;
+        vh.mesh.rotation.x = vh.curPitch;
+      }
+
+      // Lightweight read-only navigation telemetry for inspection & verification
+      if (typeof window !== "undefined" && time - lastNavDebugReport > 0.45) {
+        lastNavDebugReport = time;
+        let vehBridgeCrossings = 0;
+        let vehOnPath = 0;
+        for (const vh of vehicles) {
+          vehBridgeCrossings += vh.crossedBridges;
+          if (vh.path && vh.pathIdx < vh.path.length) vehOnPath++;
+        }
+        let resBridgeCrossings = 0;
+        let resOnPath = 0;
+        for (const rr of residents) {
+          resBridgeCrossings += rr.crossedBridges;
+          if (rr.path && rr.pathIdx < rr.path.length) resOnPath++;
+        }
+        window.__habagatNavDebug = {
+          preset: presetType,
+          bridgesCount: navState?.bridges?.length || 0,
+          roadCells: navState?.roadCells?.length || 0,
+          vehicleCount: vehicles.length,
+          vehiclesOnPath: vehOnPath,
+          vehicleBridgeCrossings: vehBridgeCrossings,
+          residentCount: residents.length,
+          residentsOnPath: resOnPath,
+          residentBridgeCrossings: resBridgeCrossings,
+          sampleVehicles: vehicles.slice(0, 3).map((vh) => ({
+            label: vh.label,
+            route: vh.routeLabel,
+            onBridge: vh.onBridge,
+            crossedBridges: vh.crossedBridges,
+            x: +vh.x.toFixed(1),
+            y: +vh.y.toFixed(1),
+          })),
+          sampleResidents: residents.slice(0, 5).map((rr) => ({
+            name: rr.profile?.name,
+            activity: rr.activity,
+            dest: rr.destName,
+            onBridge: rr.onBridge,
+            crossedBridges: rr.crossedBridges,
+          })),
+        };
       }
 
       // Patrol Rescue Bangkas — float onto flooded streets or around Rescue Piers
@@ -5520,8 +5972,122 @@ transformed.x += mBend;`
       const isSpline = brushModeRef.current === "spline";
       raycasterRef.current.setFromCamera(mouseRef.current, camera);
 
+      const pendingTP = pendingTouchPlacementRef.current;
+      const emitPreview = (payload) => {
+        const key = payload
+          ? `${payload.valid ? 1 : 0}|${payload.reason}|${payload.hint}|${payload.effRot}|${payload.gx},${payload.gy}|${payload.isTouchPending ? 1 : 0}|${payload.label}|${payload.cost}`
+          : "none";
+        if (key !== lastPlacementPreviewKey || time - lastPlacementPreviewReport > 0.25) {
+          lastPlacementPreviewKey = key;
+          lastPlacementPreviewReport = time;
+          onPlacementPreviewRef.current?.(payload);
+        }
+      };
+
+      const renderGhostAt = (gx, gy, isTouchPending) => {
+        const gs = ghostSpecRef.current;
+        if (!isPlaceTool || !gs) {
+          ghostGroup.visible = false;
+          ghostBoostRing.visible = false;
+          ghostPadGroup.visible = false;
+          emitPreview(null);
+          return;
+        }
+        const gKey = gs.kind === "house" ? "gh:" + houseSignature(gs.data) : "ge:" + elementSignature(gs.data);
+        if (gKey !== lastGhostKey) {
+          lastGhostKey = gKey;
+          ghostGroup.clear();
+          const built = gs.kind === "house"
+            ? buildParametricBuilding(gs.data, factoryMats, flattenProp)
+            : buildPlaceableElement(gs.data, factoryMats, flattenProp);
+          ghostValidMat = new THREE.MeshBasicMaterial({
+            color: 0x3ba99c,
+            transparent: true,
+            opacity: 0.5,
+            depthWrite: false,
+          });
+          const gm = new THREE.Mesh(built.proto.geometry, ghostValidMat);
+          ghostGroup.add(gm);
+        }
+        const evalRes = evaluatePlacement({
+          sim,
+          kind: gs.kind,
+          data: gs.data,
+          gx,
+          gy,
+          houses: liveHouses,
+          elements: liveElems,
+          autoFace: autoFaceStreetRef.current,
+          budget: budgetRef.current,
+          sandboxMode: sandboxModeRef.current,
+        });
+        const hex = evalRes.valid ? 0x3ba99c : 0xd9442b;
+        const cellElev = elev[Math.max(0, Math.min(H - 1, gy)) * W + Math.max(0, Math.min(W - 1, gx))];
+        const gyWorld = evalRes.allowWater ? Math.max(SEA_LEVEL - 0.1, cellElev) : cellElev;
+        const wx = gx - W / 2 + 0.5;
+        const wz = gy - H / 2 + 0.5;
+        if (ghostValidMat) ghostValidMat.color.setHex(hex);
+        ghostGroup.visible = true;
+        ghostGroup.position.set(wx, gyWorld, wz);
+        ghostGroup.rotation.y = -(evalRes.effRot * Math.PI) / 180;
+
+        ghostPadGroup.visible = true;
+        ghostPadGroup.position.set(wx, Math.max(SEA_LEVEL + 0.12, gyWorld + 0.12), wz);
+        ghostPadGroup.rotation.y = -(evalRes.effRot * Math.PI) / 180;
+        const fr = evalRes.footprintRadius || 1.8;
+        ghostFootprintRing.scale.set(fr, 1, fr);
+        ghostFootprintDisc.scale.set(fr, 1, fr);
+        ghostFootprintRingMat.color.setHex(hex);
+        ghostFootprintDiscMat.color.setHex(hex);
+
+        const isFootbridge = gs.kind === "element" && gs.data.kind === "footbridge";
+        ghostFrontArrow.visible = !isFootbridge;
+        ghostFrontArrow.position.set(0, 0.05, fr + 0.45);
+        if (isFootbridge) {
+          const bm = getBridgeMetrics({ ...gs.data, x: gx, y: gy, rotation: evalRes.effRot });
+          const endOffset = bm.halfSpan + 1.2;
+          const eA = elev[Math.max(0, Math.min(H - 1, Math.round(bm.endA.y))) * W + Math.max(0, Math.min(W - 1, Math.round(bm.endA.x)))];
+          const eB = elev[Math.max(0, Math.min(H - 1, Math.round(bm.endB.y))) * W + Math.max(0, Math.min(W - 1, Math.round(bm.endB.x)))];
+          ghostBridgeEndA.visible = true;
+          ghostBridgeEndB.visible = true;
+          ghostBridgeEndA.position.set(-endOffset, Math.max(0.05, eA - gyWorld + 0.06), 0);
+          ghostBridgeEndB.position.set(endOffset, Math.max(0.05, eB - gyWorld + 0.06), 0);
+          ghostBridgeEndAMat.color.setHex(eA > SEA_LEVEL + 0.1 ? 0x3ba99c : 0xe9b44c);
+          ghostBridgeEndBMat.color.setHex(eB > SEA_LEVEL + 0.1 ? 0x3ba99c : 0xe9b44c);
+        } else {
+          ghostBridgeEndA.visible = false;
+          ghostBridgeEndB.visible = false;
+        }
+
+        const bSpec = gs.kind === "house" ? BUILDING_CATALOG[gs.data.style] : ELEMENT_CATALOG[gs.data.kind];
+        if (bSpec?.boostRadius) {
+          ghostBoostRing.visible = true;
+          ghostBoostRing.position.set(wx, Math.max(SEA_LEVEL + 0.18, gyWorld + 0.18), wz);
+          ghostBoostRing.scale.set(bSpec.boostRadius, 1, bSpec.boostRadius);
+          ghostBoostRingMat.color.setHex(SPEC_COLORS[bSpec.specCategory] || 0xe9b44c);
+        } else {
+          ghostBoostRing.visible = false;
+        }
+        emitPreview({
+          valid: evalRes.valid,
+          reason: evalRes.reason,
+          hint: evalRes.hint,
+          gx,
+          gy,
+          effRot: evalRes.effRot,
+          autoFaced: evalRes.autoFaced,
+          bridgesWater: evalRes.bridgesWater,
+          label: evalRes.label,
+          cost: evalRes.cost,
+          isTouchPending,
+        });
+      };
+
       const terrainHits = raycasterRef.current.intersectObject(terrainMesh);
-      if (terrainHits.length > 0) {
+      if (isPlaceTool && pendingTP) {
+        brushRing.visible = false;
+        renderGhostAt(pendingTP.gx, pendingTP.gy, true);
+      } else if (terrainHits.length > 0) {
         const pt = terrainHits[0].point;
         const gridX = Math.max(0, Math.min(W - 1, Math.floor(pt.x + W / 2)));
         const gridY = Math.max(0, Math.min(H - 1, Math.floor(pt.z + H / 2)));
@@ -5549,59 +6115,14 @@ transformed.x += mBend;`
         }
 
         // Ghost Preview for Building & Element placement tools
-        if (isPlaceTool && ghostSpecRef.current) {
-          const gs = ghostSpecRef.current;
-          const gKey = gs.kind === "house" ? "gh:" + houseSignature(gs.data) : "ge:" + elementSignature(gs.data);
-          if (gKey !== lastGhostKey) {
-            lastGhostKey = gKey;
-            ghostGroup.clear();
-            const built = gs.kind === "house"
-              ? buildParametricBuilding(gs.data, factoryMats, flattenProp)
-              : buildPlaceableElement(gs.data, factoryMats, flattenProp);
-            ghostValidMat = new THREE.MeshBasicMaterial({
-              color: 0x3ba99c,
-              transparent: true,
-              opacity: 0.45,
-              depthWrite: false,
-            });
-            const gm = new THREE.Mesh(built.proto.geometry, ghostValidMat);
-            ghostGroup.add(gm);
-          }
-          const cellElev = elev[gridY * W + gridX];
-          const allowWater = gs.kind === "element" && ELEMENT_CATALOG[gs.data.kind]?.allowWater;
-          const overlapsHouse = gs.kind === "house" && liveHouses.some((h) => Math.hypot(h.x - gridX, h.y - gridY) < 2.1);
-          const valid = (allowWater || cellElev > SEA_LEVEL) && !overlapsHouse;
-          if (ghostValidMat) ghostValidMat.color.setHex(valid ? 0x3ba99c : 0xd9442b);
-          ghostGroup.visible = true;
-          ghostGroup.position.set(gridX - W / 2 + 0.5, allowWater ? Math.max(SEA_LEVEL - 0.1, cellElev) : cellElev, gridY - H / 2 + 0.5);
-          const shouldAutoFace =
-            autoFaceStreetRef.current &&
-            (gs.kind === "house" || ["shed", "siren", "rescue_dock"].includes(gs.data.kind));
-          const autoRot = shouldAutoFace ? computeRoadFacingAngle(sim, gridX, gridY, null) : null;
-          const effRot = autoRot !== null ? autoRot : gs.data.rotation || 0;
-          ghostGroup.rotation.y = -(effRot * Math.PI) / 180;
-          const bSpec = gs.kind === "house" ? BUILDING_CATALOG[gs.data.style] : ELEMENT_CATALOG[gs.data.kind];
-          if (bSpec?.boostRadius) {
-            ghostBoostRing.visible = true;
-            ghostBoostRing.position.set(
-              ghostGroup.position.x,
-              Math.max(SEA_LEVEL + 0.18, ghostGroup.position.y + 0.18),
-              ghostGroup.position.z
-            );
-            ghostBoostRing.scale.set(bSpec.boostRadius, 1, bSpec.boostRadius);
-            ghostBoostRingMat.color.setHex(SPEC_COLORS[bSpec.specCategory] || 0xe9b44c);
-          } else {
-            ghostBoostRing.visible = false;
-          }
-        } else {
-          ghostGroup.visible = false;
-          ghostBoostRing.visible = false;
-        }
+        renderGhostAt(gridX, gridY, false);
       } else {
         hoverCellRef.current = null;
         brushRing.visible = false;
         ghostGroup.visible = false;
         ghostBoostRing.visible = false;
+        ghostPadGroup.visible = false;
+        emitPreview(null);
       }
 
       // Animate Interactive Barangay Fauna (Askal dogs, Itik ducks, Carabao)
@@ -5699,7 +6220,7 @@ transformed.x += mBend;`
     scenePickRef.current = {
       pickObject: () => {
         raycasterRef.current.setFromCamera(mouseRef.current, camera);
-        const targets = [...faunaGroup.children, ...residentGroup.children, ...hseGroup.children, ...elemGroup.children];
+        const targets = [...faunaGroup.children, ...residentGroup.children, ...vehicleGroup.children, ...hseGroup.children, ...elemGroup.children];
         const hits = raycasterRef.current.intersectObjects(targets, true);
         for (const hit of hits) {
           let obj = hit.object;
@@ -5713,6 +6234,18 @@ transformed.x += mBend;`
         return null;
       },
       petFauna: (id) => triggerFaunaPet(id),
+      getVehicleInfo: (id) => {
+        const vh = vehicles[id];
+        if (!vh) return null;
+        return {
+          id: vh.id,
+          label: vh.label,
+          kind: vh.kind,
+          route: vh.routeLabel,
+          destName: vh.destName,
+          onBridge: vh.onBridge,
+        };
+      },
       raycastTerrain: () => {
         raycasterRef.current.setFromCamera(mouseRef.current, camera);
         const hits = raycasterRef.current.intersectObject(terrainMesh);
@@ -5785,6 +6318,7 @@ transformed.x += mBend;`
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("keydown", onNavKeyDown);
       window.removeEventListener("keyup", onNavKeyUp);
+      if (typeof window !== "undefined") delete window.__habagatNavDebug;
       if (snapshotRef) snapshotRef.current = null;
       controlsRef.current = null;
       scenePickRef.current = null;
@@ -5900,6 +6434,10 @@ transformed.x += mBend;`
         if (picked.kind === "fauna") {
           scenePickRef.current?.petFauna?.(picked.id);
           isMouseDownRef.current = false;
+        } else if (picked.kind === "vehicle") {
+          const info = scenePickRef.current?.getVehicleInfo?.(picked.id);
+          if (info) onVehicleClickRef.current?.(info);
+          isMouseDownRef.current = false;
         } else if (picked.kind === "resident") {
           onSelectRef.current?.(picked);
         } else {
@@ -5971,8 +6509,12 @@ transformed.x += mBend;`
       if (e?.type === "pointerup" && !downScreenRef.current.moved && !multiTouchRef.current) {
         updateMouseNDC(e);
         const hit = scenePickRef.current?.raycastTerrain();
-        if (hit && onPlaceItemRef.current) {
-          onPlaceItemRef.current(hit.gridX, hit.gridY);
+        if (hit) {
+          if (onTouchPreviewRef.current) {
+            onTouchPreviewRef.current({ gx: hit.gridX, gy: hit.gridY, x: hit.x, y: hit.y });
+          } else if (onPlaceItemRef.current) {
+            onPlaceItemRef.current(hit.gridX, hit.gridY);
+          }
         }
       }
     }
