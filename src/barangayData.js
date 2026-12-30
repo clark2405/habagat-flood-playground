@@ -958,59 +958,165 @@ function quickHash(str) {
   return h >>> 0;
 }
 
+export const ADDON_COSTS = Object.fromEntries(BUILDING_ADDONS.map((a) => [a.id, a.cost]));
+export const UPGRADE_COSTS = [0, 450, 850, 1400, 2200];
+
+const DEFAULT_FIXED_HOUSE_NAMES = new Set([
+  "Barangay Hall",
+  "Evacuation School",
+  "Barangay Health Center",
+  "Kapilya ng Sitio",
+  "Casa Heritage",
+  "Barangay Covered Gym",
+  "Barangay Palengke",
+  "Villa Sampaguita",
+  "Cape Bojeador Lighthouse",
+  "Plaza Rizal Kiosko",
+  "Barangay Perya Wheel",
+  "Joy's Pandesal Panaderya",
+  "Aling Nena's Sari-Sari",
+  "Kuya Jun's Carinderia",
+  ...HOUSE_NAMES,
+]);
+
+export function getDefaultHouseName(style, idx = 0, seedInput = idx) {
+  const seed = typeof seedInput === "number" ? Math.abs(Math.floor(seedInput)) : quickHash(String(seedInput));
+  return style === "hall"
+    ? "Barangay Hall"
+    : style === "school"
+    ? "Evacuation School"
+    : style === "clinic"
+    ? "Barangay Health Center"
+    : style === "chapel"
+    ? "Kapilya ng Sitio"
+    : style === "bahay_bato"
+    ? "Casa Heritage"
+    : style === "evac_gym"
+    ? "Barangay Covered Gym"
+    : style === "palengke"
+    ? "Barangay Palengke"
+    : style === "bahay_villa"
+    ? "Villa Sampaguita"
+    : style === "lighthouse"
+    ? "Cape Bojeador Lighthouse"
+    : style === "plaza_gazebo"
+    ? "Plaza Rizal Kiosko"
+    : style === "ferris_wheel"
+    ? "Barangay Perya Wheel"
+    : style === "panaderya"
+    ? "Joy's Pandesal Panaderya"
+    : style === "store"
+    ? idx % 2 === 0
+      ? "Aling Nena's Sari-Sari"
+      : "Kuya Jun's Carinderia"
+    : style === "apartment"
+    ? `Barangay Flats #${(idx % 9) + 1}`
+    : HOUSE_NAMES[seed % HOUSE_NAMES.length];
+}
+
+export function isDefaultOrEmptyHouseName(name, prevStyle) {
+  const trimmed = String(name || "").trim();
+  if (!trimmed) return true;
+  const prevSpec = BUILDING_CATALOG[prevStyle];
+  if (prevSpec && (trimmed === prevSpec.label || trimmed === prevSpec.short)) return true;
+  if (DEFAULT_FIXED_HOUSE_NAMES.has(trimmed)) return true;
+  if (/^Barangay Flats #\d+$/.test(trimmed)) return true;
+  return false;
+}
+
+export function computeHouseTotalCost(h, { includeUpgrade = true } = {}) {
+  if (!h) return 0;
+  const style = BUILDING_CATALOG[h.style] ? h.style : "house";
+  const spec = BUILDING_CATALOG[style];
+  const d = spec.defaults || {};
+  let total = spec.cost || 0;
+  const defFloors = d.floors || 1;
+  const defStilts = d.stilts || 0;
+  const floors = typeof h.floors === "number" ? Math.max(1, Math.min(4, h.floors)) : defFloors;
+  const stilts = typeof h.stilts === "number" ? Math.max(0, Math.min(3, h.stilts)) : defStilts;
+  total += Math.max(0, floors - defFloors) * 350;
+  total += Math.max(0, stilts - defStilts) * 200;
+  const defaultAddons = new Set(Array.isArray(d.addons) ? d.addons : []);
+  if (Array.isArray(h.addons)) {
+    const seen = new Set();
+    for (const a of h.addons) {
+      if (seen.has(a) || defaultAddons.has(a)) continue;
+      seen.add(a);
+      total += ADDON_COSTS[a] || 0;
+    }
+  }
+  if (includeUpgrade) {
+    const lv = typeof h.upgradeLevel === "number" ? Math.max(1, Math.min(5, Math.round(h.upgradeLevel))) : 1;
+    for (let i = 1; i < lv; i++) {
+      total += UPGRADE_COSTS[i] || 0;
+    }
+  }
+  return Math.max(0, Math.round(total));
+}
+
+export function computeElementTotalCost(el) {
+  if (!el) return 0;
+  const kind = ELEMENT_CATALOG[el.kind] ? el.kind : "seawall";
+  const spec = ELEMENT_CATALOG[kind];
+  const d = spec.defaults || {};
+  const base = spec.cost || 0;
+  const defTier = d.tier || 1;
+  const defLen = d.lengthScale || 1;
+  const tier = Math.max(1, Math.min(3, el.tier || defTier));
+  const len = Math.max(1, Math.min(3, el.lengthScale || defLen));
+  const tierStep = Math.round(base * 0.4);
+  const lenStep = Math.round(base * 0.25);
+  return Math.max(0, base + Math.max(0, tier - defTier) * tierStep + Math.max(0, len - defLen) * lenStep);
+}
+
+export function normalizeElement(el, idx = 0) {
+  const kind = ELEMENT_CATALOG[el?.kind] ? el.kind : "seawall";
+  const spec = ELEMENT_CATALOG[kind];
+  const d = spec.defaults || {};
+  const x = Number.isFinite(Number(el?.x)) ? Math.max(0, Math.min(W - 1, Number(el.x))) : Math.floor(W / 2);
+  const y = Number.isFinite(Number(el?.y)) ? Math.max(0, Math.min(H - 1, Number(el.y))) : Math.floor(H / 2);
+  const rawRot = Number(el?.rotation);
+  const rawTier = Number(el?.tier);
+  const rawLen = Number(el?.lengthScale);
+  const variant = spec.variants?.some((v) => v.id === el?.variant) ? el.variant : (d.variant || "concrete");
+  return {
+    id: el?.id ?? 1000 + idx + 1,
+    kind,
+    x,
+    y,
+    rotation: Number.isFinite(rawRot) ? rawRot : 0,
+    tier: Number.isFinite(rawTier) ? Math.max(1, Math.min(3, Math.round(rawTier))) : (d.tier || 1),
+    lengthScale: Number.isFinite(rawLen) ? Math.max(1, Math.min(3, Math.round(rawLen))) : (d.lengthScale || 1),
+    variant,
+    color: typeof el?.color === "string" && el.color ? el.color : (d.color || "#3BA99C"),
+    gateOpen: typeof el?.gateOpen === "boolean" ? el.gateOpen : Boolean(d.gateOpen ?? false),
+  };
+}
+
 export function normalizeHouse(h, idx = 0) {
   const style = BUILDING_CATALOG[h.style] ? h.style : "house";
   const spec = BUILDING_CATALOG[style];
   const d = spec.defaults;
-  const seed = quickHash(`${h.id ?? idx}:${h.x}:${h.y}:${style}`);
+  const safeX = Number.isFinite(Number(h.x)) ? Math.max(0, Math.min(W - 1, Number(h.x))) : Math.floor(W / 2);
+  const safeY = Number.isFinite(Number(h.y)) ? Math.max(0, Math.min(H - 1, Number(h.y))) : Math.floor(H / 2);
+  const seed = quickHash(`${h.id ?? idx}:${safeX}:${safeY}:${style}`);
   const wallPick = style === "nipa" ? "#9E6B43" : WALL_SWATCHES[seed % 5].hex;
   const roofPick = style === "nipa" ? "#B58E52" : ((seed >>> 3) % 3 === 0 ? "#4B9B96" : "#D16A42");
   const accentPick = ACCENT_SWATCHES[(seed >>> 6) % 4].hex;
   const deterministicYaw = Math.round((((seed % 1000) / 1000 - 0.5) * 28) / 5) * 5;
 
-  const defaultName =
-    style === "hall"
-      ? "Barangay Hall"
-      : style === "school"
-      ? "Evacuation School"
-      : style === "clinic"
-      ? "Barangay Health Center"
-      : style === "chapel"
-      ? "Kapilya ng Sitio"
-      : style === "bahay_bato"
-      ? "Casa Heritage"
-      : style === "evac_gym"
-      ? "Barangay Covered Gym"
-      : style === "palengke"
-      ? "Barangay Palengke"
-      : style === "bahay_villa"
-      ? "Villa Sampaguita"
-      : style === "lighthouse"
-      ? "Cape Bojeador Lighthouse"
-      : style === "plaza_gazebo"
-      ? "Plaza Rizal Kiosko"
-      : style === "ferris_wheel"
-      ? "Barangay Perya Wheel"
-      : style === "panaderya"
-      ? "Joy's Pandesal Panaderya"
-      : style === "store"
-      ? idx % 2 === 0
-        ? "Aling Nena's Sari-Sari"
-        : "Kuya Jun's Carinderia"
-      : style === "apartment"
-      ? `Barangay Flats #${(idx % 9) + 1}`
-      : HOUSE_NAMES[seed % HOUSE_NAMES.length];
+  const defaultName = getDefaultHouseName(style, idx, seed);
 
   return {
     id: h.id ?? idx + 1,
-    x: h.x,
-    y: h.y,
+    x: safeX,
+    y: safeY,
     style,
-    name: h.name || defaultName,
-    rotation: typeof h.rotation === "number" ? h.rotation : deterministicYaw,
-    floors: typeof h.floors === "number" ? Math.max(1, Math.min(4, h.floors)) : d.floors,
-    stilts: typeof h.stilts === "number" ? Math.max(0, Math.min(3, h.stilts)) : d.stilts,
-    widthScale: typeof h.widthScale === "number" ? Math.max(0.8, Math.min(1.35, h.widthScale)) : d.widthScale,
+    name: typeof h.name === "string" ? h.name : defaultName,
+    rotation: typeof h.rotation === "number" && Number.isFinite(h.rotation) ? h.rotation : deterministicYaw,
+    floors: typeof h.floors === "number" && Number.isFinite(h.floors) ? Math.max(1, Math.min(4, Math.round(h.floors))) : d.floors,
+    stilts: typeof h.stilts === "number" && Number.isFinite(h.stilts) ? Math.max(0, Math.min(3, Math.round(h.stilts))) : d.stilts,
+    widthScale: typeof h.widthScale === "number" && Number.isFinite(h.widthScale) ? Math.max(0.8, Math.min(1.35, h.widthScale)) : d.widthScale,
     roofStyle: h.roofStyle || d.roofStyle,
     balconyStyle:
       h.balconyStyle ||
@@ -1023,7 +1129,7 @@ export function normalizeHouse(h, idx = 0) {
     roofColor: h.roofColor || (style === "nipa" || style === "hall" || style === "school" ? d.roofColor : roofPick),
     accentColor: h.accentColor || (style === "clinic" || style === "chapel" ? d.accentColor : accentPick),
     addons: Array.isArray(h.addons) ? [...h.addons] : [...d.addons],
-    upgradeLevel: typeof h.upgradeLevel === "number" ? Math.max(1, Math.min(5, Math.round(h.upgradeLevel))) : 1,
+    upgradeLevel: typeof h.upgradeLevel === "number" && Number.isFinite(h.upgradeLevel) ? Math.max(1, Math.min(5, Math.round(h.upgradeLevel))) : 1,
   };
 }
 
@@ -1053,18 +1159,7 @@ export function createDefaultHouse(style, x, y, id, template) {
 export function createDefaultElement(kind, x, y, id, template) {
   const spec = ELEMENT_CATALOG[kind] || ELEMENT_CATALOG.seawall;
   const base = template && template.kind === kind ? template : spec.defaults;
-  return {
-    id,
-    kind,
-    x,
-    y,
-    rotation: typeof base.rotation === "number" ? base.rotation : 0,
-    tier: Math.max(1, Math.min(3, base.tier || spec.defaults.tier || 1)),
-    lengthScale: Math.max(1, Math.min(3, base.lengthScale || spec.defaults.lengthScale || 1)),
-    variant: base.variant || spec.defaults.variant || "concrete",
-    color: base.color || spec.defaults.color || "#3BA99C",
-    gateOpen: typeof base.gateOpen === "boolean" ? base.gateOpen : Boolean(spec.defaults.gateOpen ?? false),
-  };
+  return normalizeElement({ ...base, id, kind, x, y }, id);
 }
 
 export function houseSignature(h) {

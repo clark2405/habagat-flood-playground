@@ -122,10 +122,29 @@ export function findNearestCell(costGrid, compGrid, targetCompId, W, H, x, y, ma
   return findNearestPassable(costGrid, W, H, x, y, maxR, compGrid, targetCompId);
 }
 
-function computeComponents(costGrid, W, H, allowDiag) {
+// Reusable typed arrays for zero-GC grid builds & component labeling
+let _navSize = 0;
+let _pedCostBuf = null;
+let _roadCostBuf = null;
+let _bridgeMaskBuf = null;
+let _pedCompBuf = null;
+let _roadCompBuf = null;
+let _bfsQueueBuf = null;
+
+function ensureNavBuffers(size) {
+  if (_navSize === size && _pedCostBuf) return;
+  _navSize = size;
+  _pedCostBuf = new Uint8Array(size);
+  _roadCostBuf = new Uint8Array(size);
+  _bridgeMaskBuf = new Uint8Array(size);
+  _pedCompBuf = new Int32Array(size);
+  _roadCompBuf = new Int32Array(size);
+  _bfsQueueBuf = new Int32Array(size);
+}
+
+function computeComponents(costGrid, comp, queue, W, H, allowDiag) {
   const size = W * H;
-  const comp = new Int32Array(size);
-  const queue = new Int32Array(size);
+  comp.fill(0);
   const sizes = [0];
   let compId = 0;
 
@@ -167,34 +186,55 @@ function computeComponents(costGrid, W, H, allowDiag) {
 function carveLine(costGrid, bridgeMask, elev, W, H, x0, y0, x1, y1, val, seaLevel, markBridge = false) {
   const dist = Math.hypot(x1 - x0, y1 - y0);
   const steps = Math.max(1, Math.ceil(dist * 2));
+  let prevX = -1;
+  let prevY = -1;
   for (let s = 0; s <= steps; s++) {
     const t = s / steps;
     const x = clampCoord(Math.round(x0 + (x1 - x0) * t), W);
     const y = clampCoord(Math.round(y0 + (y1 - y0) * t), H);
+    // Stamp cardinal elbow cell when stepping diagonally so 4-connected vehicle A* stays unbroken
+    if (prevX >= 0 && x !== prevX && y !== prevY) {
+      const ei1 = prevY * W + x;
+      const ei2 = y * W + prevX;
+      if (markBridge || elev[ei1] > seaLevel + 0.08) {
+        costGrid[ei1] = val;
+        if (markBridge && bridgeMask) bridgeMask[ei1] = 1;
+      } else if (elev[ei2] > seaLevel + 0.08) {
+        costGrid[ei2] = val;
+      }
+    }
     const i = y * W + x;
     if (markBridge || elev[i] > seaLevel + 0.08) {
       costGrid[i] = val;
       if (markBridge && bridgeMask) bridgeMask[i] = 1;
     }
+    prevX = x;
+    prevY = y;
   }
 }
 
 export function buildNavGrids(sim, houses, elements, W, H, seaLevel = SEA_LEVEL_DEFAULT) {
   const size = W * H;
-  const pedCost = new Uint8Array(size);
-  const roadCost = new Uint8Array(size);
-  const bridgeMask = new Uint8Array(size);
+  ensureNavBuffers(size);
+  const pedCost = _pedCostBuf;
+  const roadCost = _roadCostBuf;
+  const bridgeMask = _bridgeMaskBuf;
+  pedCost.fill(0);
+  roadCost.fill(0);
+  bridgeMask.fill(0);
   const elev = sim?.elev;
   const water = sim?.water;
   const pave = sim?.pave;
 
   if (!elev) {
+    _pedCompBuf.fill(0);
+    _roadCompBuf.fill(0);
     return {
       pedCost,
       roadCost,
       bridgeMask,
-      pedComp: new Int32Array(size),
-      roadComp: new Int32Array(size),
+      pedComp: _pedCompBuf,
+      roadComp: _roadCompBuf,
       pedCompSizes: [0],
       roadCompSizes: [0],
       mainRoadCompId: 0,
@@ -280,10 +320,31 @@ export function buildNavGrids(sim, houses, elements, W, H, seaLevel = SEA_LEVEL_
       continue;
     }
     if (
-      el.kind === "pumpstation" ||
       el.kind === "seawall" ||
-      el.kind === "retention_pond" ||
       (el.kind === "floodgate" && !el.gateOpen) ||
+      el.kind === "spillway"
+    ) {
+      const lenScale = Math.max(1, Math.min(3, el.lengthScale || 1));
+      const totalCells = 1 + lenScale * 2;
+      const halfSpan = (totalCells - 1) * 0.5;
+      const rad = ((el.rotation || 0) * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+      for (let t = -halfSpan; t <= halfSpan + 0.001; t += 0.45) {
+        for (let o = -0.5; o <= 0.5; o += 0.5) {
+          const x = Math.round(el.x + cosR * t - sinR * o);
+          const y = Math.round(el.y + sinR * t + cosR * o);
+          if (x <= 0 || x >= W - 1 || y <= 0 || y >= H - 1) continue;
+          const i = y * W + x;
+          if (pedCost[i] > 0) pedCost[i] = 24;
+          roadCost[i] = 0;
+        }
+      }
+      continue;
+    }
+    if (
+      el.kind === "pumpstation" ||
+      el.kind === "retention_pond" ||
       el.kind === "court" ||
       el.kind === "shed"
     ) {
@@ -371,15 +432,16 @@ export function buildNavGrids(sim, houses, elements, W, H, seaLevel = SEA_LEVEL_
       const nearRoad = findNearestPavedRoad(end.x, end.y, 6);
       if (nearRoad) {
         carveLine(roadCost, bridgeMask, elev, W, H, end.x, end.y, nearRoad.x, nearRoad.y, 1, seaLevel, false);
-        // Ensure exact endpoint joins the road line cleanly
         const ei = ey * W + ex;
-        roadCost[ei] = 1;
+        if (elev[ei] > seaLevel + 0.08 || bridgeMask[ei] === 1) {
+          roadCost[ei] = 1;
+        }
       }
     }
   }
 
-  const pedRes = computeComponents(pedCost, W, H, true);
-  const roadRes = computeComponents(roadCost, W, H, false);
+  const pedRes = computeComponents(pedCost, _pedCompBuf, _bfsQueueBuf, W, H, true);
+  const roadRes = computeComponents(roadCost, _roadCompBuf, _bfsQueueBuf, W, H, false);
 
   let mainRoadCompId = 0;
   let mainSize = 0;

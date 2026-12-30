@@ -8,7 +8,7 @@ import React from "react";
 
 const INK = "#4B3B31";
 
-export function CatalogIllustration({ id }) {
+export const CatalogIllustration = React.memo(function CatalogIllustration({ id }) {
   const art = ILLUSTRATIONS[id] || ILLUSTRATIONS.house;
   return (
     <svg
@@ -23,7 +23,7 @@ export function CatalogIllustration({ id }) {
       {art}
     </svg>
   );
-}
+});
 
 const ILLUSTRATIONS = {
   // ── 8 Buildings ────────────────────────────────────────────

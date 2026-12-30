@@ -31,7 +31,7 @@ function ResidentPortrait({ profile }) {
   );
 }
 
-export default function ResidentCard({
+export default React.memo(function ResidentCard({
   profile,
   liveState,
   homeHouse,
@@ -153,4 +153,4 @@ export default function ResidentCard({
       </button>
     </aside>
   );
-}
+});

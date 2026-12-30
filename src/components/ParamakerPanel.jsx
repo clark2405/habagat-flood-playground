@@ -12,6 +12,8 @@ import {
   STILT_OPTIONS,
   BUILDING_ADDONS,
   COLOR_PRESETS,
+  getDefaultHouseName,
+  UPGRADE_COSTS,
 } from "../barangayData";
 import { sound } from "../audio";
 
@@ -266,7 +268,7 @@ function ColorWheelEditor({
   );
 }
 
-export default function ParamakerPanel({
+export default React.memo(function ParamakerPanel({
   mode, // "selected" | "template"
   item,
   kind, // "house" | "element"
@@ -313,7 +315,7 @@ export default function ParamakerPanel({
       const nextAddons = has
         ? (item.addons || []).filter((a) => a !== addonId)
         : [...(item.addons || []), addonId];
-      onUpdate({ addons: nextAddons }, has ? 0 : mode === "selected" ? addonCost : 0);
+      onUpdate({ addons: nextAddons });
     };
 
     const chanConfig =
@@ -336,10 +338,16 @@ export default function ParamakerPanel({
                 id="pm-house-name"
                 type="text"
                 className="pm-title-input"
-                value={item.name || ""}
+                value={item.name ?? ""}
+                placeholder={spec.label}
                 maxLength={32}
                 aria-label="Building Name"
                 onChange={(e) => onUpdate({ name: e.target.value })}
+                onBlur={(e) => {
+                  if (!e.target.value.trim()) {
+                    onUpdate({ name: getDefaultHouseName(item.style, 0, item.id) });
+                  }
+                }}
               />
             ) : (
               <h2 className="pm-title">{item.name || spec.label}</h2>
@@ -368,8 +376,7 @@ export default function ParamakerPanel({
 
         {mode === "selected" && (() => {
           const lv = Math.max(1, Math.min(5, item.upgradeLevel || 1));
-          const upgradeCosts = [0, 450, 850, 1400, 2200];
-          const nextCost = upgradeCosts[lv] || 2200;
+          const nextCost = UPGRADE_COSTS[lv] || 2200;
           const cantAfford = !sandboxMode && budget < nextCost;
           return (
             <div className="pm-upgrade-bar">
@@ -866,4 +873,4 @@ export default function ParamakerPanel({
       </div>
     </aside>
   );
-}
+});
