@@ -5,7 +5,13 @@
    ───────────────────────────────────────────────────────────── */
 
 import { W, H, SEA_LEVEL } from "./sim";
-import { BUILDING_CATALOG, ELEMENT_CATALOG, computeRoadFacingAngle } from "./barangayData";
+import {
+  BUILDING_CATALOG,
+  ELEMENT_CATALOG,
+  computeRoadFacingAngle,
+  computeHouseTotalCost,
+  computeElementTotalCost,
+} from "./barangayData";
 import { getBridgeMetrics } from "./navGrid";
 
 const BUILDING_RADII = {
@@ -163,7 +169,9 @@ export function evaluatePlacement({
 }) {
   const isHouse = kind === "house";
   const spec = isHouse ? BUILDING_CATALOG[data?.style] : ELEMENT_CATALOG[data?.kind];
-  const cost = spec?.cost || 0;
+  const cost = isHouse
+    ? computeHouseTotalCost(data, { includeUpgrade: false })
+    : computeElementTotalCost(data);
   const allowWater = !isHouse && Boolean(spec?.allowWater);
   const footprintRadius = isHouse
     ? getBuildingFootprintRadius(data?.style, data?.widthScale)
@@ -203,7 +211,7 @@ export function evaluatePlacement({
     return { ...baseResult, valid: false, reason: "Too close to map edge" };
   }
 
-  if (!sandboxMode && budget < cost) {
+  if (ignoreId == null && !sandboxMode && budget < cost) {
     return { ...baseResult, valid: false, reason: `Need ₱${cost.toLocaleString()}` };
   }
 
@@ -228,7 +236,7 @@ export function evaluatePlacement({
     if (maxE - minE > 1.45) {
       return { ...baseResult, valid: false, reason: "Slope too steep — flatten land first" };
     }
-    if (sim.pave && sim.pave[idx] === 1 && ignoreId == null) {
+    if (sim.pave && sim.pave[idx] === 1) {
       return { ...baseResult, valid: false, reason: "Clear of road — place beside the street" };
     }
   }

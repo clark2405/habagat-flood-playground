@@ -44,7 +44,7 @@ function quickHash(str) {
 export function createBarangayResidents(presetKey = "coastal", houses = []) {
   const seed = quickHash(`kapitbahay:${presetKey}`);
   const residential = houses.filter((h) =>
-    ["nipa", "house", "apartment", "store", "bahay_bato"].includes(h.style)
+    ["nipa", "house", "apartment", "store", "bahay_bato", "panaderya", "bahay_villa"].includes(h.style)
   );
   const homePool = residential.length ? residential : houses;
 

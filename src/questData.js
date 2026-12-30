@@ -185,6 +185,7 @@ export function evaluateQuests({
       ["hall", "school", "clinic", "chapel", "evac_gym", "palengke"].includes(h.style)
   ).length;
   const maxUpgradeLv = houses.reduce((m, h) => Math.max(m, h.upgradeLevel || 1), 1);
+  const villaCount = houses.filter((h) => h.style === "bahay_villa").length;
   const hasPalengke = houses.some((h) => h.style === "palengke");
   const landmarkCount = houses.filter((h) =>
     ["lighthouse", "plaza_gazebo", "ferris_wheel"].includes(h.style)
@@ -252,12 +253,15 @@ export function evaluateQuests({
       current = Math.min(target, stiltCount);
       done = stiltCount >= target;
     } else if (q.id === "heritage_craft") {
-      current = Math.min(target, upgradedLv2Count);
-      done = upgradedLv2Count >= target;
+      const addedVillas = Math.max(0, villaCount - 1);
+      current = addedVillas >= 1 ? target : Math.min(target, upgradedLv2Count);
+      done = upgradedLv2Count >= target || addedVillas >= 1;
     } else if (q.id === "street_network") {
-      target = presetKey === "river" ? 165 : 20;
-      current = Math.min(target, bioCells);
-      done = bioCells >= target;
+      const baseBio = presetKey === "river" ? 143 : 0;
+      const addedBio = Math.max(0, bioCells - baseBio);
+      target = 20;
+      current = Math.min(target, addedBio);
+      done = addedBio >= target;
     } else if (q.id === "market_heart") {
       current = (hasPalengke ? 1 : 0) + (upgradedCivicCount >= 1 ? 1 : 0);
       done = hasPalengke && upgradedCivicCount >= 1;

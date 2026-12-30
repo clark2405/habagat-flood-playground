@@ -21,6 +21,11 @@ import {
   ELEMENT_CATALOG,
   TYPHOON_SIGNALS,
   normalizeHouse,
+  normalizeElement,
+  getDefaultHouseName,
+  isDefaultOrEmptyHouseName,
+  computeHouseTotalCost,
+  computeElementTotalCost,
   createDefaultHouse,
   createDefaultElement,
   computeBarangayMetrics,
@@ -62,18 +67,85 @@ const LENS_MODES = [
   { id: "flow", label: "Flood Flow" },
 ];
 
+function encodeUtf8Base64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function decodeUtf8Base64(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function maxNumericId(houses = [], elements = []) {
+  let maxId = 5000;
+  for (const h of houses) {
+    if (typeof h?.id === "number" && Number.isFinite(h.id) && h.id > maxId) maxId = h.id;
+  }
+  for (const el of elements) {
+    if (typeof el?.id === "number" && Number.isFinite(el.id) && el.id > maxId) maxId = el.id;
+  }
+  return maxId;
+}
+
 function syncAllToSim(S, elements, houses) {
   if (!S) return;
   syncElementsToSim(S, elements, houses);
   applyExtendedElementsToSim(S, elements);
 }
 
-function captureHistorySnap(S, houses, elements, budget) {
+function postProcessSimPaint(S, tool, x, y, r, elements, houses) {
+  if (!S) return;
+  const cx = Math.floor(x);
+  const cy = Math.floor(y);
+  const rCeil = Math.ceil(r) + 1;
+  const minX = Math.max(0, cx - rCeil);
+  const maxX = Math.min(W - 1, cx + rCeil);
+  const minY = Math.max(0, cy - rCeil);
+  const maxY = Math.min(H - 1, cy + rCeil);
+  if (tool === "clear") {
+    // Re-stamp standing seawalls, closed floodgates, and spillways so Clear brush doesn't erase S.wall
+    syncAllToSim(S, elements, houses);
+  } else if (tool === "lower") {
+    for (let gy = minY; gy <= maxY; gy++) {
+      for (let gx = minX; gx <= maxX; gx++) {
+        const i = gy * W + gx;
+        if (S.elev[i] <= SEA_LEVEL + 0.05) {
+          if (S.mang) S.mang[i] = 0;
+          if (S.drn) S.drn[i] = 0;
+          if (S.pave) S.pave[i] = 0;
+          if (S.absorb) S.absorb[i] = 0;
+          if (S.drain) S.drain[i] = 0;
+        }
+      }
+    }
+  } else if (tool === "road" || tool === "plaza") {
+    for (let gy = minY; gy <= maxY; gy++) {
+      for (let gx = minX; gx <= maxX; gx++) {
+        const i = gy * W + gx;
+        if (S.pave && (S.pave[i] === 1 || S.pave[i] === 3) && (!S.mang || !S.mang[i]) && S.absorb) {
+          S.absorb[i] = 0;
+        }
+      }
+    }
+  }
+}
+
+function captureHistorySnap(S, houses, elements, budget, claimedQuests = [], completedSignals = []) {
   if (!S) return null;
   return {
     houses: houses.map((h) => ({ ...h, addons: [...(h.addons || [])] })),
     elements: elements.map((el) => ({ ...el })),
     budget,
+    claimedQuests: [...claimedQuests],
+    completedSignals: [...completedSignals],
     elev: new Float32Array(S.elev),
     mang: new Uint8Array(S.mang),
     drn: new Uint8Array(S.drn),
@@ -124,9 +196,12 @@ function buildInitialBarangay(key) {
   const sim = createSim(key);
   applyBarangayStarterLayout(sim, key);
   const starter = meta.starterHouses || preset.houses;
+  const houses = starter.map((h, i) => normalizeHouse(h, i));
+  const elements = (meta.starterElements || []).map((el, i) => normalizeElement(el, i));
+  syncAllToSim(sim, elements, houses);
   return {
-    houses: starter.map((h, i) => normalizeHouse(h, i)),
-    elements: (meta.starterElements || []).map((el) => ({ ...el })),
+    houses,
+    elements,
     budget: meta.startBudget,
     completedSignals: [],
     claimedQuests: [],
@@ -137,7 +212,7 @@ function buildInitialBarangay(key) {
 function restoreBarangayFromRecord(key, rec) {
   const base = buildInitialBarangay(key);
   if (!rec) return base;
-  const sim = createSim(key);
+  const sim = base.sim;
   const elev = rec.elev ? decodeFloat32Array(rec.elev, W * H) : null;
   const mang = rec.mang ? decodeUint8Array(rec.mang, W * H) : null;
   const drn = rec.drn ? decodeUint8Array(rec.drn, W * H) : null;
@@ -151,12 +226,12 @@ function restoreBarangayFromRecord(key, rec) {
   if (drain) sim.drain = drain;
   if (pave) sim.pave = pave;
   const houses = Array.isArray(rec.houses) ? rec.houses.map((h, i) => normalizeHouse(h, i)) : base.houses;
-  const elements = Array.isArray(rec.elements) ? rec.elements : base.elements;
+  const elements = Array.isArray(rec.elements) ? rec.elements.map((el, i) => normalizeElement(el, i)) : base.elements;
   syncAllToSim(sim, elements, houses);
   return {
     houses,
     elements,
-    budget: typeof rec.budget === "number" ? rec.budget : base.budget,
+    budget: typeof rec.budget === "number" && Number.isFinite(rec.budget) ? rec.budget : base.budget,
     completedSignals: Array.isArray(rec.completedSignals) ? rec.completedSignals : [],
     claimedQuests: Array.isArray(rec.claimedQuests) ? rec.claimedQuests : [],
     sim,
@@ -194,6 +269,7 @@ const TERRAIN_TOOLS = [
 export default function FloodPlayground() {
   const sim = useRef(null);
   const clusterStoreRef = useRef(loadClusterStore());
+  const isSharedPreviewRef = useRef(false);
   const nextIdRef = useRef(Date.now());
   const lastSoundTimeRef = useRef(0);
   const snapshotRef = useRef(null);
@@ -217,20 +293,43 @@ export default function FloodPlayground() {
   const initData = useMemo(() => {
     try {
       if (window.location.hash.startsWith("#map=")) {
-        const json = atob(window.location.hash.slice(5));
+        const raw = window.location.hash.slice(5);
+        let json;
+        try {
+          json = decodeUtf8Base64(raw);
+        } catch {
+          json = atob(raw);
+        }
         const parsed = JSON.parse(json);
         const key = PRESETS[parsed.preset] ? parsed.preset : "coastal";
         const base = buildInitialBarangay(key);
+        const elev = parsed.elev ? decodeFloat32Array(parsed.elev, W * H) : null;
+        const pave = parsed.pave ? decodeUint8Array(parsed.pave, W * H) : null;
+        const mang = parsed.mang ? decodeUint8Array(parsed.mang, W * H) : null;
+        const drn = parsed.drn ? decodeUint8Array(parsed.drn, W * H) : null;
+        const absorb = parsed.absorb ? decodeFloat32Array(parsed.absorb, W * H) : null;
+        const drain = parsed.drain ? decodeFloat32Array(parsed.drain, W * H) : null;
+        if (elev) base.sim.elev = elev;
+        if (pave) base.sim.pave = pave;
+        if (mang) base.sim.mang = mang;
+        if (drn) base.sim.drn = drn;
+        if (absorb) base.sim.absorb = absorb;
+        if (drain) base.sim.drain = drain;
         const houses = Array.isArray(parsed.houses) ? parsed.houses.map((h, i) => normalizeHouse(h, i)) : base.houses;
-        const elements = Array.isArray(parsed.elements) ? parsed.elements : base.elements;
+        const elements = Array.isArray(parsed.elements) ? parsed.elements.map((el, i) => normalizeElement(el, i)) : base.elements;
         syncAllToSim(base.sim, elements, houses);
+        const hasStorm = Boolean(parsed.storm);
+        const sigSpec = hasStorm ? TYPHOON_SIGNALS.find((s) => s.id === (parsed.signalId || "sig3")) || TYPHOON_SIGNALS[3] : TYPHOON_SIGNALS[0];
         return {
           key,
           ...base,
           houses,
           elements,
-          rain: typeof parsed.rain === "number" ? parsed.rain : 0,
-          storm: Boolean(parsed.storm),
+          isShared: true,
+          rain: typeof parsed.rain === "number" ? parsed.rain : (hasStorm ? sigSpec.rain : 0),
+          storm: hasStorm,
+          signalId: hasStorm ? sigSpec.id : "calm",
+          signalDuration: hasStorm ? sigSpec.duration : 0,
           timeOfDay: parsed.timeOfDay || "day",
         };
       }
@@ -240,11 +339,25 @@ export default function FloodPlayground() {
     const store = clusterStoreRef.current;
     const key = store.lastKey && PRESETS[store.lastKey] ? store.lastKey : "coastal";
     const loaded = restoreBarangayFromRecord(key, store.barangays?.[key]);
-    return { key, ...loaded, rain: 0, storm: false, timeOfDay: "day" };
+    return { key, ...loaded, isShared: false, rain: 0, storm: false, signalId: "calm", signalDuration: 0, timeOfDay: "day" };
   }, []);
 
   if (!sim.current) {
     sim.current = initData.sim;
+    isSharedPreviewRef.current = Boolean(initData.isShared);
+    nextIdRef.current = Math.max(nextIdRef.current, maxNumericId(initData.houses, initData.elements) + 1);
+    if (initData.signalDuration > 0) {
+      signalRef.current = {
+        id: initData.signalId,
+        remaining: initData.signalDuration,
+        duration: initData.signalDuration,
+        startHouses: initData.houses.length,
+        peakWater: 0,
+        peakFlooded: 0,
+        peakStilted: 0,
+        peakSheltered: 0,
+      };
+    }
     syncAllToSim(sim.current, initData.elements, initData.houses);
   }
 
@@ -290,8 +403,9 @@ export default function FloodPlayground() {
 
   const [rain, setRain] = useState(initData.rain);
   const [storm, setStorm] = useState(initData.storm);
-  const [activeSignalId, setActiveSignalId] = useState(initData.storm ? "sig3" : "calm");
-  const [signalRemaining, setSignalRemaining] = useState(0);
+  const [activeSignalId, setActiveSignalId] = useState(initData.signalId || "calm");
+  const [signalRemaining, setSignalRemaining] = useState(initData.signalDuration || 0);
+  const [terrainVersion, setTerrainVersion] = useState(0);
   const [timeOfDay, setTimeOfDay] = useState(initData.timeOfDay);
   const [running, setRunning] = useState(true);
   const [muted, setMuted] = useState(false);
@@ -369,9 +483,11 @@ export default function FloodPlayground() {
 
   const showToast = useCallback((msg) => setToast(msg), []);
 
+  const lastCommittedStatsRef = useRef(null);
+
   const residentProfiles = useMemo(
     () => createBarangayResidents(activePresetKey, houses),
-    [activePresetKey]
+    [activePresetKey, mapEpoch]
   );
 
   useEffect(() => {
@@ -402,8 +518,27 @@ export default function FloodPlayground() {
     setHistoryCounts({ undo: undoStackRef.current.length, redo: redoStackRef.current.length });
   }, []);
 
+  const applyPermanentBudgetDelta = useCallback((delta) => {
+    if (!delta) return;
+    budgetRef.current = Math.max(0, budgetRef.current + delta);
+    setBudget((b) => Math.max(0, b + delta));
+    for (const snap of undoStackRef.current) {
+      snap.budget = Math.max(0, snap.budget + delta);
+    }
+    for (const snap of redoStackRef.current) {
+      snap.budget = Math.max(0, snap.budget + delta);
+    }
+  }, []);
+
   const pushUndo = useCallback(() => {
-    const snap = captureHistorySnap(sim.current, housesRef.current, elementsRef.current, budgetRef.current);
+    const snap = captureHistorySnap(
+      sim.current,
+      housesRef.current,
+      elementsRef.current,
+      budgetRef.current,
+      claimedQuestsRef.current,
+      completedRef.current
+    );
     if (!snap) return;
     undoStackRef.current.push(snap);
     if (undoStackRef.current.length > 25) undoStackRef.current.shift();
@@ -424,6 +559,10 @@ export default function FloodPlayground() {
           targetElev: extra?.targetElev,
           clearAll: t === "clear",
         });
+        postProcessSimPaint(S, t, points[i].x, points[i].y, brushRadiusRef.current, elementsRef.current, housesRef.current);
+      }
+      if (t === "bioswale" || t === "road" || t === "plaza" || t === "clear" || t === "lower" || t === "mangrove") {
+        setTerrainVersion((v) => v + 1);
       }
       if (t === "lower" || t === "water") sound.playWaterSplash();
       else if (t === "mangrove" || t === "bioswale") sound.playPlant();
@@ -437,13 +576,21 @@ export default function FloodPlayground() {
 
   const handleUndo = useCallback(() => {
     if (!undoStackRef.current.length || !sim.current) return;
-    const cur = captureHistorySnap(sim.current, housesRef.current, elementsRef.current, budgetRef.current);
+    const cur = captureHistorySnap(
+      sim.current,
+      housesRef.current,
+      elementsRef.current,
+      budgetRef.current,
+      claimedQuestsRef.current,
+      completedRef.current
+    );
     const prev = undoStackRef.current.pop();
     if (cur) redoStackRef.current.push(cur);
     applyHistorySnap(sim.current, prev);
     setHouses(prev.houses);
     setElements(prev.elements);
     setBudget(prev.budget);
+    setTerrainVersion((v) => v + 1);
     syncHistoryCounts();
     sound.playUiTick();
     showToast("Undid last action");
@@ -451,19 +598,28 @@ export default function FloodPlayground() {
 
   const handleRedo = useCallback(() => {
     if (!redoStackRef.current.length || !sim.current) return;
-    const cur = captureHistorySnap(sim.current, housesRef.current, elementsRef.current, budgetRef.current);
+    const cur = captureHistorySnap(
+      sim.current,
+      housesRef.current,
+      elementsRef.current,
+      budgetRef.current,
+      claimedQuestsRef.current,
+      completedRef.current
+    );
     const next = redoStackRef.current.pop();
     if (cur) undoStackRef.current.push(cur);
     applyHistorySnap(sim.current, next);
     setHouses(next.houses);
     setElements(next.elements);
     setBudget(next.budget);
+    setTerrainVersion((v) => v + 1);
     syncHistoryCounts();
     sound.playUiTick();
     showToast("Redid action");
   }, [syncHistoryCounts, showToast]);
 
   const persistCurrentBarangay = useCallback((keyOverride) => {
+    if (isSharedPreviewRef.current) return;
     const k = keyOverride || activeKeyRef.current;
     if (!sim.current) return;
     const store = clusterStoreRef.current;
@@ -481,66 +637,28 @@ export default function FloodPlayground() {
   }, []);
 
   useEffect(() => {
+    if (isSharedPreviewRef.current) return undefined;
     const id = setTimeout(() => persistCurrentBarangay(), 450);
     return () => clearTimeout(id);
-  }, [houses, elements, budget, completedSignals, claimedQuests, persistCurrentBarangay]);
+  }, [houses, elements, budget, completedSignals, claimedQuests, terrainVersion, persistCurrentBarangay]);
 
-  const switchBarangay = useCallback(
-    (nextKey) => {
-      if (!PRESETS[nextKey] || nextKey === activeKeyRef.current) return;
-      persistCurrentBarangay(activeKeyRef.current);
-      const store = clusterStoreRef.current;
-      const loaded = restoreBarangayFromRecord(nextKey, store.barangays?.[nextKey]);
-      sim.current = loaded.sim;
-      undoStackRef.current = [];
-      redoStackRef.current = [];
-      notifiedQuestsRef.current = new Set();
-      syncHistoryCounts();
-      setActivePresetKey(nextKey);
-      setHouses(loaded.houses);
-      setElements(loaded.elements);
-      setBudget(loaded.budget);
-      setCompletedSignals(loaded.completedSignals);
-      setClaimedQuests(loaded.claimedQuests || []);
-      setSelectedItem(null);
-      setFollowResidentId(null);
-      setStorm(false);
-      setRain(0);
-      setActiveSignalId("calm");
-      setSignalRemaining(0);
-      signalRef.current = {
-        id: "calm",
-        remaining: 0,
-        duration: 0,
-        startHouses: loaded.houses.length,
-        peakWater: 0,
-        peakFlooded: 0,
-        peakStilted: 0,
-        peakSheltered: 0,
-      };
-      sound.setStorm(false);
-      setMapEpoch((e) => e + 1);
-      store.lastKey = nextKey;
-      saveClusterStore(store);
-      sound.playPop(440);
-      showToast(`Switched to ${BARANGAYS[nextKey].name}`);
-    },
-    [persistCurrentBarangay, showToast, syncHistoryCounts]
-  );
-
-  const resetCurrentBarangay = useCallback(() => {
-    const fresh = buildInitialBarangay(activeKeyRef.current);
-    syncAllToSim(fresh.sim, fresh.elements, fresh.houses);
-    sim.current = fresh.sim;
+  const resetTransientState = useCallback((startHouses = 0) => {
+    if (fiestaTimerRef.current) {
+      clearTimeout(fiestaTimerRef.current);
+      fiestaTimerRef.current = null;
+    }
     undoStackRef.current = [];
     redoStackRef.current = [];
     notifiedQuestsRef.current = new Set();
+    lastCommittedStatsRef.current = null;
     syncHistoryCounts();
-    setHouses(fresh.houses);
-    setElements(fresh.elements);
-    setBudget(fresh.budget);
-    setCompletedSignals([]);
-    setClaimedQuests([]);
+    setFiestaActive(false);
+    setActiveDispatch(null);
+    setDispatchMoraleBonus(0);
+    setReportCard(null);
+    setResidentInspect(null);
+    setPendingTouchPlace(null);
+    setPlacementPreview(null);
     setSelectedItem(null);
     setFollowResidentId(null);
     setStorm(false);
@@ -551,19 +669,60 @@ export default function FloodPlayground() {
       id: "calm",
       remaining: 0,
       duration: 0,
-      startHouses: fresh.houses.length,
+      startHouses,
       peakWater: 0,
       peakFlooded: 0,
       peakStilted: 0,
       peakSheltered: 0,
     };
+    if (sim.current) sim.current.surgeTicks = 0;
     sound.setStorm(false);
+  }, [syncHistoryCounts]);
+
+  const switchBarangay = useCallback(
+    (nextKey) => {
+      if (!PRESETS[nextKey] || nextKey === activeKeyRef.current) return;
+      persistCurrentBarangay(activeKeyRef.current);
+      isSharedPreviewRef.current = false;
+      const store = clusterStoreRef.current;
+      const loaded = restoreBarangayFromRecord(nextKey, store.barangays?.[nextKey]);
+      sim.current = loaded.sim;
+      nextIdRef.current = Math.max(nextIdRef.current, maxNumericId(loaded.houses, loaded.elements) + 1);
+      resetTransientState(loaded.houses.length);
+      setActivePresetKey(nextKey);
+      setHouses(loaded.houses);
+      setElements(loaded.elements);
+      setBudget(loaded.budget);
+      setCompletedSignals(loaded.completedSignals);
+      setClaimedQuests(loaded.claimedQuests || []);
+      setTerrainVersion((v) => v + 1);
+      setMapEpoch((e) => e + 1);
+      store.lastKey = nextKey;
+      saveClusterStore(store);
+      sound.playPop(440);
+      showToast(`Switched to ${BARANGAYS[nextKey].name}`);
+    },
+    [persistCurrentBarangay, resetTransientState, showToast]
+  );
+
+  const resetCurrentBarangay = useCallback(() => {
+    isSharedPreviewRef.current = false;
+    const fresh = buildInitialBarangay(activeKeyRef.current);
+    sim.current = fresh.sim;
+    nextIdRef.current = Math.max(nextIdRef.current, maxNumericId(fresh.houses, fresh.elements) + 1);
+    resetTransientState(fresh.houses.length);
+    setHouses(fresh.houses);
+    setElements(fresh.elements);
+    setBudget(fresh.budget);
+    setCompletedSignals([]);
+    setClaimedQuests([]);
+    setTerrainVersion((v) => v + 1);
     setMapEpoch((e) => e + 1);
     const store = clusterStoreRef.current;
     if (store.barangays) delete store.barangays[activeKeyRef.current];
     saveClusterStore(store);
     showToast(`Reset ${BARANGAYS[activeKeyRef.current].name} to default layout`);
-  }, [showToast, syncHistoryCounts]);
+  }, [resetTransientState, showToast]);
 
   // ── Core CA Simulation Loop ──
   useEffect(() => {
@@ -578,7 +737,19 @@ export default function FloodPlayground() {
         }
         if (latest) {
           statsRef.current = latest;
-          if (frame % 3 === 0) setStats(latest);
+          const prev = lastCommittedStatsRef.current;
+          const discreteChange =
+            !prev ||
+            latest.floodedHouses !== prev.floodedHouses ||
+            latest.stiltProtectedHouses !== prev.stiltProtectedHouses ||
+            latest.mangroveCount !== prev.mangroveCount ||
+            latest.drainCount !== prev.drainCount ||
+            latest.flooded !== prev.flooded;
+          const waterMoved = !prev || Math.abs(latest.water - prev.water) >= 0.5;
+          if (discreteChange || (waterMoved && frame % 9 === 0)) {
+            lastCommittedStatsRef.current = latest;
+            setStats(latest);
+          }
 
           const sig = signalRef.current;
           if (sig.remaining > 0) {
@@ -594,7 +765,7 @@ export default function FloodPlayground() {
               const floodRatio = latest.floodedHouses / totalH;
               const passed = Boolean(sigSpec && sigSpec.reward > 0 && floodRatio <= 0.2);
               if (passed) {
-                setBudget((b) => b + sigSpec.reward);
+                applyPermanentBudgetDelta(sigSpec.reward);
                 setCompletedSignals((prev) =>
                   prev.includes(sigSpec.id) ? prev : [...prev, sigSpec.id]
                 );
@@ -631,6 +802,7 @@ export default function FloodPlayground() {
               setRain(0);
               setActiveSignalId("calm");
               setSignalRemaining(0);
+              if (sim.current) sim.current.surgeTicks = 0;
               sound.setStorm(false);
               signalRef.current = {
                 id: "calm",
@@ -651,7 +823,7 @@ export default function FloodPlayground() {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [running, showToast]);
+  }, [running, showToast, applyPermanentBudgetDelta]);
 
   const throttledSound = useCallback((fn) => {
     const now = performance.now();
@@ -675,6 +847,10 @@ export default function FloodPlayground() {
         y,
         brushRadiusRef.current,
         (affectedTool) => {
+          postProcessSimPaint(S, affectedTool, x, y, brushRadiusRef.current, elementsRef.current, housesRef.current);
+          if (affectedTool === "bioswale" || affectedTool === "road" || affectedTool === "plaza" || affectedTool === "clear" || affectedTool === "lower" || affectedTool === "mangrove") {
+            setTerrainVersion((v) => v + 1);
+          }
           throttledSound(() => {
             if (affectedTool === "raise" || affectedTool === "flatten" || affectedTool === "smooth") sound.playTerraform(true);
             else if (affectedTool === "lower") sound.playTerraform(false);
@@ -721,12 +897,14 @@ export default function FloodPlayground() {
           showToast(check.reason || "Cannot place building here.");
           return;
         }
+        isSharedPreviewRef.current = false;
         pushUndo();
         const id = ++nextIdRef.current;
         const newHouse = createDefaultHouse(style, gx, gy, id, tpl);
         newHouse.rotation = check.effRot;
+        newHouse.upgradeLevel = 1;
         setHouses((prev) => [...prev, newHouse]);
-        if (!sandboxMode) setBudget((b) => b - spec.cost);
+        if (!sandboxMode) setBudget((b) => Math.max(0, b - computeHouseTotalCost(newHouse, { includeUpgrade: false })));
         setSelectedItem({ kind: "house", id });
         setPendingTouchPlace(null);
         sound.playBuild();
@@ -754,12 +932,13 @@ export default function FloodPlayground() {
           showToast(check.reason || `Cannot place ${spec.label} here.`);
           return;
         }
+        isSharedPreviewRef.current = false;
         pushUndo();
         const id = ++nextIdRef.current;
         const newEl = createDefaultElement(kind, gx, gy, id, templateElement);
         newEl.rotation = check.effRot;
         setElements((prev) => [...prev, newEl]);
-        if (!sandboxMode) setBudget((b) => b - spec.cost);
+        if (!sandboxMode) setBudget((b) => Math.max(0, b - computeElementTotalCost(newEl)));
         setSelectedItem({ kind: "element", id });
         setPendingTouchPlace(null);
         sound.playBuild();
@@ -768,32 +947,58 @@ export default function FloodPlayground() {
     [pushUndo, sandboxMode, showToast, templateElement, templateHouse, autoFaceStreet]
   );
 
-  const handleMoveSelected = useCallback((kind, id, x, y) => {
+  const handleMoveSelected = useCallback((kind, id, x, y, isFirstMove = false) => {
     const S = sim.current;
+    if (!S) return false;
     if (kind === "house") {
+      const target = housesRef.current.find((h) => h.id === id);
+      if (!target) return false;
+      const check = evaluatePlacement({
+        sim: S,
+        kind: "house",
+        data: target,
+        gx: x,
+        gy: y,
+        houses: housesRef.current,
+        elements: elementsRef.current,
+        autoFace: autoFaceStreet,
+        budget: budgetRef.current,
+        sandboxMode: true,
+        ignoreId: id,
+      });
+      if (!check.valid) return false;
+      if (isFirstMove) pushUndo();
+      isSharedPreviewRef.current = false;
       setHouses((prev) =>
-        prev.map((h) => {
-          if (h.id !== id) return h;
-          const nextRot =
-            autoFaceStreet && S
-              ? computeSmartPlacementAngle(S, "house", h, x, y, h.rotation || 0).angle
-              : h.rotation;
-          return { ...h, x, y, rotation: nextRot };
-        })
+        prev.map((h) => (h.id === id ? { ...h, x, y, rotation: check.effRot } : h))
       );
+      return true;
     } else if (kind === "element") {
+      const target = elementsRef.current.find((el) => el.id === id);
+      if (!target) return false;
+      const check = evaluatePlacement({
+        sim: S,
+        kind: "element",
+        data: target,
+        gx: x,
+        gy: y,
+        houses: housesRef.current,
+        elements: elementsRef.current,
+        autoFace: autoFaceStreet,
+        budget: budgetRef.current,
+        sandboxMode: true,
+        ignoreId: id,
+      });
+      if (!check.valid) return false;
+      if (isFirstMove) pushUndo();
+      isSharedPreviewRef.current = false;
       setElements((prev) =>
-        prev.map((el) => {
-          if (el.id !== id) return el;
-          const nextRot =
-            autoFaceStreet && S
-              ? computeSmartPlacementAngle(S, "element", el, x, y, el.rotation || 0).angle
-              : el.rotation;
-          return { ...el, x, y, rotation: nextRot };
-        })
+        prev.map((el) => (el.id === id ? { ...el, x, y, rotation: check.effRot } : el))
       );
+      return true;
     }
-  }, [autoFaceStreet]);
+    return false;
+  }, [autoFaceStreet, pushUndo]);
 
   const handleVehicleClick = useCallback(
     (info) => {
@@ -831,7 +1036,7 @@ export default function FloodPlayground() {
     const gx = Math.max(0, Math.min(W - 1, Math.floor(selectedHouseObj.x)));
     const gy = Math.max(0, Math.min(H - 1, Math.floor(selectedHouseObj.y)));
     return sim.current.water[gy * W + gx] || 0;
-  }, [selectedHouseObj, stats.tick]);
+  }, [selectedHouseObj, stats.water, stats.floodedHouses, terrainVersion]);
 
   const selectedHouseBoost = useMemo(
     () => (selectedHouseObj ? computeHouseBoost(selectedHouseObj, houses, elements) : null),
@@ -839,37 +1044,86 @@ export default function FloodPlayground() {
   );
 
   const handlePanelUpdate = useCallback(
-    (patch, costDelta = 0) => {
+    (patch) => {
       if (!panelState) return;
       if (panelState.mode === "selected") {
-        const now = performance.now();
-        if (now - lastParamUndoRef.current > 650) {
-          pushUndo();
-          lastParamUndoRef.current = now;
-        }
         if (panelState.kind === "house") {
-          setHouses((prev) =>
-            prev.map((h) => {
-              if (h.id !== panelState.item.id) return h;
-              return normalizeHouse({ ...h, ...patch, name: patch.name !== undefined ? patch.name : h.name });
-            })
-          );
+          const cur = housesRef.current.find((h) => h.id === panelState.item.id);
+          if (!cur) return;
+          let nextDraft = { ...cur, ...patch, name: patch.name !== undefined ? patch.name : cur.name };
+          if (patch.style && patch.style !== cur.style && BUILDING_CATALOG[patch.style]) {
+            const nextSpec = BUILDING_CATALOG[patch.style];
+            const nextDefaults = nextSpec.defaults || {};
+            nextDraft = {
+              ...cur,
+              ...nextDefaults,
+              ...patch,
+              addons: patch.addons !== undefined ? [...patch.addons] : [...(nextDefaults.addons || [])],
+              name:
+                patch.name !== undefined
+                  ? patch.name
+                  : isDefaultOrEmptyHouseName(cur.name, cur.style)
+                  ? getDefaultHouseName(patch.style, 0, cur.id)
+                  : cur.name,
+            };
+          }
+          const nextNorm = normalizeHouse(nextDraft);
+          const costDelta = Math.max(0, computeHouseTotalCost(nextNorm) - computeHouseTotalCost(cur));
+          if (!sandboxMode && costDelta > 0 && budgetRef.current < costDelta) {
+            showToast(`Need ₱${costDelta.toLocaleString()} for this upgrade.`);
+            return;
+          }
+          const now = performance.now();
+          if (now - lastParamUndoRef.current > 650) {
+            pushUndo();
+            lastParamUndoRef.current = now;
+          }
+          isSharedPreviewRef.current = false;
+          setHouses((prev) => prev.map((h) => (h.id === cur.id ? nextNorm : h)));
+          if (costDelta > 0 && !sandboxMode) setBudget((b) => Math.max(0, b - costDelta));
         } else {
-          setElements((prev) =>
-            prev.map((el) => (el.id === panelState.item.id ? { ...el, ...patch } : el))
-          );
+          const cur = elementsRef.current.find((el) => el.id === panelState.item.id);
+          if (!cur) return;
+          const nextNorm = normalizeElement({ ...cur, ...patch });
+          const costDelta = Math.max(0, computeElementTotalCost(nextNorm) - computeElementTotalCost(cur));
+          if (!sandboxMode && costDelta > 0 && budgetRef.current < costDelta) {
+            showToast(`Need ₱${costDelta.toLocaleString()} for this upgrade.`);
+            return;
+          }
+          const now = performance.now();
+          if (now - lastParamUndoRef.current > 650) {
+            pushUndo();
+            lastParamUndoRef.current = now;
+          }
+          isSharedPreviewRef.current = false;
+          setElements((prev) => prev.map((el) => (el.id === cur.id ? nextNorm : el)));
+          if (costDelta > 0 && !sandboxMode) setBudget((b) => Math.max(0, b - costDelta));
         }
-        if (costDelta > 0 && !sandboxMode) setBudget((b) => Math.max(0, b - costDelta));
       } else {
         if (panelState.kind === "house") {
-          setTemplateHouse((prev) => normalizeHouse({ ...prev, ...patch }));
+          setTemplateHouse((prev) => {
+            if (patch.style && patch.style !== prev.style && BUILDING_CATALOG[patch.style]) {
+              const nextSpec = BUILDING_CATALOG[patch.style];
+              return normalizeHouse({
+                id: 0,
+                x: 0,
+                y: 0,
+                ...nextSpec.defaults,
+                addons: [...(nextSpec.defaults.addons || [])],
+                ...patch,
+                upgradeLevel: 1,
+                name: patch.name !== undefined ? patch.name : nextSpec.label,
+              });
+            }
+            return normalizeHouse({ ...prev, ...patch, upgradeLevel: 1 });
+          });
           if (patch.style) setTool(`build:${patch.style}`);
         } else {
-          setTemplateElement((prev) => ({ ...prev, ...patch }));
+          setTemplateElement((prev) => normalizeElement({ ...prev, ...patch }));
         }
       }
     },
-    [panelState, pushUndo, sandboxMode]
+    [panelState, pushUndo, sandboxMode, showToast]
   );
 
   const handlePanelRotate = useCallback(
@@ -886,15 +1140,22 @@ export default function FloodPlayground() {
     if (!panelState || panelState.mode !== "selected") return;
     setUiMode("build");
     if (panelState.kind === "house") {
-      setTemplateHouse({ ...panelState.item, addons: [...(panelState.item.addons || [])] });
+      setTemplateHouse({
+        ...panelState.item,
+        upgradeLevel: 1,
+        addons: [...(panelState.item.addons || [])],
+      });
       setSelectedItem(null);
       setActiveTab("build");
+      setBuildSubTab("catalog");
+      setBuildCategory("all");
       setTool(`build:${panelState.item.style}`);
       showToast("Cloned building style — click map to place!");
     } else {
       setTemplateElement({ ...panelState.item });
       setSelectedItem(null);
       setActiveTab("defense");
+      setDefenseCategory("all");
       setTool(`elem:${panelState.item.kind}`);
       showToast("Cloned defense element — click map to place!");
     }
@@ -902,15 +1163,16 @@ export default function FloodPlayground() {
 
   const handlePanelDemolish = useCallback(() => {
     if (!panelState || panelState.mode !== "selected") return;
+    isSharedPreviewRef.current = false;
     pushUndo();
     if (panelState.kind === "house") {
-      const spec = BUILDING_CATALOG[panelState.item.style];
+      const refund = Math.round(computeHouseTotalCost(panelState.item) * 0.5);
       setHouses((prev) => prev.filter((h) => h.id !== panelState.item.id));
-      if (!sandboxMode && spec) setBudget((b) => b + Math.round(spec.cost * 0.5));
+      if (!sandboxMode && refund > 0) setBudget((b) => b + refund);
     } else {
-      const spec = ELEMENT_CATALOG[panelState.item.kind];
+      const refund = Math.round(computeElementTotalCost(panelState.item) * 0.5);
       setElements((prev) => prev.filter((el) => el.id !== panelState.item.id));
-      if (!sandboxMode && spec) setBudget((b) => b + Math.round(spec.cost * 0.5));
+      if (!sandboxMode && refund > 0) setBudget((b) => b + refund);
     }
     setSelectedItem(null);
     sound.playPop(260);
@@ -933,7 +1195,7 @@ export default function FloodPlayground() {
     (bp) => {
       if (!bp || !bp.recipe) return;
       setSelectedItem(null);
-      setTemplateHouse(normalizeHouse({ id: 0, x: 0, y: 0, ...bp.recipe, name: bp.name }));
+      setTemplateHouse(normalizeHouse({ id: 0, x: 0, y: 0, ...bp.recipe, upgradeLevel: 1, name: bp.name }));
       setTool(`build:${bp.recipe.style}`);
       sound.playPop(520);
       showToast(`Blueprint ready: ${bp.name} — click map to place!`);
@@ -961,6 +1223,8 @@ export default function FloodPlayground() {
       showToast("No buildings placed yet.");
       return;
     }
+    setTool("select");
+    setActiveTab("select");
     setFollowResidentId(null);
     setFocusTarget({ x: risk.house.x, y: risk.house.y, nonce: Date.now() });
     setSelectedItem({ kind: "house", id: risk.house.id });
@@ -984,6 +1248,7 @@ export default function FloodPlayground() {
         showToast(`Need ₱${cost.toLocaleString()} to upgrade to Lv.${curLv + 1}`);
         return;
       }
+      isSharedPreviewRef.current = false;
       pushUndo();
       const nextLv = curLv + 1;
       setHouses((prev) =>
@@ -1034,18 +1299,18 @@ export default function FloodPlayground() {
     setPlacementPreview(null);
   }, [tool, activeTab, uiMode]);
 
-  const enterLiveMode = () => {
+  const enterLiveMode = useCallback(() => {
     setUiMode("live");
     setTool("select");
     setSelectedItem(null);
     setMobileTemplateOpen(false);
     sound.playPop(420);
-  };
+  }, []);
 
-  const enterBuildMode = () => {
+  const enterBuildMode = useCallback(() => {
     setUiMode("build");
     sound.playPop(500);
-  };
+  }, []);
 
   const cycleVisualStyle = () => {
     const idx = VISUAL_STYLES.findIndex((s) => s.id === visualStyle);
@@ -1157,6 +1422,7 @@ export default function FloodPlayground() {
           showToast("Invalid save file format.");
           return;
         }
+        isSharedPreviewRef.current = false;
         clusterStoreRef.current = parsed;
         saveClusterStore(parsed);
         if (Array.isArray(parsed.blueprints)) {
@@ -1169,14 +1435,15 @@ export default function FloodPlayground() {
         const key = parsed.lastKey && PRESETS[parsed.lastKey] ? parsed.lastKey : activeKeyRef.current;
         const loaded = restoreBarangayFromRecord(key, parsed.barangays[key]);
         sim.current = loaded.sim;
+        nextIdRef.current = Math.max(nextIdRef.current, maxNumericId(loaded.houses, loaded.elements) + 1);
+        resetTransientState(loaded.houses.length);
         setActivePresetKey(key);
         setHouses(loaded.houses);
         setElements(loaded.elements);
         setBudget(loaded.budget);
         setCompletedSignals(loaded.completedSignals);
         setClaimedQuests(loaded.claimedQuests || []);
-        notifiedQuestsRef.current = new Set();
-        setSelectedItem(null);
+        setTerrainVersion((v) => v + 1);
         setMapEpoch((ep) => ep + 1);
         setShowClusterModal(false);
         sound.playFanfare();
@@ -1189,7 +1456,7 @@ export default function FloodPlayground() {
     e.target.value = "";
   };
 
-  const stepResidentSelection = (dir) => {
+  const stepResidentSelection = useCallback((dir) => {
     if (!residentProfiles.length) return;
     const curIdx = residentProfiles.findIndex((r) => r.id === selectedItem?.id);
     const nextIdx = curIdx === -1 ? 0 : (curIdx + dir + residentProfiles.length) % residentProfiles.length;
@@ -1197,7 +1464,7 @@ export default function FloodPlayground() {
     setSelectedItem({ kind: "resident", id: next.id });
     if (followResidentId) setFollowResidentId(next.id);
     sound.playUiTick();
-  };
+  }, [residentProfiles, selectedItem?.id, followResidentId]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -1238,7 +1505,8 @@ export default function FloodPlayground() {
           sound.playPop(460);
         }
       } else if (k === "b") {
-        setUiMode((m) => (m === "build" ? "live" : "build"));
+        if (uiMode === "build") enterLiveMode();
+        else enterBuildMode();
       } else if (k === "i" && (selectedHouseObj || selectedElementObj)) {
         handlePanelClone();
       } else if (k === "v" || k === "escape") {
@@ -1263,6 +1531,9 @@ export default function FloodPlayground() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    uiMode,
+    enterLiveMode,
+    enterBuildMode,
     selectedHouseObj,
     selectedElementObj,
     isBuildingTool,
@@ -1292,20 +1563,20 @@ export default function FloodPlayground() {
     sound.playUiTick();
   };
 
-  const triggerSignal = (sig) => {
+  const triggerSignal = useCallback((sig) => {
     setActiveSignalId(sig.id);
     setRain(sig.rain);
     setStorm(sig.storm);
     sound.setStorm(sig.storm);
-    if (sig.surge > 0 && sim.current) {
-      sim.current.surgeTicks = sig.surge;
+    if (sim.current) {
+      sim.current.surgeTicks = sig.surge || 0;
     }
     if (sig.duration > 0) {
       signalRef.current = {
         id: sig.id,
         remaining: sig.duration,
         duration: sig.duration,
-        startHouses: houses.length,
+        startHouses: housesRef.current.length,
         peakWater: 0,
         peakFlooded: 0,
         peakStilted: 0,
@@ -1326,18 +1597,42 @@ export default function FloodPlayground() {
       };
       setSignalRemaining(0);
     }
-  };
+  }, [showToast]);
 
   const generateShareLink = () => {
+    const S = sim.current;
     const exportData = {
       preset: activePresetKey,
       houses,
       elements,
       rain,
       storm,
+      signalId: activeSignalId,
       timeOfDay,
     };
-    const hash = btoa(JSON.stringify(exportData));
+    if (S) {
+      const base = buildInitialBarangay(activePresetKey).sim;
+      let elevChanged = false;
+      for (let i = 0; i < S.elev.length; i++) {
+        if (Math.abs(S.elev[i] - base.elev[i]) > 0.005) { elevChanged = true; break; }
+      }
+      if (elevChanged) exportData.elev = encodeTypedArray(S.elev);
+      const arrDiff = (a, b) => {
+        if (!a || !b || a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return true;
+        return false;
+      };
+      if (S.pave && arrDiff(S.pave, base.pave)) exportData.pave = encodeTypedArray(S.pave);
+      if (S.mang && arrDiff(S.mang, base.mang)) {
+        exportData.mang = encodeTypedArray(S.mang);
+        exportData.absorb = encodeTypedArray(S.absorb);
+      }
+      if (S.drn && arrDiff(S.drn, base.drn)) {
+        exportData.drn = encodeTypedArray(S.drn);
+        exportData.drain = encodeTypedArray(S.drain);
+      }
+    }
+    const hash = encodeUtf8Base64(JSON.stringify(exportData));
     const url = `${window.location.origin}${window.location.pathname}#map=${hash}`;
     setShareUrl(url);
     setShowShareModal(true);
@@ -1357,8 +1652,13 @@ export default function FloodPlayground() {
   }, [uiMode, tool, templateHouse, templateElement]);
 
   const metrics = useMemo(
-    () => computeBarangayMetrics(houses, elements, stats),
-    [houses, elements, stats]
+    () =>
+      computeBarangayMetrics(houses, elements, {
+        mangroveCount: stats.mangroveCount,
+        floodedHouses: stats.floodedHouses,
+        stiltProtectedHouses: stats.stiltProtectedHouses,
+      }),
+    [houses, elements, stats.mangroveCount, stats.floodedHouses, stats.stiltProtectedHouses]
   );
 
   const quests = useMemo(
@@ -1367,13 +1667,13 @@ export default function FloodPlayground() {
         houses,
         elements,
         sim: sim.current,
-        stats,
+        stats: { mangroveCount: stats.mangroveCount },
         metrics,
         completedSignals,
         claimedQuests,
         presetKey: activePresetKey,
       }),
-    [houses, elements, stats, metrics, completedSignals, claimedQuests, activePresetKey]
+    [houses, elements, stats.mangroveCount, metrics, completedSignals, claimedQuests, activePresetKey, terrainVersion]
   );
   const readyQuestCount = quests.filter((q) => q.done && !q.claimed).length;
   const claimedCount = quests.filter((q) => q.claimed).length;
@@ -1435,8 +1735,9 @@ export default function FloodPlayground() {
   const claimQuest = useCallback(
     (q) => {
       if (!q || !q.done || q.claimed) return;
+      isSharedPreviewRef.current = false;
       setClaimedQuests((prev) => (prev.includes(q.id) ? prev : [...prev, q.id]));
-      setBudget((b) => b + q.reward);
+      applyPermanentBudgetDelta(q.reward);
       if (q.isDirective) {
         startFiesta(`Directive complete: "${q.title}" · +₱${q.reward.toLocaleString()} & Barangay Fiesta!`);
       } else {
@@ -1444,7 +1745,7 @@ export default function FloodPlayground() {
         showToast(`Claimed "${q.title}" · +₱${q.reward.toLocaleString()}!`);
       }
     },
-    [showToast, startFiesta]
+    [applyPermanentBudgetDelta, showToast, startFiesta]
   );
 
   const readiness = useMemo(
@@ -1453,24 +1754,24 @@ export default function FloodPlayground() {
         houses,
         elements,
         sim: sim.current,
-        stats,
+        stats: { mangroveCount: stats.mangroveCount, floodedHouses: stats.floodedHouses },
         metrics,
       }),
-    [houses, elements, stats, metrics]
+    [houses, elements, stats.mangroveCount, stats.floodedHouses, metrics, terrainVersion]
   );
 
   const rating = useMemo(
     () =>
       computeBarangayRating({
         houses,
-        stats,
+        stats: { floodedHouses: stats.floodedHouses },
         metrics: { ...metrics, morale: displayMorale },
         readiness,
         completedSignals,
         claimedCount,
         totalQuests: quests.length,
       }),
-    [houses, stats, metrics, displayMorale, readiness, completedSignals, claimedCount, quests.length]
+    [houses, stats.floodedHouses, metrics, displayMorale, readiness, completedSignals, claimedCount, quests.length]
   );
 
   const openNextDispatch = useCallback(() => {
@@ -1501,7 +1802,8 @@ export default function FloodPlayground() {
     (choice) => {
       if (!choice) return;
       if (choice.budgetDelta && (!sandboxMode || choice.budgetDelta > 0)) {
-        setBudget((b) => Math.max(0, b + choice.budgetDelta));
+        isSharedPreviewRef.current = false;
+        applyPermanentBudgetDelta(choice.budgetDelta);
       }
       if (choice.moraleDelta) {
         setDispatchMoraleBonus((m) => Math.max(-10, Math.min(15, m + choice.moraleDelta)));
@@ -1554,19 +1856,24 @@ export default function FloodPlayground() {
         extraMsg = " · Equipped Road Spline";
       } else if (act === "plant_mangroves" && sim.current) {
         const S = sim.current;
-        pushUndo();
-        let planted = 0;
-        for (let gy = 4; gy < H - 4 && planted < 3; gy += 3) {
-          for (let gx = 4; gx < W - 4 && planted < 3; gx += 4) {
+        const spots = [];
+        for (let gy = 4; gy < H - 4 && spots.length < 3; gy += 3) {
+          for (let gx = 4; gx < W - 4 && spots.length < 3; gx += 4) {
             const idx = gy * W + gx;
             if (S.elev[idx] > 0.05 && S.elev[idx] < 0.75 && S.pave[idx] === 0 && !S.mang[idx]) {
-              simPaint(S, "mangrove", gx, gy, 1);
-              planted++;
+              spots.push([gx, gy]);
             }
           }
         }
-        if (planted > 0) sound.playPlant();
-        extraMsg = planted > 0 ? ` · Planted ${planted} shoreline mangroves!` : " · Shore already lush!";
+        if (spots.length > 0) {
+          pushUndo();
+          for (const [gx, gy] of spots) simPaint(S, "mangrove", gx, gy, 1);
+          setTerrainVersion((v) => v + 1);
+          sound.playPlant();
+          extraMsg = ` · Planted ${spots.length} shoreline mangroves!`;
+        } else {
+          extraMsg = " · Shore already lush!";
+        }
       } else {
         sound.playBuild();
       }
@@ -1575,7 +1882,7 @@ export default function FloodPlayground() {
         showToast(`${choice.label} (${choice.rewardText})${extraMsg}`);
       }
     },
-    [handleSpotRisk, pushUndo, sandboxMode, showToast, startFiesta]
+    [applyPermanentBudgetDelta, handleSpotRisk, pushUndo, sandboxMode, showToast, startFiesta]
   );
 
   const handleQuestAction = useCallback(
@@ -1620,8 +1927,61 @@ export default function FloodPlayground() {
         }
       }
     },
-    [handleSpotRisk, readiness.overallScore, showToast]
+    [handleSpotRisk, readiness.overallScore, showToast, triggerSignal]
   );
+
+  const handleResidentStats = useCallback((next) => {
+    if (!next) return;
+    setResidentStats((prev) =>
+      prev.evacuating === next.evacuating &&
+      prev.sheltered === next.sheltered &&
+      prev.total === next.total
+        ? prev
+        : next
+    );
+  }, []);
+
+  const handleSelectItem = useCallback((item) => {
+    setSelectedItem(item);
+    if (!item || item.kind !== "resident") setFollowResidentId(null);
+  }, []);
+
+  const handleTouchPreview = useCallback((hit) => {
+    setPendingTouchPlace(hit);
+    sound.playUiTick();
+  }, []);
+
+  const handleStopFollow = useCallback(() => setFollowResidentId(null), []);
+
+  const handlePanelClose = useCallback(() => {
+    if (isMobileViewport && panelState?.mode === "template") {
+      setMobileTemplateOpen(false);
+      return;
+    }
+    setSelectedItem(null);
+    if (isBuildingTool || isElementTool) {
+      setTool("select");
+      setActiveTab("select");
+    }
+  }, [isMobileViewport, panelState?.mode, isBuildingTool, isElementTool]);
+
+  const handleToggleFollowSelected = useCallback(() => {
+    if (!selectedResidentProfile) return;
+    setFollowResidentId((cur) => (cur === selectedResidentProfile.id ? null : selectedResidentProfile.id));
+  }, [selectedResidentProfile]);
+
+  const handleFocusResHome = useCallback((house) => {
+    setFollowResidentId(null);
+    setFocusTarget({ x: house.x, y: house.y, nonce: Date.now() });
+    sound.playUiTick();
+  }, []);
+
+  const handleResPrev = useCallback(() => stepResidentSelection(-1), [stepResidentSelection]);
+  const handleResNext = useCallback(() => stepResidentSelection(1), [stepResidentSelection]);
+  const handleResClose = useCallback(() => {
+    setSelectedItem(null);
+    setFollowResidentId(null);
+  }, []);
 
   const handleHoverCell = useCallback((gx, gy) => {
     const now = performance.now();
@@ -1691,6 +2051,21 @@ export default function FloodPlayground() {
   const selectedResHomeClear = selectedResHome
     ? 0.08 + (selectedResHome.stilts || 0) * 0.3 + (selectedResHome.addons?.includes("boat") ? 0.25 : 0)
     : 0.08;
+  const selectedResHomeDry = selectedResHome ? selectedResHomeWater <= selectedResHomeClear : true;
+  const selectedResHomeStilted = selectedResHome ? (selectedResHome.stilts || 0) >= 2 : false;
+  const selectedResHomeFlooded = selectedResHome ? selectedResHomeWater > selectedResHomeClear : false;
+  const resCardContext = useMemo(
+    () => ({
+      storm,
+      rain,
+      timeOfDay,
+      morale: metrics.morale,
+      homeDry: selectedResHomeDry,
+      homeStilted: selectedResHomeStilted,
+      homeFlooded: selectedResHomeFlooded,
+    }),
+    [storm, rain, timeOfDay, metrics.morale, selectedResHomeDry, selectedResHomeStilted, selectedResHomeFlooded]
+  );
 
   return (
     <div className={viewportClass}>
@@ -1713,27 +2088,20 @@ export default function FloodPlayground() {
         onPaint={handlePaint}
         onHoverCell={handleHoverCell}
         onCommitPath={handleCommitPath}
-        onSelect={(item) => {
-          setSelectedItem(item);
-          if (!item || item.kind !== "resident") setFollowResidentId(null);
-        }}
+        onSelect={handleSelectItem}
         onMoveSelected={handleMoveSelected}
         onPlaceItem={handlePlaceItem}
         onPlacementPreview={setPlacementPreview}
         pendingTouchPlacement={pendingTouchPlace}
-        onTouchPreview={(hit) => {
-          setPendingTouchPlace(hit);
-          sound.playUiTick();
-        }}
+        onTouchPreview={handleTouchPreview}
         onVehicleClick={handleVehicleClick}
         sandboxMode={sandboxMode}
         budget={budget}
-        onResidentStats={setResidentStats}
+        onResidentStats={handleResidentStats}
         onResidentInspect={setResidentInspect}
         onPetFauna={handlePetFauna}
         onStrokeStart={pushUndo}
-        onDragStart={pushUndo}
-        onStopFollow={() => setFollowResidentId(null)}
+        onStopFollow={handleStopFollow}
         selectedItem={selectedItem}
         ghostSpec={ghostSpec}
         houses={houses}
@@ -2002,6 +2370,8 @@ export default function FloodPlayground() {
                 title="Inspect named Kapitbahay residents"
                 onClick={() => {
                   if (residentProfiles.length) {
+                    setTool("select");
+                    setActiveTab("select");
                     setSelectedItem({ kind: "resident", id: residentProfiles[0].id });
                     sound.playUiTick();
                   }
@@ -3292,17 +3662,7 @@ export default function FloodPlayground() {
           onClone={handlePanelClone}
           onSaveBlueprint={handleSaveBlueprint}
           onDemolish={handlePanelDemolish}
-          onClose={() => {
-            if (isMobileViewport && panelState.mode === "template") {
-              setMobileTemplateOpen(false);
-              return;
-            }
-            setSelectedItem(null);
-            if (isBuildingTool || isElementTool) {
-              setTool("select");
-              setActiveTab("select");
-            }
-          }}
+          onClose={handlePanelClose}
         />
       )}
 
@@ -3312,30 +3672,13 @@ export default function FloodPlayground() {
           profile={selectedResidentProfile}
           liveState={residentInspect?.id === selectedResidentProfile.id ? residentInspect : null}
           homeHouse={selectedResHome}
-          context={{
-            storm,
-            rain,
-            timeOfDay,
-            morale: metrics.morale,
-            homeDry: selectedResHome ? selectedResHomeWater <= selectedResHomeClear : true,
-            homeStilted: selectedResHome ? (selectedResHome.stilts || 0) >= 2 : false,
-            homeFlooded: selectedResHome ? selectedResHomeWater > selectedResHomeClear : false,
-          }}
+          context={resCardContext}
           isFollowing={followResidentId === selectedResidentProfile.id}
-          onToggleFollow={() =>
-            setFollowResidentId((cur) => (cur === selectedResidentProfile.id ? null : selectedResidentProfile.id))
-          }
-          onFocusHome={(house) => {
-            setFollowResidentId(null);
-            setFocusTarget({ x: house.x, y: house.y, nonce: Date.now() });
-            sound.playUiTick();
-          }}
-          onPrev={() => stepResidentSelection(-1)}
-          onNext={() => stepResidentSelection(1)}
-          onClose={() => {
-            setSelectedItem(null);
-            setFollowResidentId(null);
-          }}
+          onToggleFollow={handleToggleFollowSelected}
+          onFocusHome={handleFocusResHome}
+          onPrev={handleResPrev}
+          onNext={handleResNext}
+          onClose={handleResClose}
         />
       )}
 

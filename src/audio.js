@@ -8,12 +8,21 @@ class SoundEngine {
     this.ctx = null;
     this.muted = false;
     this.isStorm = false;
+    this.rainLevel = 0;
 
     // Audio node handles
     this.rainGain = null;
     this.rainSource = null;
     this.ambientGain = null;
     this.initialized = false;
+  }
+
+  _syncRainGain(timeConstant = 0.25) {
+    if (!this.rainGain || !this.ctx) return;
+    const normalized = Math.max(0, Math.min(1, this.rainLevel / 14));
+    const base = this.isStorm ? Math.max(0.08, normalized * 0.15) : normalized * 0.11;
+    const targetGain = this.muted || (base <= 0 && !this.isStorm) ? 0 : base;
+    this.rainGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, timeConstant);
   }
 
   init() {
@@ -37,9 +46,7 @@ class SoundEngine {
 
   toggleMute() {
     this.muted = !this.muted;
-    if (this.rainGain) {
-      this.rainGain.gain.setValueAtTime(this.muted || !this.isStorm ? 0 : 0.12, this.ctx.currentTime);
-    }
+    this._syncRainGain(0.05);
     return this.muted;
   }
 
@@ -249,26 +256,20 @@ class SoundEngine {
   }
 
   setRainLevel(rain = 0, isStorm = false) {
+    this.rainLevel = rain;
     this.isStorm = isStorm;
     if (rain <= 0 && !isStorm && !this.initialized) return;
     this.init();
     this.resume();
-    if (this.rainGain && this.ctx) {
-      const normalized = Math.max(0, Math.min(1, rain / 14));
-      const base = isStorm ? Math.max(0.08, normalized * 0.15) : normalized * 0.11;
-      const targetGain = this.muted ? 0 : base;
-      this.rainGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.35);
-    }
+    this._syncRainGain(0.35);
   }
 
   setStorm(isStorm) {
     this.isStorm = isStorm;
+    if (!isStorm && this.rainLevel <= 0 && !this.initialized) return;
     this.init();
     this.resume();
-    if (this.rainGain && this.ctx) {
-      const targetGain = this.muted || !isStorm ? 0 : 0.12;
-      this.rainGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.5);
-    }
+    this._syncRainGain(0.5);
     if (isStorm) {
       this.playThunder();
     }
