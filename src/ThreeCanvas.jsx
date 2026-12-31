@@ -22,7 +22,7 @@ import {
   findGridPath,
   findNearestCell,
 } from "./navGrid";
-import { evaluatePlacement } from "./placementUtils";
+import { evaluatePlacement, getItemFootprint } from "./placementUtils";
 import {
   createSwatchMaterialGetter,
   buildParametricBuilding,
@@ -474,6 +474,7 @@ export default React.memo(function ThreeCanvas({
   const multiTouchRef = useRef(false);
   const pendingTouchPlaceRef = useRef(false);
   const dragMovedRef = useRef(false);
+  const dragTargetRef = useRef(null);
 
   stormRef.current = storm;
   rainRef.current = rain;
@@ -1545,7 +1546,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     brushRing.renderOrder = 4;
     scene.add(brushRing);
 
-    // 13b. Selection Gizmo (gold double-ring + heading chevron + stilt clearance disc)
+    // 13b. Selection Gizmo (oriented gold footprint frame + heading chevron + stilt clearance plane)
     const selectionGroup = new THREE.Group();
     selectionGroup.visible = false;
     const selOuterMat = new THREE.MeshBasicMaterial({
@@ -1555,28 +1556,31 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       opacity: 0.95,
       depthWrite: false,
     });
-    const selOuter = new THREE.Mesh(
-      new THREE.RingGeometry(0.9, 1.06, 36).rotateX(-Math.PI / 2),
-      selOuterMat
-    );
-    selOuter.renderOrder = 5;
-    selectionGroup.add(selOuter);
+    const selFrameLineMat = new THREE.LineBasicMaterial({
+      color: 0xf4b942,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+    });
+    const selFrameLines = new THREE.LineSegments(new THREE.BufferGeometry(), selFrameLineMat);
+    selFrameLines.renderOrder = 6;
+    selectionGroup.add(selFrameLines);
     const selChevron = new THREE.Mesh(
       new THREE.ConeGeometry(0.32, 0.72, 4).rotateX(Math.PI / 2),
       selOuterMat
     );
-    selChevron.position.set(0, 0.14, 1.38);
-    selChevron.renderOrder = 5;
+    selChevron.position.set(0, 0.14, 1.85);
+    selChevron.renderOrder = 6;
     selectionGroup.add(selChevron);
     const clearanceMat = new THREE.MeshBasicMaterial({
       color: 0x3ba99c,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.34,
       depthWrite: false,
     });
     const clearanceDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(1.0, 32).rotateX(-Math.PI / 2),
+      new THREE.BufferGeometry(),
       clearanceMat
     );
     clearanceDisc.renderOrder = 4;
@@ -1584,7 +1588,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     selectionGroup.add(clearanceDisc);
     scene.add(selectionGroup);
 
-    // 13c. Ghost Placement Preview Group (+ subtle specialization boost radius ring)
+    // 13c. Ghost Placement Preview Group (+ specialization ring + terrain-draped footprint & size badge)
     const ghostGroup = new THREE.Group();
     ghostGroup.visible = false;
     scene.add(ghostGroup);
@@ -1608,34 +1612,38 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     ghostPadGroup.visible = false;
     scene.add(ghostPadGroup);
 
-    const ghostFootprintRingMat = new THREE.MeshBasicMaterial({
-      color: 0x3ba99c,
+    const ghostFootprintFillMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+    const ghostFootprintFill = new THREE.Mesh(new THREE.BufferGeometry(), ghostFootprintFillMat);
+    ghostFootprintFill.renderOrder = 5;
+    ghostPadGroup.add(ghostFootprintFill);
+
+    const ghostFootprintLineMat = new THREE.LineBasicMaterial({
+      color: 0x1f9d8b,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+    });
+    const ghostFootprintLines = new THREE.LineSegments(new THREE.BufferGeometry(), ghostFootprintLineMat);
+    ghostFootprintLines.renderOrder = 7;
+    ghostPadGroup.add(ghostFootprintLines);
+
+    const ghostArrowPivot = new THREE.Group();
+    ghostPadGroup.add(ghostArrowPivot);
+    const ghostFrontArrowMat = new THREE.MeshBasicMaterial({
+      color: 0x1f9d8b,
+      transparent: true,
+      opacity: 0.94,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const ghostFootprintRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.84, 1.0, 40).rotateX(-Math.PI / 2),
-      ghostFootprintRingMat
-    );
-    ghostFootprintRing.renderOrder = 6;
-    ghostPadGroup.add(ghostFootprintRing);
-
-    const ghostFootprintDiscMat = new THREE.MeshBasicMaterial({
-      color: 0x3ba99c,
-      transparent: true,
-      opacity: 0.16,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const ghostFootprintDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(0.86, 40).rotateX(-Math.PI / 2),
-      ghostFootprintDiscMat
-    );
-    ghostFootprintDisc.renderOrder = 5;
-    ghostPadGroup.add(ghostFootprintDisc);
-
     const ghostArrowShape = new THREE.Shape();
     ghostArrowShape.moveTo(0, 0.58);
     ghostArrowShape.lineTo(-0.4, -0.18);
@@ -1644,22 +1652,24 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     ghostArrowShape.closePath();
     const ghostFrontArrow = new THREE.Mesh(
       new THREE.ShapeGeometry(ghostArrowShape).rotateX(Math.PI / 2),
-      ghostFootprintRingMat
+      ghostFrontArrowMat
     );
     ghostFrontArrow.position.set(0, 0.05, 2.2);
-    ghostFrontArrow.renderOrder = 7;
-    ghostPadGroup.add(ghostFrontArrow);
+    ghostFrontArrow.renderOrder = 8;
+    ghostArrowPivot.add(ghostFrontArrow);
 
+    const ghostBridgePivot = new THREE.Group();
+    ghostPadGroup.add(ghostBridgePivot);
     const ghostBridgePadGeo = new THREE.RingGeometry(0.55, 0.95, 24).rotateX(-Math.PI / 2);
     const ghostBridgeEndAMat = new THREE.MeshBasicMaterial({
-      color: 0x3ba99c,
+      color: 0x1f9d8b,
       transparent: true,
       opacity: 0.9,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     const ghostBridgeEndBMat = new THREE.MeshBasicMaterial({
-      color: 0x3ba99c,
+      color: 0x1f9d8b,
       transparent: true,
       opacity: 0.9,
       side: THREE.DoubleSide,
@@ -1667,12 +1677,66 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     });
     const ghostBridgeEndA = new THREE.Mesh(ghostBridgePadGeo, ghostBridgeEndAMat);
     ghostBridgeEndA.visible = false;
-    ghostBridgeEndA.renderOrder = 7;
-    ghostPadGroup.add(ghostBridgeEndA);
+    ghostBridgeEndA.renderOrder = 8;
+    ghostBridgePivot.add(ghostBridgeEndA);
     const ghostBridgeEndB = new THREE.Mesh(ghostBridgePadGeo, ghostBridgeEndBMat);
     ghostBridgeEndB.visible = false;
-    ghostBridgeEndB.renderOrder = 7;
-    ghostPadGroup.add(ghostBridgeEndB);
+    ghostBridgeEndB.renderOrder = 8;
+    ghostBridgePivot.add(ghostBridgeEndB);
+
+    // World-space floating tile-size pill sprite
+    const ghostSizeCanvas = document.createElement("canvas");
+    ghostSizeCanvas.width = 320;
+    ghostSizeCanvas.height = 88;
+    const ghostSizeCtx = ghostSizeCanvas.getContext("2d");
+    const ghostSizeTexture = new THREE.CanvasTexture(ghostSizeCanvas);
+    ghostSizeTexture.colorSpace = THREE.SRGBColorSpace;
+    ghostSizeTexture.minFilter = THREE.LinearFilter;
+    ghostSizeTexture.magFilter = THREE.LinearFilter;
+    const ghostSizeMat = new THREE.SpriteMaterial({
+      map: ghostSizeTexture,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const ghostSizeSprite = new THREE.Sprite(ghostSizeMat);
+    ghostSizeSprite.visible = false;
+    ghostSizeSprite.renderOrder = 14;
+    scene.add(ghostSizeSprite);
+
+    // Local terrain-draped context grid, nearby occupied footprints & red conflict highlights
+    const contextGridMat = new THREE.LineBasicMaterial({
+      color: 0x5b4f42,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+    });
+    const contextGridLines = new THREE.LineSegments(new THREE.BufferGeometry(), contextGridMat);
+    contextGridLines.visible = false;
+    contextGridLines.renderOrder = 4;
+    scene.add(contextGridLines);
+
+    const neighborOutlineMat = new THREE.LineBasicMaterial({
+      color: 0x8c6d46,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+    });
+    const neighborOutlines = new THREE.LineSegments(new THREE.BufferGeometry(), neighborOutlineMat);
+    neighborOutlines.visible = false;
+    neighborOutlines.renderOrder = 6;
+    scene.add(neighborOutlines);
+
+    const conflictOutlineMat = new THREE.LineBasicMaterial({
+      color: 0xe03a26,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+    });
+    const conflictOutlines = new THREE.LineSegments(new THREE.BufferGeometry(), conflictOutlineMat);
+    conflictOutlines.visible = false;
+    conflictOutlines.renderOrder = 8;
+    scene.add(conflictOutlines);
 
     // 13d. Data Lens Overlay & Selected Resident Ring & Build Puff Pool
     const overlayGroup = new THREE.Group();
@@ -1734,6 +1798,10 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       ghostGroup,
       ghostBoostRing,
       ghostPadGroup,
+      ghostSizeSprite,
+      contextGridLines,
+      neighborOutlines,
+      conflictOutlines,
       overlayGroup,
       residentRing,
       puffGroup,
@@ -3031,6 +3099,399 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     let lastResidentInspect = 0;
     let lastRayKey = "";
     let cachedTerrainHits = [];
+
+    // Cached state for terrain-draped footprint pad, size sprite, context grid & selection frame
+    let lastPadKey = "";
+    let lastSizeBadgeKey = "";
+    let lastContextGridKey = "";
+    let lastNeighborKey = "";
+    let lastConflictKey = "";
+    let lastSelFrameKey = "";
+
+    const sampleOverlayY = (elevAtWFn, wx, wz, lift) =>
+      Math.max(SEA_LEVEL + lift, elevAtWFn(wx, wz) + lift);
+
+    const pushDrapedSeg = (arr, elevAtWFn, x0, z0, x1, z1, lift, maxSegLen = 1.0) => {
+      const dist = Math.hypot(x1 - x0, z1 - z0);
+      const steps = Math.max(1, Math.ceil(dist / maxSegLen));
+      let px = x0;
+      let pz = z0;
+      let py = sampleOverlayY(elevAtWFn, px, pz, lift);
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        const nx = x0 + (x1 - x0) * t;
+        const nz = z0 + (z1 - z0) * t;
+        const ny = sampleOverlayY(elevAtWFn, nx, nz, lift);
+        arr.push(px, py, pz, nx, ny, nz);
+        px = nx;
+        pz = nz;
+        py = ny;
+      }
+    };
+
+    const pushDrapedObb = (arr, elevAtWFn, cx, cy, w, d, deg, pad, lift) => {
+      const rad = ((deg || 0) * Math.PI) / 180;
+      const ux = Math.cos(rad);
+      const uy = Math.sin(rad);
+      const vx = -uy;
+      const vy = ux;
+      const hw = w * 0.5 + pad;
+      const hd = d * 0.5 + pad;
+      const cwx = cx - W / 2 + 0.5;
+      const cwz = cy - H / 2 + 0.5;
+      const p0x = cwx - hw * ux - hd * vx;
+      const p0z = cwz - hw * uy - hd * vy;
+      const p1x = cwx + hw * ux - hd * vx;
+      const p1z = cwz + hw * uy - hd * vy;
+      const p2x = cwx + hw * ux + hd * vx;
+      const p2z = cwz + hw * uy + hd * vy;
+      const p3x = cwx - hw * ux + hd * vx;
+      const p3z = cwz - hw * uy + hd * vy;
+      pushDrapedSeg(arr, elevAtWFn, p0x, p0z, p1x, p1z, lift);
+      pushDrapedSeg(arr, elevAtWFn, p1x, p1z, p2x, p2z, lift);
+      pushDrapedSeg(arr, elevAtWFn, p2x, p2z, p3x, p3z, lift);
+      pushDrapedSeg(arr, elevAtWFn, p3x, p3z, p0x, p0z, lift);
+    };
+
+    const pushDrapedCircle = (arr, elevAtWFn, cwx, cwz, radiusX, radiusZ, deg, lift, segs = 28) => {
+      const rad = ((deg || 0) * Math.PI) / 180;
+      const ux = Math.cos(rad);
+      const uy = Math.sin(rad);
+      const vx = -uy;
+      const vy = ux;
+      let px = cwx + radiusX * ux;
+      let pz = cwz + radiusX * uy;
+      let py = sampleOverlayY(elevAtWFn, px, pz, lift);
+      for (let i = 1; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const lx = Math.cos(a) * radiusX;
+        const lz = Math.sin(a) * radiusZ;
+        const nx = cwx + lx * ux + lz * vx;
+        const nz = cwz + lx * uy + lz * vy;
+        const ny = sampleOverlayY(elevAtWFn, nx, nz, lift);
+        arr.push(px, py, pz, nx, ny, nz);
+        px = nx;
+        pz = nz;
+        py = ny;
+      }
+    };
+
+    const updateGhostSizeBadge = (text, isValid) => {
+      const badgeKey = `${text}|${isValid ? 1 : 0}`;
+      if (badgeKey === lastSizeBadgeKey || !ghostSizeCtx) return;
+      lastSizeBadgeKey = badgeKey;
+      const cw = ghostSizeCanvas.width;
+      const ch = ghostSizeCanvas.height;
+      ghostSizeCtx.clearRect(0, 0, cw, ch);
+      const pad = 6;
+      const r = 34;
+      ghostSizeCtx.beginPath();
+      ghostSizeCtx.moveTo(pad + r, pad);
+      ghostSizeCtx.lineTo(cw - pad - r, pad);
+      ghostSizeCtx.quadraticCurveTo(cw - pad, pad, cw - pad, pad + r);
+      ghostSizeCtx.lineTo(cw - pad, ch - pad - r);
+      ghostSizeCtx.quadraticCurveTo(cw - pad, ch - pad, cw - pad - r, ch - pad);
+      ghostSizeCtx.lineTo(pad + r, ch - pad);
+      ghostSizeCtx.quadraticCurveTo(pad, ch - pad, pad, ch - pad - r);
+      ghostSizeCtx.lineTo(pad, pad + r);
+      ghostSizeCtx.quadraticCurveTo(pad, pad, pad + r, pad);
+      ghostSizeCtx.closePath();
+      ghostSizeCtx.fillStyle = isValid ? "rgba(250, 245, 236, 0.98)" : "rgba(255, 240, 237, 0.98)";
+      ghostSizeCtx.fill();
+      ghostSizeCtx.lineWidth = 5;
+      ghostSizeCtx.strokeStyle = isValid ? "#1F9D8B" : "#D9442B";
+      ghostSizeCtx.stroke();
+      ghostSizeCtx.font = "bold 34px system-ui, -apple-system, sans-serif";
+      ghostSizeCtx.textAlign = "center";
+      ghostSizeCtx.textBaseline = "middle";
+      ghostSizeCtx.fillStyle = isValid ? "#155A50" : "#B03420";
+      ghostSizeCtx.fillText(text, cw / 2, ch / 2 + 1);
+      ghostSizeTexture.needsUpdate = true;
+    };
+
+    const failKindToShortTag = (fk) => {
+      if (fk === "water_center" || fk === "water_edge") return "Water";
+      if (fk === "road_center" || fk === "road_edge") return "Road";
+      if (fk === "overlap_core" || fk === "overlap_edge") return "Overlap";
+      if (fk === "slope") return "Slope";
+      if (fk === "edge") return "Edge";
+      if (fk === "budget") return "Budget";
+      return "Blocked";
+    };
+
+    const hideFootprintOverlay = () => {
+      ghostPadGroup.visible = false;
+      ghostSizeSprite.visible = false;
+      contextGridLines.visible = false;
+      neighborOutlines.visible = false;
+      conflictOutlines.visible = false;
+    };
+
+    const renderFootprintOverlay = (cx, cy, evalRes, kind, data, ignoreId, elevAtWFn, liveHousesArr, liveElemsArr) => {
+      const fp = evalRes.footprint;
+      const effRot = evalRes.effRot || 0;
+      const rad = (effRot * Math.PI) / 180;
+      const ux = Math.cos(rad);
+      const uy = Math.sin(rad);
+      const vx = -uy;
+      const vy = ux;
+      const wx = cx - W / 2 + 0.5;
+      const wz = cy - H / 2 + 0.5;
+      const hex = evalRes.valid ? 0x1f9d8b : 0xd9442b;
+
+      ghostPadGroup.visible = true;
+      ghostPadGroup.position.set(0, 0, 0);
+      ghostPadGroup.rotation.set(0, 0, 0);
+      ghostFootprintLineMat.color.setHex(hex);
+      ghostFrontArrowMat.color.setHex(hex);
+
+      const tileSig = evalRes.tileStatus ? evalRes.tileStatus.join("") : "";
+      const padKey = `${cx.toFixed(2)},${cy.toFixed(2)},${effRot.toFixed(1)},${fp.width.toFixed(2)},${fp.depth.toFixed(2)},${fp.shape},${tileSig},${evalRes.valid ? 1 : 0},${lastTerrStateHash}`;
+      if (padKey !== lastPadKey) {
+        lastPadKey = padKey;
+        const fillPos = [];
+        const fillCol = [];
+        const hw = fp.width * 0.5;
+        const hd = fp.depth * 0.5;
+        const tw = fp.tilesW;
+        const td = fp.tilesD;
+        const stepX = fp.width / tw;
+        const stepZ = fp.depth / td;
+        const fillLift = 0.16;
+
+        for (let iz = 0; iz < td; iz++) {
+          const z0 = -hd + iz * stepZ;
+          const z1 = z0 + stepZ;
+          for (let ix = 0; ix < tw; ix++) {
+            const x0 = -hw + ix * stepX;
+            const x1 = x0 + stepX;
+            const ok = !evalRes.tileStatus || evalRes.tileStatus[iz * tw + ix] !== 0;
+            const cr = ok ? 0.122 : 0.878;
+            const cg = ok ? 0.616 : 0.227;
+            const cb = ok ? 0.545 : 0.149;
+            const ax = wx + x0 * ux + z0 * vx;
+            const az = wz + x0 * uy + z0 * vy;
+            const bx = wx + x1 * ux + z0 * vx;
+            const bz = wz + x1 * uy + z0 * vy;
+            const cxp = wx + x1 * ux + z1 * vx;
+            const czp = wz + x1 * uy + z1 * vy;
+            const dx = wx + x0 * ux + z1 * vx;
+            const dz = wz + x0 * uy + z1 * vy;
+            const ay = sampleOverlayY(elevAtWFn, ax, az, fillLift);
+            const by = sampleOverlayY(elevAtWFn, bx, bz, fillLift);
+            const cyp = sampleOverlayY(elevAtWFn, cxp, czp, fillLift);
+            const dy = sampleOverlayY(elevAtWFn, dx, dz, fillLift);
+            fillPos.push(ax, ay, az, bx, by, bz, cxp, cyp, czp, ax, ay, az, cxp, cyp, czp, dx, dy, dz);
+            for (let k = 0; k < 6; k++) fillCol.push(cr, cg, cb);
+          }
+        }
+        const nextFillGeo = new THREE.BufferGeometry();
+        nextFillGeo.setAttribute("position", new THREE.Float32BufferAttribute(fillPos, 3));
+        nextFillGeo.setAttribute("color", new THREE.Float32BufferAttribute(fillCol, 3));
+        ghostFootprintFill.geometry.dispose();
+        ghostFootprintFill.geometry = nextFillGeo;
+
+        const linePos = [];
+        const lineLift = 0.21;
+        // Internal 1×1 tile grid
+        for (let ix = 1; ix < tw; ix++) {
+          const lx = -hw + ix * stepX;
+          pushDrapedSeg(
+            linePos,
+            elevAtWFn,
+            wx + lx * ux - hd * vx,
+            wz + lx * uy - hd * vy,
+            wx + lx * ux + hd * vx,
+            wz + lx * uy + hd * vy,
+            lineLift
+          );
+        }
+        for (let iz = 1; iz < td; iz++) {
+          const lz = -hd + iz * stepZ;
+          pushDrapedSeg(
+            linePos,
+            elevAtWFn,
+            wx - hw * ux + lz * vx,
+            wz - hw * uy + lz * vy,
+            wx + hw * ux + lz * vx,
+            wz + hw * uy + lz * vy,
+            lineLift
+          );
+        }
+        // Outer border + double rim
+        pushDrapedObb(linePos, elevAtWFn, cx, cy, fp.width, fp.depth, effRot, 0.0, lineLift);
+        pushDrapedObb(linePos, elevAtWFn, cx, cy, fp.width, fp.depth, effRot, 0.16, lineLift);
+        // Bold lifted corner L-brackets
+        const arm = Math.min(0.65, fp.width * 0.22, fp.depth * 0.22);
+        const brLift = 0.26;
+        const bhw = hw + 0.22;
+        const bhd = hd + 0.22;
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const kxx = sx * bhw;
+            const kzz = sz * bhd;
+            const kx0 = wx + kxx * ux + kzz * vx;
+            const kz0 = wz + kxx * uy + kzz * vy;
+            pushDrapedSeg(
+              linePos,
+              elevAtWFn,
+              kx0,
+              kz0,
+              wx + (kxx - sx * arm) * ux + kzz * vx,
+              wz + (kxx - sx * arm) * uy + kzz * vy,
+              brLift,
+              arm
+            );
+            pushDrapedSeg(
+              linePos,
+              elevAtWFn,
+              kx0,
+              kz0,
+              wx + kxx * ux + (kzz - sz * arm) * vx,
+              wz + kxx * uy + (kzz - sz * arm) * vy,
+              brLift,
+              arm
+            );
+          }
+        }
+        if (fp.shape === "circle") {
+          pushDrapedCircle(linePos, elevAtWFn, wx, wz, hw, hd, effRot, lineLift + 0.02, 28);
+        }
+        const nextLineGeo = new THREE.BufferGeometry();
+        nextLineGeo.setAttribute("position", new THREE.Float32BufferAttribute(linePos, 3));
+        ghostFootprintLines.geometry.dispose();
+        ghostFootprintLines.geometry = nextLineGeo;
+      }
+
+      // Front heading chevron positioned outside front edge
+      const isFootbridge = kind === "element" && data?.kind === "footbridge";
+      ghostArrowPivot.visible = !isFootbridge;
+      if (!isFootbridge) {
+        const fx = wx + vx * (fp.depth * 0.5 + 0.65);
+        const fz = wz + vy * (fp.depth * 0.5 + 0.65);
+        ghostArrowPivot.position.set(fx, sampleOverlayY(elevAtWFn, fx, fz, 0.22), fz);
+        ghostArrowPivot.rotation.y = -rad;
+        ghostFrontArrow.position.set(0, 0, 0);
+      }
+
+      // Bridge landing bank rings
+      if (isFootbridge) {
+        const bm = getBridgeMetrics({ ...data, x: cx, y: cy, rotation: effRot });
+        const endOffset = bm.halfSpan + 1.2;
+        const eA = elev[Math.max(0, Math.min(H - 1, Math.round(bm.endA.y))) * W + Math.max(0, Math.min(W - 1, Math.round(bm.endA.x)))];
+        const eB = elev[Math.max(0, Math.min(H - 1, Math.round(bm.endB.y))) * W + Math.max(0, Math.min(W - 1, Math.round(bm.endB.x)))];
+        const baseY = sampleOverlayY(elevAtWFn, wx, wz, 0.14);
+        ghostBridgePivot.position.set(wx, baseY, wz);
+        ghostBridgePivot.rotation.y = -rad;
+        ghostBridgeEndA.visible = true;
+        ghostBridgeEndB.visible = true;
+        ghostBridgeEndA.position.set(-endOffset, Math.max(0.05, eA - baseY + 0.22), 0);
+        ghostBridgeEndB.position.set(endOffset, Math.max(0.05, eB - baseY + 0.22), 0);
+        ghostBridgeEndAMat.color.setHex(eA > SEA_LEVEL + 0.1 ? 0x1f9d8b : 0xe9b44c);
+        ghostBridgeEndBMat.color.setHex(eB > SEA_LEVEL + 0.1 ? 0x1f9d8b : 0xe9b44c);
+      } else {
+        ghostBridgeEndA.visible = false;
+        ghostBridgeEndB.visible = false;
+      }
+
+      // Floating world-space size badge sprite
+      const badgeLabel = evalRes.valid
+        ? evalRes.snapped
+          ? `${fp.sizeLabel} · Fits`
+          : `${fp.sizeLabel} tiles`
+        : `${fp.sizeLabel} · ${failKindToShortTag(evalRes.failKind)}`;
+      updateGhostSizeBadge(badgeLabel, evalRes.valid);
+      const sx = wx + vx * (fp.depth * 0.5 + 1.35);
+      const sz = wz + vy * (fp.depth * 0.5 + 1.35);
+      ghostSizeSprite.visible = true;
+      ghostSizeSprite.position.set(sx, sampleOverlayY(elevAtWFn, sx, sz, 2.65), sz);
+      const camDist = camera.position.distanceTo(ghostSizeSprite.position);
+      const spScale = Math.max(3.8, Math.min(7.8, camDist * 0.125));
+      ghostSizeSprite.scale.set(spScale, spScale * (88 / 320), 1);
+
+      // Local 14×14 terrain-draped context grid
+      const rcx = Math.round(cx);
+      const rcy = Math.round(cy);
+      const cgKey = `${rcx},${rcy},${lastTerrStateHash}`;
+      contextGridLines.visible = true;
+      if (cgKey !== lastContextGridKey) {
+        lastContextGridKey = cgKey;
+        const cgPos = [];
+        const half = 7;
+        const gx0 = Math.max(0, rcx - half);
+        const gx1 = Math.min(W - 1, rcx + half);
+        const gy0 = Math.max(0, rcy - half);
+        const gy1 = Math.min(H - 1, rcy + half);
+        const lift = 0.14;
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const lx = gx - W / 2 + 0.5;
+          pushDrapedSeg(cgPos, elevAtWFn, lx, gy0 - H / 2 + 0.5, lx, gy1 - H / 2 + 0.5, lift, 1.0);
+        }
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const lz = gy - H / 2 + 0.5;
+          pushDrapedSeg(cgPos, elevAtWFn, gx0 - W / 2 + 0.5, lz, gx1 - W / 2 + 0.5, lz, lift, 1.0);
+        }
+        const nextCg = new THREE.BufferGeometry();
+        nextCg.setAttribute("position", new THREE.Float32BufferAttribute(cgPos, 3));
+        contextGridLines.geometry.dispose();
+        contextGridLines.geometry = nextCg;
+      }
+
+      // Nearby occupied footprint outlines (within 16 cells)
+      const nbKey = `${rcx},${rcy},${ignoreId ?? ""},${liveHousesArr.length},${liveElemsArr.length},${lastTerrStateHash}`;
+      neighborOutlines.visible = true;
+      if (nbKey !== lastNeighborKey) {
+        lastNeighborKey = nbKey;
+        const nbPos = [];
+        for (let i = 0; i < liveHousesArr.length; i++) {
+          const h = liveHousesArr[i];
+          if (kind === "house" && ignoreId != null && h.id === ignoreId) continue;
+          if (Math.hypot(h.x - cx, h.y - cy) > 16) continue;
+          const hfp = getItemFootprint("house", h);
+          pushDrapedObb(nbPos, elevAtWFn, h.x, h.y, hfp.width, hfp.depth, h.rotation || 0, 0.0, 0.17);
+        }
+        for (let i = 0; i < liveElemsArr.length; i++) {
+          const el = liveElemsArr[i];
+          if (kind === "element" && ignoreId != null && el.id === ignoreId) continue;
+          if (Math.hypot(el.x - cx, el.y - cy) > 16) continue;
+          const efp = getItemFootprint("element", el);
+          pushDrapedObb(nbPos, elevAtWFn, el.x, el.y, efp.width, efp.depth, el.rotation || 0, 0.0, 0.17);
+        }
+        const nextNb = new THREE.BufferGeometry();
+        nextNb.setAttribute("position", new THREE.Float32BufferAttribute(nbPos, 3));
+        neighborOutlines.geometry.dispose();
+        neighborOutlines.geometry = nextNb;
+      }
+
+      // Bright red double-rim conflict outlines
+      const conflicts = evalRes.conflicts || [];
+      if (conflicts.length > 0) {
+        const cfKey = `${conflicts.map((c) => `${c.kind[0]}${c.id}`).join(",")},${lastTerrStateHash}`;
+        conflictOutlines.visible = true;
+        if (cfKey !== lastConflictKey) {
+          lastConflictKey = cfKey;
+          const cfPos = [];
+          for (let i = 0; i < conflicts.length; i++) {
+            const c = conflicts[i];
+            const obj =
+              c.kind === "house"
+                ? liveHousesArr.find((h) => h.id === c.id)
+                : liveElemsArr.find((el) => el.id === c.id);
+            if (!obj) continue;
+            const cfp = getItemFootprint(c.kind, obj);
+            pushDrapedObb(cfPos, elevAtWFn, obj.x, obj.y, cfp.width, cfp.depth, obj.rotation || 0, 0.08, 0.27);
+            pushDrapedObb(cfPos, elevAtWFn, obj.x, obj.y, cfp.width, cfp.depth, obj.rotation || 0, 0.22, 0.27);
+          }
+          const nextCf = new THREE.BufferGeometry();
+          nextCf.setAttribute("position", new THREE.Float32BufferAttribute(cfPos, 3));
+          conflictOutlines.geometry.dispose();
+          conflictOutlines.geometry = nextCf;
+        }
+      } else {
+        conflictOutlines.visible = false;
+        lastConflictKey = "";
+      }
+    };
 
     // Pooled pastel build/demolish dust puffs (zero GC churn)
     const puffGeo = new THREE.DodecahedronGeometry(0.28, 0);
@@ -5600,7 +6061,7 @@ transformed.x += mBend;`
         residentRing.visible = false;
       }
 
-      // Update Selection Gizmo (gold double-ring + heading arrow + Flood Clearance Disc!)
+      // Update Selection Gizmo (oriented gold footprint frame + heading arrow + Flood Clearance Plane!)
       if (sel && sel.kind !== "resident") {
         const entry = sel.kind === "house" ? houseEntries.get(sel.id) : elemEntries.get(sel.id);
         const item = sel.kind === "house"
@@ -5611,18 +6072,66 @@ transformed.x += mBend;`
           const wx = item.x - W / 2 + 0.5;
           const wz = item.y - H / 2 + 0.5;
           const gy = elevAtW(wx, wz);
-          const rad = sel.kind === "house"
-            ? Math.max(1.85, Math.hypot(entry.spec.width || 2.2, entry.spec.depth || 2.2) * 0.66)
-            : Math.max(1.4, entry.spec.radius || 1.6);
+          const sfp = getItemFootprint(sel.kind, item);
+          const selKey = `${sfp.width.toFixed(2)},${sfp.depth.toFixed(2)},${sfp.shape}`;
+          if (selKey !== lastSelFrameKey) {
+            lastSelFrameKey = selKey;
+            const hw = sfp.width * 0.5;
+            const hd = sfp.depth * 0.5;
+            const slPos = [];
+            const addLocalRect = (pad, y) => {
+              const rx = hw + pad;
+              const rz = hd + pad;
+              slPos.push(
+                -rx, y, -rz, rx, y, -rz,
+                rx, y, -rz, rx, y, rz,
+                rx, y, rz, -rx, y, rz,
+                -rx, y, rz, -rx, y, -rz
+              );
+            };
+            addLocalRect(0.06, 0.14);
+            addLocalRect(0.2, 0.14);
+            const arm = Math.min(0.6, sfp.width * 0.22, sfp.depth * 0.22);
+            const bx = hw + 0.26;
+            const bz = hd + 0.26;
+            for (const sx of [-1, 1]) {
+              for (const sz of [-1, 1]) {
+                slPos.push(
+                  sx * bx, 0.18, sz * bz, sx * (bx - arm), 0.18, sz * bz,
+                  sx * bx, 0.18, sz * bz, sx * bx, 0.18, sz * (bz - arm)
+                );
+              }
+            }
+            if (sfp.shape === "circle") {
+              const segs = 28;
+              for (let i = 0; i < segs; i++) {
+                const a0 = (i / segs) * Math.PI * 2;
+                const a1 = ((i + 1) / segs) * Math.PI * 2;
+                slPos.push(
+                  Math.cos(a0) * hw, 0.15, Math.sin(a0) * hd,
+                  Math.cos(a1) * hw, 0.15, Math.sin(a1) * hd
+                );
+              }
+            }
+            const nextSelGeo = new THREE.BufferGeometry();
+            nextSelGeo.setAttribute("position", new THREE.Float32BufferAttribute(slPos, 3));
+            selFrameLines.geometry.dispose();
+            selFrameLines.geometry = nextSelGeo;
+
+            const nextClearGeo =
+              sfp.shape === "circle"
+                ? new THREE.CircleGeometry(hw, 28).rotateX(-Math.PI / 2)
+                : new THREE.PlaneGeometry(sfp.width, sfp.depth).rotateX(-Math.PI / 2);
+            clearanceDisc.geometry.dispose();
+            clearanceDisc.geometry = nextClearGeo;
+          }
           selectionGroup.position.set(wx, gy + 0.1, wz);
           selectionGroup.rotation.y = -((item.rotation || 0) * Math.PI) / 180;
-          selOuter.scale.set(rad, 1, rad);
-          selChevron.position.set(0, 0.14, rad + 0.45);
+          selChevron.position.set(0, 0.14, sfp.depth * 0.5 + 0.55);
           if (sel.kind === "house") {
             const cY = entry.spec.floorClearanceY || 0.08;
             clearanceDisc.visible = true;
             clearanceDisc.position.y = cY;
-            clearanceDisc.scale.set(rad * 0.92, 1, rad * 0.92);
             const curW = waterAtGrid(item.x, item.y);
             clearanceMat.color.setHex(curW > cY ? 0xd9442b : curW > 0.08 ? 0xf4b942 : 0x3ba99c);
           } else {
@@ -6066,7 +6575,7 @@ transformed.x += mBend;`
       const pendingTP = pendingTouchPlacementRef.current;
       const emitPreview = (payload) => {
         const key = payload
-          ? `${payload.valid ? 1 : 0}|${payload.reason}|${payload.hint}|${payload.effRot}|${payload.gx},${payload.gy}|${payload.isTouchPending ? 1 : 0}|${payload.label}|${payload.cost}`
+          ? `${payload.valid ? 1 : 0}|${payload.reason}|${payload.hint}|${payload.effRot}|${payload.gx},${payload.gy}|${payload.fitX},${payload.fitY}|${payload.isTouchPending ? 1 : 0}|${payload.label}|${payload.cost}|${payload.sizeLabel}|${payload.snapped ? 1 : 0}|${payload.isDragging ? 1 : 0}`
           : "none";
         if (key !== lastPlacementPreviewKey || time - lastPlacementPreviewReport > 0.25) {
           lastPlacementPreviewKey = key;
@@ -6075,13 +6584,74 @@ transformed.x += mBend;`
         }
       };
 
+      const renderDragOverlay = () => {
+        const dItem = draggingItemRef.current;
+        const dtg = dragTargetRef.current;
+        if (!dItem || !dtg) return false;
+        const itemObj =
+          dItem.kind === "house"
+            ? liveHouses.find((h) => h.id === dItem.id)
+            : liveElems.find((el) => el.id === dItem.id);
+        if (!itemObj) return false;
+        const evalRes = evaluatePlacement({
+          sim,
+          kind: dItem.kind,
+          data: itemObj,
+          gx: dtg.x,
+          gy: dtg.y,
+          houses: liveHouses,
+          elements: liveElems,
+          autoFace: autoFaceStreetRef.current,
+          budget: budgetRef.current,
+          sandboxMode: true,
+          ignoreId: dItem.id,
+          allowNudge: true,
+        });
+        ghostGroup.visible = false;
+        ghostBoostRing.visible = false;
+        renderFootprintOverlay(
+          evalRes.fitX,
+          evalRes.fitY,
+          evalRes,
+          dItem.kind,
+          itemObj,
+          dItem.id,
+          elevAtW,
+          liveHouses,
+          liveElems
+        );
+        emitPreview({
+          valid: evalRes.valid,
+          reason: evalRes.reason,
+          hint: evalRes.hint,
+          gx: dtg.x,
+          gy: dtg.y,
+          fitX: evalRes.fitX,
+          fitY: evalRes.fitY,
+          effRot: evalRes.effRot,
+          autoFaced: evalRes.autoFaced,
+          bridgesWater: evalRes.bridgesWater,
+          label: evalRes.label,
+          cost: evalRes.cost,
+          sizeLabel: evalRes.footprint.sizeLabel,
+          tilesW: evalRes.footprint.tilesW,
+          tilesD: evalRes.footprint.tilesD,
+          snapped: evalRes.snapped,
+          isTouchPending: false,
+          isDragging: true,
+        });
+        return true;
+      };
+
       const renderGhostAt = (gx, gy, isTouchPending) => {
         const gs = ghostSpecRef.current;
         if (!isPlaceTool || !gs) {
           ghostGroup.visible = false;
           ghostBoostRing.visible = false;
-          ghostPadGroup.visible = false;
-          emitPreview(null);
+          if (!renderDragOverlay()) {
+            hideFootprintOverlay();
+            emitPreview(null);
+          }
           return;
         }
         const gKey = gs.kind === "house" ? "gh:" + houseSignature(gs.data) : "ge:" + elementSignature(gs.data);
@@ -6116,44 +6686,33 @@ transformed.x += mBend;`
           autoFace: autoFaceStreetRef.current,
           budget: budgetRef.current,
           sandboxMode: sandboxModeRef.current,
+          allowNudge: true,
         });
+        const fitX = evalRes.fitX;
+        const fitY = evalRes.fitY;
         const hex = evalRes.valid ? 0x3ba99c : 0xd9442b;
-        const cellElev = elev[Math.max(0, Math.min(H - 1, gy)) * W + Math.max(0, Math.min(W - 1, gx))];
+        const rx = Math.max(0, Math.min(W - 1, Math.round(fitX)));
+        const ry = Math.max(0, Math.min(H - 1, Math.round(fitY)));
+        const cellElev = elev[ry * W + rx];
         const gyWorld = evalRes.allowWater ? Math.max(SEA_LEVEL - 0.1, cellElev) : cellElev;
-        const wx = gx - W / 2 + 0.5;
-        const wz = gy - H / 2 + 0.5;
+        const wx = fitX - W / 2 + 0.5;
+        const wz = fitY - H / 2 + 0.5;
         if (ghostValidMat) ghostValidMat.color.setHex(hex);
         ghostGroup.visible = true;
         ghostGroup.position.set(wx, gyWorld, wz);
         ghostGroup.rotation.y = -(evalRes.effRot * Math.PI) / 180;
 
-        ghostPadGroup.visible = true;
-        ghostPadGroup.position.set(wx, Math.max(SEA_LEVEL + 0.12, gyWorld + 0.12), wz);
-        ghostPadGroup.rotation.y = -(evalRes.effRot * Math.PI) / 180;
-        const fr = evalRes.footprintRadius || 1.8;
-        ghostFootprintRing.scale.set(fr, 1, fr);
-        ghostFootprintDisc.scale.set(fr, 1, fr);
-        ghostFootprintRingMat.color.setHex(hex);
-        ghostFootprintDiscMat.color.setHex(hex);
-
-        const isFootbridge = gs.kind === "element" && gs.data.kind === "footbridge";
-        ghostFrontArrow.visible = !isFootbridge;
-        ghostFrontArrow.position.set(0, 0.05, fr + 0.45);
-        if (isFootbridge) {
-          const bm = getBridgeMetrics({ ...gs.data, x: gx, y: gy, rotation: evalRes.effRot });
-          const endOffset = bm.halfSpan + 1.2;
-          const eA = elev[Math.max(0, Math.min(H - 1, Math.round(bm.endA.y))) * W + Math.max(0, Math.min(W - 1, Math.round(bm.endA.x)))];
-          const eB = elev[Math.max(0, Math.min(H - 1, Math.round(bm.endB.y))) * W + Math.max(0, Math.min(W - 1, Math.round(bm.endB.x)))];
-          ghostBridgeEndA.visible = true;
-          ghostBridgeEndB.visible = true;
-          ghostBridgeEndA.position.set(-endOffset, Math.max(0.05, eA - gyWorld + 0.06), 0);
-          ghostBridgeEndB.position.set(endOffset, Math.max(0.05, eB - gyWorld + 0.06), 0);
-          ghostBridgeEndAMat.color.setHex(eA > SEA_LEVEL + 0.1 ? 0x3ba99c : 0xe9b44c);
-          ghostBridgeEndBMat.color.setHex(eB > SEA_LEVEL + 0.1 ? 0x3ba99c : 0xe9b44c);
-        } else {
-          ghostBridgeEndA.visible = false;
-          ghostBridgeEndB.visible = false;
-        }
+        renderFootprintOverlay(
+          fitX,
+          fitY,
+          evalRes,
+          gs.kind,
+          gs.data,
+          null,
+          elevAtW,
+          liveHouses,
+          liveElems
+        );
 
         const bSpec = gs.kind === "house" ? BUILDING_CATALOG[gs.data.style] : ELEMENT_CATALOG[gs.data.kind];
         if (bSpec?.boostRadius) {
@@ -6170,12 +6729,19 @@ transformed.x += mBend;`
           hint: evalRes.hint,
           gx,
           gy,
+          fitX,
+          fitY,
           effRot: evalRes.effRot,
           autoFaced: evalRes.autoFaced,
           bridgesWater: evalRes.bridgesWater,
           label: evalRes.label,
           cost: evalRes.cost,
+          sizeLabel: evalRes.footprint.sizeLabel,
+          tilesW: evalRes.footprint.tilesW,
+          tilesD: evalRes.footprint.tilesD,
+          snapped: evalRes.snapped,
           isTouchPending,
+          isDragging: false,
         });
       };
 
@@ -6216,15 +6782,17 @@ transformed.x += mBend;`
           brushRing.visible = false;
         }
 
-        // Ghost Preview for Building & Element placement tools
+        // Ghost Preview for Building & Element placement tools (or live drag overlay)
         renderGhostAt(gridX, gridY, false);
       } else {
         hoverCellRef.current = null;
         brushRing.visible = false;
         ghostGroup.visible = false;
         ghostBoostRing.visible = false;
-        ghostPadGroup.visible = false;
-        emitPreview(null);
+        if (!renderDragOverlay()) {
+          hideFootprintOverlay();
+          emitPreview(null);
+        }
       }
 
       // Animate Interactive Barangay Fauna (Askal dogs, Itik ducks, Carabao)
@@ -6432,6 +7000,7 @@ transformed.x += mBend;`
       composer.dispose();
       studioDropShadow.material?.map?.dispose();
       ghostValidMat?.dispose();
+      ghostSizeTexture?.dispose();
       const geos = new Set();
       const mats = new Set();
       const collectMat = (m) => {
@@ -6531,6 +7100,7 @@ transformed.x += mBend;`
       const hit = scenePickRef.current.raycastTerrain();
       if (hit) {
         const dItem = draggingItemRef.current;
+        dragTargetRef.current = { kind: dItem.kind, id: dItem.id, x: hit.x, y: hit.y };
         if (dItem.lastX === hit.x && dItem.lastY === hit.y) return;
         dItem.lastX = hit.x;
         dItem.lastY = hit.y;
@@ -6553,6 +7123,7 @@ transformed.x += mBend;`
         multiTouchRef.current = true;
         isMouseDownRef.current = false;
         draggingItemRef.current = null;
+        dragTargetRef.current = null;
         splineDragRef.current = null;
         pendingTouchPlaceRef.current = false;
         dragMovedRef.current = false;
@@ -6582,6 +7153,7 @@ transformed.x += mBend;`
           isMouseDownRef.current = false;
         } else {
           dragMovedRef.current = false;
+          dragTargetRef.current = null;
           onSelectRef.current?.(picked);
           draggingItemRef.current = { ...picked, lastX: null, lastY: null };
           if (controlsRef.current) controlsRef.current.enabled = false;
@@ -6672,6 +7244,7 @@ transformed.x += mBend;`
     }
     isMouseDownRef.current = false;
     draggingItemRef.current = null;
+    dragTargetRef.current = null;
     dragMovedRef.current = false;
     flattenTargetRef.current = null;
     if (controlsRef.current) controlsRef.current.enabled = true;

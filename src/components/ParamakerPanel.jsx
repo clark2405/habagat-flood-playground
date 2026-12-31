@@ -16,6 +16,7 @@ import {
   UPGRADE_COSTS,
 } from "../barangayData";
 import { sound } from "../audio";
+import { getItemFootprint } from "../placementUtils";
 
 // ── Color Conversion Helpers for the Paralives Color Wheel ───
 function hexToHsl(hex) {
@@ -325,6 +326,8 @@ export default React.memo(function ParamakerPanel({
         ? { key: "accentColor", label: "Shutters & Trim", val: item.accentColor, swatches: ACCENT_SWATCHES, prefix: "pm-accent" }
         : { key: "wallColor", label: "Wall Plaster", val: item.wallColor, swatches: WALL_SWATCHES, prefix: "pm-wall" };
 
+    const houseFp = getItemFootprint("house", item);
+
     return (
       <aside id="paramaker-panel" className="para-card hud-interactive paramaker-panel">
         <div className="pm-header">
@@ -332,6 +335,7 @@ export default React.memo(function ParamakerPanel({
             <div className="pm-kicker">
               <Icons.Palette style={{ width: 11, height: 11 }} />
               {mode === "selected" ? "PARAMAKER" : "PRE-BUILD STYLE"}
+              <span className="pm-size-pill">{houseFp.sizeLabel} tiles</span>
             </div>
             {mode === "selected" ? (
               <input
@@ -558,7 +562,7 @@ export default React.memo(function ParamakerPanel({
               <div className="pm-field">
                 <div className="pm-label-row">
                   <span className="pm-label">Footprint Width</span>
-                  <span className="pm-hint">{Number(item.widthScale || 1).toFixed(2)}×</span>
+                  <span className="pm-hint">{houseFp.sizeLabel} tiles · {Number(item.widthScale || 1).toFixed(2)}×</span>
                 </div>
                 <input
                   id="pm-width-slider"
@@ -716,6 +720,7 @@ export default React.memo(function ParamakerPanel({
 
   // Flood-Defense & Civic Element Inspector / Pre-Build Designer
   const spec = ELEMENT_CATALOG[item.kind] || ELEMENT_CATALOG.seawall;
+  const elemFp = getItemFootprint("element", item);
   const swatchPool = item.kind === "court" ? COURT_SWATCHES : ACCENT_SWATCHES;
 
   return (
@@ -725,6 +730,7 @@ export default React.memo(function ParamakerPanel({
           <div className="pm-kicker">
             <Icons.Shield style={{ width: 11, height: 11 }} />
             {mode === "selected" ? "DEFENSE INSPECTOR" : "PRE-BUILD PROP"}
+            <span className="pm-size-pill">{elemFp.sizeLabel} tiles</span>
           </div>
           <h2 className="pm-title">{spec.label}</h2>
         </div>
@@ -806,19 +812,25 @@ export default React.memo(function ParamakerPanel({
           item.kind === "spillway" ||
           item.kind === "boardwalk_pier") && (
           <div className="pm-field">
-            <span className="pm-label">Span / Width</span>
+            <div className="pm-label-row">
+              <span className="pm-label">Span / Width</span>
+              <span className="pm-hint">{elemFp.sizeLabel} tiles</span>
+            </div>
             <div className="pm-grid-3">
-              {[1, 2, 3].map((l) => (
-                <button
-                  key={l}
-                  id={`pm-len-${l}`}
-                  type="button"
-                  className={`pm-seg-btn ${item.lengthScale === l ? "active" : ""}`}
-                  onClick={() => onUpdate({ lengthScale: l })}
-                >
-                  {l === 1 ? "Short" : l === 2 ? "Medium" : "Long"}
-                </button>
-              ))}
+              {[1, 2, 3].map((l) => {
+                const segFp = getItemFootprint("element", { ...item, lengthScale: l });
+                return (
+                  <button
+                    key={l}
+                    id={`pm-len-${l}`}
+                    type="button"
+                    className={`pm-seg-btn ${item.lengthScale === l ? "active" : ""}`}
+                    onClick={() => onUpdate({ lengthScale: l })}
+                  >
+                    {l === 1 ? "Short" : l === 2 ? "Med" : "Long"} · {segFp.sizeLabel}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
