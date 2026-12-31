@@ -40,7 +40,7 @@ import {
   decodeFloat32Array,
   decodeUint8Array,
 } from "./barangayData";
-import { evaluatePlacement, computeSmartPlacementAngle } from "./placementUtils";
+import { evaluatePlacement, computeSmartPlacementAngle, getItemFootprint } from "./placementUtils";
 import { createBarangayResidents } from "./residentData";
 import { evaluateQuests, QUEST_CHAPTERS } from "./questData";
 import { BARANGAY_DISPATCHES } from "./dispatchData";
@@ -432,6 +432,8 @@ export default function FloodPlayground() {
   const [fiestaActive, setFiestaActive] = useState(false);
   const [hoverInfo, setHoverInfo] = useState(null);
   const [placementPreview, setPlacementPreview] = useState(null);
+  const placementPreviewRef = useRef(null);
+  placementPreviewRef.current = placementPreview;
   const [pendingTouchPlace, setPendingTouchPlace] = useState(null);
   const [activeDispatch, setActiveDispatch] = useState(null);
   const [dispatchMoraleBonus, setDispatchMoraleBonus] = useState(0);
@@ -900,7 +902,7 @@ export default function FloodPlayground() {
         isSharedPreviewRef.current = false;
         pushUndo();
         const id = ++nextIdRef.current;
-        const newHouse = createDefaultHouse(style, gx, gy, id, tpl);
+        const newHouse = createDefaultHouse(style, check.fitX, check.fitY, id, tpl);
         newHouse.rotation = check.effRot;
         newHouse.upgradeLevel = 1;
         setHouses((prev) => [...prev, newHouse]);
@@ -935,7 +937,7 @@ export default function FloodPlayground() {
         isSharedPreviewRef.current = false;
         pushUndo();
         const id = ++nextIdRef.current;
-        const newEl = createDefaultElement(kind, gx, gy, id, templateElement);
+        const newEl = createDefaultElement(kind, check.fitX, check.fitY, id, templateElement);
         newEl.rotation = check.effRot;
         setElements((prev) => [...prev, newEl]);
         if (!sandboxMode) setBudget((b) => Math.max(0, b - computeElementTotalCost(newEl)));
@@ -965,12 +967,13 @@ export default function FloodPlayground() {
         budget: budgetRef.current,
         sandboxMode: true,
         ignoreId: id,
+        allowNudge: true,
       });
       if (!check.valid) return false;
       if (isFirstMove) pushUndo();
       isSharedPreviewRef.current = false;
       setHouses((prev) =>
-        prev.map((h) => (h.id === id ? { ...h, x, y, rotation: check.effRot } : h))
+        prev.map((h) => (h.id === id ? { ...h, x: check.fitX, y: check.fitY, rotation: check.effRot } : h))
       );
       return true;
     } else if (kind === "element") {
@@ -988,12 +991,13 @@ export default function FloodPlayground() {
         budget: budgetRef.current,
         sandboxMode: true,
         ignoreId: id,
+        allowNudge: true,
       });
       if (!check.valid) return false;
       if (isFirstMove) pushUndo();
       isSharedPreviewRef.current = false;
       setElements((prev) =>
-        prev.map((el) => (el.id === id ? { ...el, x, y, rotation: check.effRot } : el))
+        prev.map((el) => (el.id === id ? { ...el, x: check.fitX, y: check.fitY, rotation: check.effRot } : el))
       );
       return true;
     }
@@ -1497,11 +1501,17 @@ export default function FloodPlayground() {
           handlePanelRotate(45);
         } else if (isBuildingTool) {
           setAutoFaceStreet(false);
-          setTemplateHouse((prev) => ({ ...prev, rotation: ((prev.rotation || 0) + 45) % 360 }));
+          const baseRot = placementPreviewRef.current?.effRot ?? templateHouse.rotation ?? 0;
+          const nextRot = (Math.round(baseRot / 45) * 45 + 45) % 360;
+          setTemplateHouse((prev) => ({ ...prev, rotation: nextRot }));
+          setPlacementPreview((p) => (p ? { ...p, effRot: nextRot, autoFaced: false } : p));
           sound.playPop(460);
         } else if (isElementTool) {
           setAutoFaceStreet(false);
-          setTemplateElement((prev) => ({ ...prev, rotation: ((prev.rotation || 0) + 45) % 360 }));
+          const baseRot = placementPreviewRef.current?.effRot ?? templateElement.rotation ?? 0;
+          const nextRot = (Math.round(baseRot / 45) * 45 + 45) % 360;
+          setTemplateElement((prev) => ({ ...prev, rotation: nextRot }));
+          setPlacementPreview((p) => (p ? { ...p, effRot: nextRot, autoFaced: false } : p));
           sound.playPop(460);
         }
       } else if (k === "b") {
@@ -3059,11 +3069,20 @@ export default function FloodPlayground() {
 
           {/* ── GROUP 4B (Bottom-Right): Unified Live/Build & Edit Dock ── */}
           <div id="build-dock-wrap" className="build-dock-wrap hud-interactive">
-            {uiMode === "build" && (isBuildingTool || isElementTool) && (() => {
+            {((uiMode === "build" && (isBuildingTool || isElementTool)) || placementPreview?.isDragging) && (() => {
+              const isDraggingBar = Boolean(placementPreview?.isDragging);
               const activeSpec = isBuildingTool
                 ? BUILDING_CATALOG[tool.slice(6)]
-                : ELEMENT_CATALOG[tool.slice(5)];
+                : isElementTool
+                ? ELEMENT_CATALOG[tool.slice(5)]
+                : null;
+              const fallbackFp = isBuildingTool
+                ? getItemFootprint("house", templateHouse)
+                : isElementTool
+                ? getItemFootprint("element", templateElement)
+                : null;
               const placeLabel = placementPreview?.label || activeSpec?.short || activeSpec?.label || "Item";
+              const placeSize = placementPreview?.sizeLabel || fallbackFp?.sizeLabel || "";
               const placeCost = placementPreview?.cost ?? activeSpec?.cost ?? 0;
               const statusOk = placementPreview ? placementPreview.valid : true;
               const statusText = placementPreview
@@ -3071,7 +3090,11 @@ export default function FloodPlayground() {
                   ? placementPreview.bridgesWater
                     ? "Spans canal"
                     : placementPreview.autoFaced
-                    ? "Auto-aligned"
+                    ? placementPreview.snapped
+                      ? "Auto-aligned · Fits"
+                      : "Auto-aligned"
+                    : placementPreview.snapped
+                    ? "Snapped · Ready"
                     : "Ready"
                   : placementPreview.reason
                 : isMobileViewport
@@ -3087,10 +3110,15 @@ export default function FloodPlayground() {
                   <div className="placement-bar-info">
                     <strong className="placement-item-lbl">
                       {placeLabel}
-                      {!sandboxMode && placeCost > 0 && (
+                      {!isDraggingBar && !sandboxMode && placeCost > 0 && (
                         <span className="placement-cost"> · ₱{placeCost.toLocaleString()}</span>
                       )}
                     </strong>
+                    {placeSize && (
+                      <span id="placement-size-badge" className="placement-size-badge">
+                        {placeSize}
+                      </span>
+                    )}
                     <span
                       id="placement-status-chip"
                       className={`placement-status-chip ${placementPreview ? (statusOk ? "valid" : "invalid") : "idle"}`}
@@ -3099,51 +3127,56 @@ export default function FloodPlayground() {
                       {statusText}
                     </span>
                   </div>
-                  <div className="placement-bar-actions">
-                    <button
-                      id="btn-place-rotate"
-                      type="button"
-                      className="paper-pill drawer-pill"
-                      onClick={() => {
-                        setAutoFaceStreet(false);
-                        if (isBuildingTool) {
-                          setTemplateHouse((prev) => ({ ...prev, rotation: ((prev.rotation || 0) + 45) % 360 }));
-                        } else {
-                          setTemplateElement((prev) => ({ ...prev, rotation: ((prev.rotation || 0) + 45) % 360 }));
-                        }
-                        sound.playPop(460);
-                      }}
-                      title="Rotate preview +45° (R)"
-                    >
-                      <Icons.RotateCw style={{ width: 10, height: 10 }} /> {Math.round(curRot)}°
-                    </button>
-                    {pendingTouchPlace && (
-                      <>
-                        <button
-                          id="btn-place-confirm"
-                          type="button"
-                          className="paper-pill drawer-pill place-confirm-btn"
-                          disabled={placementPreview ? !placementPreview.valid : false}
-                          onClick={() => handlePlaceItem(pendingTouchPlace.gx, pendingTouchPlace.gy)}
-                        >
-                          <Icons.Check style={{ width: 10, height: 10 }} /> Place
-                        </button>
-                        <button
-                          id="btn-place-cancel"
-                          type="button"
-                          className="pm-icon-btn sm"
-                          style={{ width: 22, height: 22 }}
-                          onClick={() => {
-                            setPendingTouchPlace(null);
-                            sound.playUiTick();
-                          }}
-                          title="Cancel touch preview"
-                        >
-                          <Icons.X style={{ width: 11, height: 11 }} />
-                        </button>
-                      </>
-                    )}
-                  </div>
+                  {!isDraggingBar && (
+                    <div className="placement-bar-actions">
+                      <button
+                        id="btn-place-rotate"
+                        type="button"
+                        className="paper-pill drawer-pill"
+                        onClick={() => {
+                          setAutoFaceStreet(false);
+                          const baseRot = placementPreview?.effRot ?? (isBuildingTool ? templateHouse.rotation : templateElement.rotation) ?? 0;
+                          const nextRot = (Math.round(baseRot / 45) * 45 + 45) % 360;
+                          if (isBuildingTool) {
+                            setTemplateHouse((prev) => ({ ...prev, rotation: nextRot }));
+                          } else {
+                            setTemplateElement((prev) => ({ ...prev, rotation: nextRot }));
+                          }
+                          setPlacementPreview((p) => (p ? { ...p, effRot: nextRot, autoFaced: false } : p));
+                          sound.playPop(460);
+                        }}
+                        title="Rotate preview +45° (R)"
+                      >
+                        <Icons.RotateCw style={{ width: 10, height: 10 }} /> {Math.round(curRot)}°
+                      </button>
+                      {pendingTouchPlace && (
+                        <>
+                          <button
+                            id="btn-place-confirm"
+                            type="button"
+                            className="paper-pill drawer-pill place-confirm-btn"
+                            disabled={placementPreview ? !placementPreview.valid : false}
+                            onClick={() => handlePlaceItem(pendingTouchPlace.gx, pendingTouchPlace.gy)}
+                          >
+                            <Icons.Check style={{ width: 10, height: 10 }} /> Place
+                          </button>
+                          <button
+                            id="btn-place-cancel"
+                            type="button"
+                            className="pm-icon-btn sm"
+                            style={{ width: 22, height: 22 }}
+                            onClick={() => {
+                              setPendingTouchPlace(null);
+                              sound.playUiTick();
+                            }}
+                            title="Cancel touch preview"
+                          >
+                            <Icons.X style={{ width: 11, height: 11 }} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })()}
@@ -3372,13 +3405,14 @@ export default function FloodPlayground() {
                       .filter((b) => buildCategory === "all" || b.category === buildCategory)
                       .map((b) => {
                       const cantAfford = !sandboxMode && budget < b.cost;
+                      const sizeLbl = getItemFootprint("house", { style: b.id, widthScale: b.defaults?.widthScale }).sizeLabel;
                       return (
                         <button
                           key={b.id}
                           id={`build-${b.id}`}
                           className={`cat-card ${tool === `build:${b.id}` ? "active" : ""}`}
                           disabled={cantAfford}
-                          title={`${b.label} · ${b.residents ? `${b.residents} residents` : `Shelter ${b.shelterCapacity}`}${b.boostPct ? ` · +${b.boostPct}% ${b.specCategory} boost` : ""}`}
+                          title={`${b.label} (${sizeLbl} tiles) · ${b.residents ? `${b.residents} residents` : `Shelter ${b.shelterCapacity}`}${b.boostPct ? ` · +${b.boostPct}% ${b.specCategory} boost` : ""}`}
                           onClick={() => {
                             setSelectedItem(null);
                             setTemplateHouse(createDefaultHouse(b.id, 0, 0, 0));
@@ -3386,6 +3420,7 @@ export default function FloodPlayground() {
                             sound.playPop(500);
                           }}
                         >
+                          <span className="cat-size-badge">{sizeLbl}</span>
                           {!sandboxMode && <span className="cat-price-badge">₱{b.cost}</span>}
                           <CatalogIllustration id={b.id} />
                           <span className="cat-card-label">{b.short}</span>
@@ -3400,6 +3435,7 @@ export default function FloodPlayground() {
                     {allBlueprints.map((bp) => {
                       const spec = BUILDING_CATALOG[bp.recipe.style] || BUILDING_CATALOG.house;
                       const cantAfford = !sandboxMode && budget < spec.cost;
+                      const sizeLbl = getItemFootprint("house", bp.recipe).sizeLabel;
                       return (
                         <button
                           key={bp.id}
@@ -3407,9 +3443,10 @@ export default function FloodPlayground() {
                           type="button"
                           className="cat-card bp-card"
                           disabled={cantAfford}
-                          title={`${bp.name} · ${spec.label}`}
+                          title={`${bp.name} · ${spec.label} (${sizeLbl} tiles)`}
                           onClick={() => handleSelectBlueprint(bp)}
                         >
+                          <span className="cat-size-badge">{sizeLbl}</span>
                           {!bp.builtin && (
                             <span
                               id={`bp-del-${bp.id}`}
@@ -3446,13 +3483,18 @@ export default function FloodPlayground() {
                       .filter((el) => defenseCategory === "all" || el.category === defenseCategory)
                       .map((el) => {
                       const cantAfford = !sandboxMode && budget < el.cost;
+                      const sizeLbl = getItemFootprint("element", {
+                        kind: el.id,
+                        lengthScale: el.defaults?.lengthScale,
+                        variant: el.defaults?.variant,
+                      }).sizeLabel;
                       return (
                         <button
                           key={el.id}
                           id={`elem-${el.id}`}
                           className={`cat-card ${tool === `elem:${el.id}` ? "active" : ""}`}
                           disabled={cantAfford}
-                          title={el.label}
+                          title={`${el.label} (${sizeLbl} tiles)`}
                           onClick={() => {
                             setSelectedItem(null);
                             setTemplateElement(createDefaultElement(el.id, 0, 0, 0));
@@ -3460,6 +3502,7 @@ export default function FloodPlayground() {
                             sound.playPop(500);
                           }}
                         >
+                          <span className="cat-size-badge">{sizeLbl}</span>
                           {!sandboxMode && <span className="cat-price-badge">₱{el.cost}</span>}
                           <CatalogIllustration id={el.id} />
                           <span className="cat-card-label">{el.short}</span>

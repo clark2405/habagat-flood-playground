@@ -115,7 +115,7 @@ export const BARANGAYS = {
       { id: 19, x: 76, y: 23, style: "bahay_villa", floors: 2, stilts: 0, roofStyle: "hipped", wallColor: "#F3EAD8", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "wrap", rotation: 0, addons: ["garden"] },
       { id: 20, x: 57, y: 41, style: "store", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#DF7E6B", roofColor: "#4B9B96", accentColor: "#E9B85C", balconyStyle: "front", rotation: 0, addons: ["awning"] },
       { id: 21, x: 67, y: 41, style: "house", floors: 2, stilts: 0, roofStyle: "gable", wallColor: "#E9B85C", roofColor: "#D16A42", accentColor: "#4B9B96", balconyStyle: "front", rotation: 0, addons: ["awning"] },
-      { id: 22, x: 77, y: 41, style: "evac_gym", name: "Kalye Siete Covered Gym", floors: 1, stilts: 1, roofStyle: "gable", wallColor: "#E8DFD0", roofColor: "#3B6FA0", accentColor: "#E06D53", rotation: 0, addons: ["solar"] },
+      { id: 22, x: 75, y: 41, style: "evac_gym", name: "Kalye Siete Covered Gym", floors: 1, stilts: 1, roofStyle: "gable", wallColor: "#E8DFD0", roofColor: "#3B6FA0", accentColor: "#E06D53", rotation: 0, addons: ["solar"] },
     ],
     starterElements: [
       { id: 3001, kind: "footbridge", x: 47, y: 19, rotation: 0, tier: 1, lengthScale: 3, variant: "concrete", color: "#D2CABD" },
@@ -1150,6 +1150,7 @@ export function createDefaultHouse(style, x, y, id, template) {
         x,
         y,
         style,
+        rotation: spec.defaults.rotation ?? 0,
         ...spec.defaults,
         addons: [...spec.defaults.addons],
       };
@@ -1419,9 +1420,9 @@ export function computeRoadFacingAngle(sim, gx, gy, fallback = null) {
   if (!sim || !sim.pave) return fallback;
   const cx = Math.round(gx);
   const cy = Math.round(gy);
-  let bestDist = Infinity;
-  let bestDx = 0;
-  let bestDz = 0;
+  let sumDx = 0;
+  let sumDz = 0;
+  let totalW = 0;
   const r = 5;
   for (let dy = -r; dy <= r; dy++) {
     for (let dx = -r; dx <= r; dx++) {
@@ -1431,15 +1432,19 @@ export function computeRoadFacingAngle(sim, gx, gy, fallback = null) {
       const pv = sim.pave[py * W + px];
       if (pv !== 1 && pv !== 3) continue;
       const d = Math.hypot(dx, dy);
-      if (d < 0.5 || d >= bestDist) continue;
-      bestDist = d;
-      bestDx = dx;
-      bestDz = dy;
+      if (d < 0.5) continue;
+      const w = (pv === 1 ? 1.5 : 1.0) / (d * d + 0.45);
+      sumDx += dx * w;
+      sumDz += dy * w;
+      totalW += w;
     }
   }
-  if (!Number.isFinite(bestDist)) return fallback;
-  const deg = (-(Math.atan2(bestDx, bestDz) * 180) / Math.PI + 360) % 360;
-  return (Math.round(deg / 15) * 15) % 360;
+  if (totalW === 0 || Math.hypot(sumDx, sumDz) < 1e-4) return fallback;
+  const deg = (-(Math.atan2(sumDx, sumDz) * 180) / Math.PI + 360) % 360;
+  const card = (Math.round(deg / 90) * 90) % 360;
+  const diff = Math.min(Math.abs(deg - card), 360 - Math.abs(deg - card));
+  if (diff <= 28) return card;
+  return (Math.round(deg / 45) * 45) % 360;
 }
 
 export function findMostAtRiskHouse(houses = [], sim = null) {
