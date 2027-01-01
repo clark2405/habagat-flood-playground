@@ -511,6 +511,23 @@ const ILLUSTRATIONS = {
       <path d="M14 14l1.5 3.5L19 19l-3.5 1.5L14 24l-1.5-3.5L9 19l3.5-1.5Z" fill="#E06D53" />
     </>
   ),
+  demolish: (
+    <>
+      <ellipse cx="28" cy="39" rx="19" ry="4" fill="#E8DCC8" />
+      <circle cx="13" cy="24" r="2.6" fill="#FAF5EC" stroke="#D5C8B5" strokeWidth="1" />
+      <circle cx="17" cy="19" r="1.9" fill="#FAF5EC" stroke="#D5C8B5" strokeWidth="0.9" />
+      <rect x="13" y="21" width="15" height="9" rx="2" fill="#E9B44C" stroke={INK} strokeWidth="1.5" />
+      <path d="M16 21v-5.5a1.5 1.5 0 0 1 1.5-1.5h7a1.5 1.5 0 0 1 1.5 1.5V21Z" fill="#E06D53" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+      <rect x="18.2" y="15.8" width="5.6" height="4" rx="0.7" fill="#CDE4EB" stroke={INK} strokeWidth="0.9" />
+      <rect x="11" y="29" width="19" height="6.5" rx="3.2" fill="#5A534E" stroke={INK} strokeWidth="1.5" />
+      <circle cx="15" cy="32.3" r="1.3" fill="#D4C9B8" />
+      <circle cx="20.5" cy="32.3" r="1.3" fill="#D4C9B8" />
+      <circle cx="26" cy="32.3" r="1.3" fill="#D4C9B8" />
+      <line x1="28" y1="28.5" x2="36.5" y2="30" stroke={INK} strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M36 22.5c3.5 1 5.5 6.5 3.8 13H35.5c1.5-4.5.8-9.5.5-13Z" fill="#C9735B" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+      <line x1="36.5" y1="35.5" x2="41.2" y2="35.5" stroke="#B03F29" strokeWidth="1.8" strokeLinecap="round" />
+    </>
+  ),
   panaderya: (
     <>
       <ellipse cx="28" cy="40" rx="20" ry="4.5" fill="#E8DCC8" />

@@ -710,3 +710,87 @@ export function evaluatePlacement(params) {
 
   return { ...base, fitX: gx, fitY: gy, snapped: false };
 }
+
+/**
+ * Smoothly levels dry terrain beneath a newly placed building or flat-pad element
+ * while preserving water cells (<= SEA_LEVEL + 0.08) and asphalt roads (pave === 1).
+ * Skips stilted houses (stilts >= 2) and non-flat-pad elements.
+ */
+export function gradeBuildingPad(sim, kind, data, cx, cy, rotDeg = 0) {
+  if (!sim?.elev) return false;
+  if (kind === "house" && (data?.stilts || 0) >= 2) return false;
+  if (kind === "element" && !FLAT_PAD_ELEMENTS.has(data?.kind)) return false;
+
+  const fp = getItemFootprint(kind, data);
+  const { ux, uy, vx, vy } = getRotationBasis(rotDeg);
+  const corePts = sampleObbPoints(
+    cx,
+    cy,
+    fp.width * 0.75,
+    fp.depth * 0.75,
+    rotDeg,
+    0.25,
+    fp.tilesW,
+    fp.tilesD
+  );
+
+  let sumE = 0;
+  let countE = 0;
+  for (let i = 0; i < corePts.length; i++) {
+    const e = sampleElevClamped(sim.elev, corePts[i].x, corePts[i].y);
+    if (e > SEA_LEVEL + 0.08) {
+      sumE += e;
+      countE++;
+    }
+  }
+  const fallbackE = sampleElevClamped(sim.elev, cx, cy);
+  const avgElev = countE > 0 ? sumE / countE : fallbackE;
+  const targetElev = Math.max(SEA_LEVEL + 0.35, Math.min(3.6, avgElev));
+
+  const hw = fp.width * 0.5;
+  const hd = fp.depth * 0.5;
+  const padOuter = 2.15;
+  const extX = (hw + padOuter) * Math.abs(ux) + (hd + padOuter) * Math.abs(vx);
+  const extY = (hw + padOuter) * Math.abs(uy) + (hd + padOuter) * Math.abs(vy);
+
+  const minX = Math.max(2, Math.floor(cx - extX));
+  const maxX = Math.min(W - 3, Math.ceil(cx + extX));
+  const minY = Math.max(2, Math.floor(cy - extY));
+  const maxY = Math.min(H - 3, Math.ceil(cy + extY));
+
+  let changed = false;
+  for (let gy = minY; gy <= maxY; gy++) {
+    for (let gx = minX; gx <= maxX; gx++) {
+      const idx = gy * W + gx;
+      const curE = sim.elev[idx];
+      if (curE <= SEA_LEVEL + 0.08) continue;
+      if (sim.pave && sim.pave[idx] === 1) continue;
+
+      const dx = gx - cx;
+      const dy = gy - cy;
+      const alongU = dx * ux + dy * uy;
+      const alongV = dx * vx + dy * vy;
+      const du = Math.max(0, Math.abs(alongU) - (hw + 0.25));
+      const dv = Math.max(0, Math.abs(alongV) - (hd + 0.25));
+      const edgeDist = Math.hypot(du, dv);
+
+      let nextE;
+      if (edgeDist <= 0.001) {
+        nextE = targetElev;
+      } else if (edgeDist < 1.85) {
+        const t = edgeDist / 1.85;
+        const s = t * t * (3 - 2 * t);
+        nextE = targetElev * (1 - s) + curE * s;
+      } else {
+        continue;
+      }
+
+      if (Math.abs(nextE - curE) > 0.005) {
+        sim.elev[idx] = nextE;
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
