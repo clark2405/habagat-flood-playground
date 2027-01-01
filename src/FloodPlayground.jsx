@@ -40,7 +40,7 @@ import {
   decodeFloat32Array,
   decodeUint8Array,
 } from "./barangayData";
-import { evaluatePlacement, computeSmartPlacementAngle, getItemFootprint } from "./placementUtils";
+import { evaluatePlacement, computeSmartPlacementAngle, getItemFootprint, gradeBuildingPad } from "./placementUtils";
 import { createBarangayResidents } from "./residentData";
 import { evaluateQuests, QUEST_CHAPTERS } from "./questData";
 import { BARANGAY_DISPATCHES } from "./dispatchData";
@@ -264,6 +264,7 @@ const TERRAIN_TOOLS = [
   { id: "plaza", label: "Plaza", desc: "Warm cobblestone courtyard" },
   { id: "water", label: "Water", desc: "Pour test floodwater" },
   { id: "clear", label: "Clear", desc: "Clear water, trees, drains & paving" },
+  { id: "demolish", label: "Bulldoze", desc: "Click any building or defense to demolish (50% refund) · Key X" },
 ];
 
 export default function FloodPlayground() {
@@ -386,6 +387,7 @@ export default function FloodPlayground() {
   const [tiltShift, setTiltShift] = useState(false);
   const [postcardFrame, setPostcardFrame] = useState(true);
   const [autoFaceStreet, setAutoFaceStreet] = useState(true);
+  const [autoLevelPad, setAutoLevelPad] = useState(true);
   const [questsModalTab, setQuestsModalTab] = useState("goals"); // goals | advisor
   const [userBlueprints, setUserBlueprints] = useState(() => loadUserBlueprints());
   const allBlueprints = useMemo(() => [...STARTER_BLUEPRINTS, ...userBlueprints], [userBlueprints]);
@@ -905,6 +907,9 @@ export default function FloodPlayground() {
         const newHouse = createDefaultHouse(style, check.fitX, check.fitY, id, tpl);
         newHouse.rotation = check.effRot;
         newHouse.upgradeLevel = 1;
+        if (autoLevelPad && gradeBuildingPad(S, "house", newHouse, check.fitX, check.fitY, check.effRot)) {
+          setTerrainVersion((v) => v + 1);
+        }
         setHouses((prev) => [...prev, newHouse]);
         if (!sandboxMode) setBudget((b) => Math.max(0, b - computeHouseTotalCost(newHouse, { includeUpgrade: false })));
         setSelectedItem({ kind: "house", id });
@@ -939,6 +944,9 @@ export default function FloodPlayground() {
         const id = ++nextIdRef.current;
         const newEl = createDefaultElement(kind, check.fitX, check.fitY, id, templateElement);
         newEl.rotation = check.effRot;
+        if (autoLevelPad && gradeBuildingPad(S, "element", newEl, check.fitX, check.fitY, check.effRot)) {
+          setTerrainVersion((v) => v + 1);
+        }
         setElements((prev) => [...prev, newEl]);
         if (!sandboxMode) setBudget((b) => Math.max(0, b - computeElementTotalCost(newEl)));
         setSelectedItem({ kind: "element", id });
@@ -946,7 +954,7 @@ export default function FloodPlayground() {
         sound.playBuild();
       }
     },
-    [pushUndo, sandboxMode, showToast, templateElement, templateHouse, autoFaceStreet]
+    [pushUndo, sandboxMode, showToast, templateElement, templateHouse, autoFaceStreet, autoLevelPad]
   );
 
   const handleMoveSelected = useCallback((kind, id, x, y, isFirstMove = false) => {
@@ -1165,23 +1173,43 @@ export default function FloodPlayground() {
     }
   }, [panelState, showToast]);
 
+  const handleDemolishItem = useCallback(
+    (kind, id) => {
+      if (kind !== "house" && kind !== "element") return false;
+      const list = kind === "house" ? housesRef.current : elementsRef.current;
+      const target = list.find((it) => it.id === id);
+      if (!target) return false;
+      isSharedPreviewRef.current = false;
+      pushUndo();
+      const label =
+        kind === "house"
+          ? target.name || BUILDING_CATALOG[target.style]?.short || "building"
+          : ELEMENT_CATALOG[target.kind]?.short || ELEMENT_CATALOG[target.kind]?.label || "structure";
+      const refund = Math.round(
+        (kind === "house" ? computeHouseTotalCost(target) : computeElementTotalCost(target)) * 0.5
+      );
+      if (kind === "house") {
+        setHouses((prev) => prev.filter((h) => h.id !== id));
+      } else {
+        setElements((prev) => prev.filter((el) => el.id !== id));
+      }
+      if (!sandboxMode && refund > 0) setBudget((b) => b + refund);
+      setSelectedItem((sel) => (sel && sel.kind === kind && sel.id === id ? null : sel));
+      sound.playPop(260);
+      showToast(
+        !sandboxMode && refund > 0
+          ? `Demolished ${label} (+₱${refund.toLocaleString()})`
+          : `Removed ${label}`
+      );
+      return true;
+    },
+    [pushUndo, sandboxMode, showToast]
+  );
+
   const handlePanelDemolish = useCallback(() => {
     if (!panelState || panelState.mode !== "selected") return;
-    isSharedPreviewRef.current = false;
-    pushUndo();
-    if (panelState.kind === "house") {
-      const refund = Math.round(computeHouseTotalCost(panelState.item) * 0.5);
-      setHouses((prev) => prev.filter((h) => h.id !== panelState.item.id));
-      if (!sandboxMode && refund > 0) setBudget((b) => b + refund);
-    } else {
-      const refund = Math.round(computeElementTotalCost(panelState.item) * 0.5);
-      setElements((prev) => prev.filter((el) => el.id !== panelState.item.id));
-      if (!sandboxMode && refund > 0) setBudget((b) => b + refund);
-    }
-    setSelectedItem(null);
-    sound.playPop(260);
-    showToast(sandboxMode ? "Removed from barangay" : "Demolished (50% refunded)");
-  }, [panelState, pushUndo, sandboxMode, showToast]);
+    handleDemolishItem(panelState.kind, panelState.item.id);
+  }, [panelState, handleDemolishItem]);
 
   const handleSaveBlueprint = useCallback(() => {
     if (!panelState || panelState.mode !== "selected" || panelState.kind !== "house") return;
@@ -1497,23 +1525,49 @@ export default function FloodPlayground() {
       } else if (k === "h") {
         setPhotoMode((pm) => !pm);
       } else if (k === "r") {
-        if (selectedHouseObj || selectedElementObj) {
-          handlePanelRotate(45);
-        } else if (isBuildingTool) {
+        if (isBuildingTool && !placementPreviewRef.current?.isDragging) {
           setAutoFaceStreet(false);
           const baseRot = placementPreviewRef.current?.effRot ?? templateHouse.rotation ?? 0;
           const nextRot = (Math.round(baseRot / 45) * 45 + 45) % 360;
           setTemplateHouse((prev) => ({ ...prev, rotation: nextRot }));
           setPlacementPreview((p) => (p ? { ...p, effRot: nextRot, autoFaced: false } : p));
           sound.playPop(460);
-        } else if (isElementTool) {
+        } else if (isElementTool && !placementPreviewRef.current?.isDragging) {
           setAutoFaceStreet(false);
           const baseRot = placementPreviewRef.current?.effRot ?? templateElement.rotation ?? 0;
           const nextRot = (Math.round(baseRot / 45) * 45 + 45) % 360;
           setTemplateElement((prev) => ({ ...prev, rotation: nextRot }));
           setPlacementPreview((p) => (p ? { ...p, effRot: nextRot, autoFaced: false } : p));
           sound.playPop(460);
+        } else if (selectedHouseObj || selectedElementObj) {
+          handlePanelRotate(45);
         }
+      } else if (k === "x") {
+        if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === "BUTTON") {
+          document.activeElement.blur();
+        }
+        if (toolRef.current === "demolish") {
+          setTool("select");
+          setActiveTab("select");
+        } else {
+          setUiMode("build");
+          setActiveTab("terrain");
+          setSelectedItem(null);
+          setTool("demolish");
+        }
+        sound.playPop(340);
+      } else if (k === "[" && activeTab === "terrain") {
+        if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === "BUTTON") {
+          document.activeElement.blur();
+        }
+        setBrushRadius((r) => Math.max(1, r - 1));
+        sound.playUiTick();
+      } else if (k === "]" && activeTab === "terrain") {
+        if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === "BUTTON") {
+          document.activeElement.blur();
+        }
+        setBrushRadius((r) => Math.min(7, r + 1));
+        sound.playUiTick();
       } else if (k === "b") {
         if (uiMode === "build") enterLiveMode();
         else enterBuildMode();
@@ -1542,6 +1596,7 @@ export default function FloodPlayground() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     uiMode,
+    activeTab,
     enterLiveMode,
     enterBuildMode,
     selectedHouseObj,
@@ -2112,6 +2167,7 @@ export default function FloodPlayground() {
         onPetFauna={handlePetFauna}
         onStrokeStart={pushUndo}
         onStopFollow={handleStopFollow}
+        onDemolishItem={handleDemolishItem}
         selectedItem={selectedItem}
         ghostSpec={ghostSpec}
         houses={houses}
@@ -3069,8 +3125,16 @@ export default function FloodPlayground() {
 
           {/* ── GROUP 4B (Bottom-Right): Unified Live/Build & Edit Dock ── */}
           <div id="build-dock-wrap" className="build-dock-wrap hud-interactive">
-            {((uiMode === "build" && (isBuildingTool || isElementTool)) || placementPreview?.isDragging) && (() => {
+            {((uiMode === "build" && (isBuildingTool || isElementTool)) ||
+              placementPreview?.isDragging ||
+              (uiMode === "build" && activeTab === "terrain" && TERRAIN_TOOLS.some((tt) => tt.id === tool))) && (() => {
               const isDraggingBar = Boolean(placementPreview?.isDragging);
+              const isDemolishBar = !isDraggingBar && tool === "demolish";
+              const terrainToolMeta =
+                !isDraggingBar && !isBuildingTool && !isElementTool && activeTab === "terrain"
+                  ? TERRAIN_TOOLS.find((tt) => tt.id === tool)
+                  : null;
+              const isTerrainBar = Boolean(terrainToolMeta) && !isDemolishBar;
               const activeSpec = isBuildingTool
                 ? BUILDING_CATALOG[tool.slice(6)]
                 : isElementTool
@@ -3081,11 +3145,57 @@ export default function FloodPlayground() {
                 : isElementTool
                 ? getItemFootprint("element", templateElement)
                 : null;
-              const placeLabel = placementPreview?.label || activeSpec?.short || activeSpec?.label || "Item";
-              const placeSize = placementPreview?.sizeLabel || fallbackFp?.sizeLabel || "";
+              const brushDim = brushRadius * 2 + 1;
+              const placeLabel = isDemolishBar
+                ? placementPreview?.isDemolish && !placementPreview.isIdle
+                  ? placementPreview.label
+                  : "Bulldoze"
+                : isTerrainBar
+                ? terrainToolMeta.label
+                : placementPreview?.label || activeSpec?.short || activeSpec?.label || "Item";
+              const placeSize = isDemolishBar
+                ? placementPreview?.isDemolish && !placementPreview.isIdle
+                  ? placementPreview.sizeLabel
+                  : ""
+                : isTerrainBar
+                ? placementPreview?.isSplineActive && placementPreview.sizeLabel
+                  ? placementPreview.sizeLabel
+                  : `${brushDim}×${brushDim}`
+                : placementPreview?.sizeLabel || fallbackFp?.sizeLabel || "";
               const placeCost = placementPreview?.cost ?? activeSpec?.cost ?? 0;
-              const statusOk = placementPreview ? placementPreview.valid : true;
-              const statusText = placementPreview
+              const statusOk = isDemolishBar
+                ? Boolean(placementPreview?.isIdle || !placementPreview?.isDemolish)
+                : isTerrainBar
+                ? true
+                : placementPreview
+                ? placementPreview.valid
+                : true;
+              const chipTone = isDemolishBar
+                ? placementPreview?.isDemolish && !placementPreview.isIdle
+                  ? "invalid"
+                  : "idle"
+                : isTerrainBar
+                ? placementPreview?.isSplineActive
+                  ? "valid"
+                  : "idle"
+                : placementPreview
+                ? statusOk
+                  ? "valid"
+                  : "invalid"
+                : "idle";
+              const statusText = isDemolishBar
+                ? placementPreview?.isDemolish && !placementPreview.isIdle
+                  ? placementPreview.reason || "Click to demolish"
+                  : isMobileViewport
+                  ? "Tap structure to demolish"
+                  : "Hover structure · Click to demolish"
+                : isTerrainBar
+                ? placementPreview?.isSplineActive
+                  ? "Release to apply"
+                  : brushMode === "spline"
+                  ? "Spline · Drag curved path"
+                  : "Brush · Drag to paint"
+                : placementPreview
                 ? placementPreview.valid
                   ? placementPreview.bridgesWater
                     ? "Spans canal"
@@ -3110,7 +3220,7 @@ export default function FloodPlayground() {
                   <div className="placement-bar-info">
                     <strong className="placement-item-lbl">
                       {placeLabel}
-                      {!isDraggingBar && !sandboxMode && placeCost > 0 && (
+                      {!isDraggingBar && !isDemolishBar && !isTerrainBar && !sandboxMode && placeCost > 0 && (
                         <span className="placement-cost"> · ₱{placeCost.toLocaleString()}</span>
                       )}
                     </strong>
@@ -3121,13 +3231,19 @@ export default function FloodPlayground() {
                     )}
                     <span
                       id="placement-status-chip"
-                      className={`placement-status-chip ${placementPreview ? (statusOk ? "valid" : "invalid") : "idle"}`}
+                      className={`placement-status-chip ${chipTone}`}
                     >
-                      {placementPreview ? (statusOk ? "✓ " : "✕ ") : ""}
+                      {!isDemolishBar && !isTerrainBar && placementPreview
+                        ? statusOk
+                          ? "✓ "
+                          : "✕ "
+                        : isDemolishBar && placementPreview?.isDemolish && !placementPreview.isIdle
+                        ? "✕ "
+                        : ""}
                       {statusText}
                     </span>
                   </div>
-                  {!isDraggingBar && (
+                  {!isDraggingBar && !isDemolishBar && !isTerrainBar && (
                     <div className="placement-bar-actions">
                       <button
                         id="btn-place-rotate"
@@ -3348,6 +3464,18 @@ export default function FloodPlayground() {
                           <Icons.Magnet style={{ width: 10, height: 10 }} /> Auto-Face
                         </button>
                         <button
+                          id="btn-auto-level"
+                          type="button"
+                          className={`paper-pill drawer-pill ${autoLevelPad ? "active" : ""}`}
+                          onClick={() => {
+                            setAutoLevelPad((v) => !v);
+                            sound.playUiTick();
+                          }}
+                          title="Auto-Level dry ground beneath newly placed non-stilted buildings & flat pads"
+                        >
+                          <Icons.Mountain style={{ width: 10, height: 10 }} /> Level Pad
+                        </button>
+                        <button
                           id="btn-mobile-customize"
                           type="button"
                           className={`paper-pill drawer-pill mobile-only-btn ${mobileTemplateOpen ? "active" : ""}`}
@@ -3380,7 +3508,7 @@ export default function FloodPlayground() {
                 </div>
 
                 {activeTab === "terrain" && (
-                  <div className="catalog-cards-strip">
+                  <div className="catalog-cards-strip catalog-cards-strip--terrain">
                     {TERRAIN_TOOLS.map(({ id, label, desc }) => (
                       <button
                         key={id}
@@ -4303,6 +4431,8 @@ export default function FloodPlayground() {
                   <span><span className="key-cap">L</span> — Cycle data overlays</span>
                   <span><span className="key-cap">G</span> — Toggle Auto-Face street</span>
                   <span><span className="key-cap">R</span> — Rotate building (+45°)</span>
+                  <span><span className="key-cap">X</span> — Bulldoze building / defense</span>
+                  <span><span className="key-cap">[</span> / <span className="key-cap">]</span> — Terrain brush size</span>
                   <span><span className="key-cap">Ctrl+Z</span> / <span className="key-cap">Y</span> — Undo / Redo</span>
                   <span><span className="key-cap">Space</span> — Pause / Resume sim</span>
                   <span><span className="key-cap">H</span> — Photo Studio</span>

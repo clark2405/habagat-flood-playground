@@ -14,6 +14,8 @@ import {
   ELEMENT_CATALOG,
   houseSignature,
   elementSignature,
+  computeHouseTotalCost,
+  computeElementTotalCost,
 } from "./barangayData";
 import {
   buildNavGrids,
@@ -406,6 +408,7 @@ export default React.memo(function ThreeCanvas({
   onStrokeStart,
   onDragStart,
   onStopFollow,
+  onDemolishItem,
   selectedItem = null,
   ghostSpec = null,
   houses = [],
@@ -461,6 +464,7 @@ export default React.memo(function ThreeCanvas({
   const onStrokeStartRef = useRef(onStrokeStart);
   const onDragStartRef = useRef(onDragStart);
   const onStopFollowRef = useRef(onStopFollow);
+  const onDemolishItemRef = useRef(onDemolishItem);
 
   // Refs shared between React pointer handlers and the animation loop
   const controlsRef = useRef(null);
@@ -473,6 +477,7 @@ export default React.memo(function ThreeCanvas({
   const activePointersRef = useRef(new Set());
   const multiTouchRef = useRef(false);
   const pendingTouchPlaceRef = useRef(false);
+  const pendingTouchDemolishRef = useRef(false);
   const dragMovedRef = useRef(false);
   const dragTargetRef = useRef(null);
 
@@ -515,6 +520,7 @@ export default React.memo(function ThreeCanvas({
   onStrokeStartRef.current = onStrokeStart;
   onDragStartRef.current = onDragStart;
   onStopFollowRef.current = onStopFollow;
+  onDemolishItemRef.current = onDemolishItem;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -1531,19 +1537,16 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     rainLines.renderOrder = 3;
     scene.add(rainLines);
 
-    // 13. Interactive Brush Cursor Ring (unit radius, scaled to live brushRadius)
-    const ringGeo = new THREE.RingGeometry(0.9, 1.0, 32);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
+    // 13. Interactive Terrain-Draped Brush Cursor Ring (concentric circles + center cross)
+    const ringMat = new THREE.LineBasicMaterial({
       color: 0xd9442b,
-      side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.92,
       depthWrite: false,
     });
-    const brushRing = new THREE.Mesh(ringGeo, ringMat);
+    const brushRing = new THREE.LineSegments(new THREE.BufferGeometry(), ringMat);
     brushRing.visible = false;
-    brushRing.renderOrder = 4;
+    brushRing.renderOrder = 7;
     scene.add(brushRing);
 
     // 13b. Selection Gizmo (oriented gold footprint frame + heading chevron + stilt clearance plane)
@@ -3107,6 +3110,10 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     let lastNeighborKey = "";
     let lastConflictKey = "";
     let lastSelFrameKey = "";
+    let lastBrushRingKey = "";
+    let lastSplineRibbonKey = "";
+    let lastDemolishRayKey = "";
+    let cachedDemolishPick = null;
 
     const sampleOverlayY = (elevAtWFn, wx, wz, lift) =>
       Math.max(SEA_LEVEL + lift, elevAtWFn(wx, wz) + lift);
@@ -3201,11 +3208,17 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       ghostSizeCtx.lineWidth = 5;
       ghostSizeCtx.strokeStyle = isValid ? "#1F9D8B" : "#D9442B";
       ghostSizeCtx.stroke();
-      ghostSizeCtx.font = "bold 34px system-ui, -apple-system, sans-serif";
+      let fontPx = 34;
+      const maxTextW = cw - 44;
+      ghostSizeCtx.font = `bold ${fontPx}px system-ui, -apple-system, sans-serif`;
+      while (fontPx > 20 && ghostSizeCtx.measureText(text).width > maxTextW) {
+        fontPx -= 2;
+        ghostSizeCtx.font = `bold ${fontPx}px system-ui, -apple-system, sans-serif`;
+      }
       ghostSizeCtx.textAlign = "center";
       ghostSizeCtx.textBaseline = "middle";
       ghostSizeCtx.fillStyle = isValid ? "#155A50" : "#B03420";
-      ghostSizeCtx.fillText(text, cw / 2, ch / 2 + 1);
+      ghostSizeCtx.fillText(text, cw / 2, ch / 2 + 1, maxTextW);
       ghostSizeTexture.needsUpdate = true;
     };
 
@@ -3540,6 +3553,15 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     splineEndRing.renderOrder = 6;
     splineGroup.add(splineStartRing);
     splineGroup.add(splineEndRing);
+    const splineRibbonMat = new THREE.LineBasicMaterial({
+      color: 0xe9b44c,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+    });
+    const splineRibbonLines = new THREE.LineSegments(new THREE.BufferGeometry(), splineRibbonMat);
+    splineRibbonLines.renderOrder = 7;
+    splineGroup.add(splineRibbonLines);
 
     const sampleSpline = (sd, maxDistStep = 0.85) => {
       const { startX, startY, endX, endY, midX, midY, maxDev } = sd;
@@ -6575,7 +6597,7 @@ transformed.x += mBend;`
       const pendingTP = pendingTouchPlacementRef.current;
       const emitPreview = (payload) => {
         const key = payload
-          ? `${payload.valid ? 1 : 0}|${payload.reason}|${payload.hint}|${payload.effRot}|${payload.gx},${payload.gy}|${payload.fitX},${payload.fitY}|${payload.isTouchPending ? 1 : 0}|${payload.label}|${payload.cost}|${payload.sizeLabel}|${payload.snapped ? 1 : 0}|${payload.isDragging ? 1 : 0}`
+          ? `${payload.valid ? 1 : 0}|${payload.reason || ""}|${payload.hint || ""}|${payload.effRot ?? 0}|${payload.gx ?? ""},${payload.gy ?? ""}|${payload.fitX ?? ""},${payload.fitY ?? ""}|${payload.isTouchPending ? 1 : 0}|${payload.label || ""}|${payload.cost ?? 0}|${payload.sizeLabel || ""}|${payload.snapped ? 1 : 0}|${payload.isDragging ? 1 : 0}|${payload.isDemolish ? 1 : 0}|${payload.isTerrain ? 1 : 0}|${payload.isIdle ? 1 : 0}|${payload.refund ?? 0}`
           : "none";
         if (key !== lastPlacementPreviewKey || time - lastPlacementPreviewReport > 0.25) {
           lastPlacementPreviewKey = key;
@@ -6745,6 +6767,108 @@ transformed.x += mBend;`
         });
       };
 
+      const isDemolishTool = activeTool === "demolish";
+      const isSplineDragging = Boolean(
+        splineDragRef.current?.active && isSpline && !isSelectOrPan && !isPlaceTool && !isDemolishTool
+      );
+
+      const renderDemolishHover = (rKey) => {
+        brushRing.visible = false;
+        ghostGroup.visible = false;
+        ghostBoostRing.visible = false;
+        if (rKey !== lastDemolishRayKey || isMouseDownRef.current) {
+          lastDemolishRayKey = rKey;
+          cachedDemolishPick = scenePickRef.current?.pickStructure?.() || null;
+        }
+        const picked = cachedDemolishPick;
+        if (!picked) {
+          hideFootprintOverlay();
+          emitPreview({
+            isDemolish: true,
+            isIdle: true,
+            valid: true,
+            label: "Bulldoze",
+            sizeLabel: "",
+            reason: "",
+            hint: "Click any building or defense to remove",
+          });
+          return;
+        }
+        const itemObj =
+          picked.kind === "house"
+            ? liveHouses.find((h) => h.id === picked.id)
+            : liveElems.find((el) => el.id === picked.id);
+        if (!itemObj) {
+          hideFootprintOverlay();
+          emitPreview({
+            isDemolish: true,
+            isIdle: true,
+            valid: true,
+            label: "Bulldoze",
+            sizeLabel: "",
+            reason: "",
+            hint: "Click any building or defense to remove",
+          });
+          return;
+        }
+        const fp = getItemFootprint(picked.kind, itemObj);
+        const totalCost =
+          picked.kind === "house"
+            ? computeHouseTotalCost(itemObj)
+            : computeElementTotalCost(itemObj);
+        const refund = Math.round(totalCost * 0.5);
+        const itemLabel =
+          picked.kind === "house"
+            ? itemObj.name || BUILDING_CATALOG[itemObj.style]?.short || "Building"
+            : ELEMENT_CATALOG[itemObj.kind]?.short || ELEMENT_CATALOG[itemObj.kind]?.label || "Structure";
+        const demolishEval = {
+          valid: false,
+          failKind: "overlap_core",
+          footprint: fp,
+          effRot: itemObj.rotation || 0,
+          tileStatus: new Array(fp.tilesW * fp.tilesD).fill(0),
+          conflicts: [{ kind: picked.kind, id: picked.id }],
+        };
+        renderFootprintOverlay(
+          itemObj.x,
+          itemObj.y,
+          demolishEval,
+          picked.kind,
+          itemObj,
+          null,
+          elevAtW,
+          liveHouses,
+          liveElems
+        );
+        contextGridLines.visible = false;
+        neighborOutlines.visible = false;
+        ghostArrowPivot.visible = false;
+        ghostBridgeEndA.visible = false;
+        ghostBridgeEndB.visible = false;
+        const badgeText =
+          !sandboxModeRef.current && refund > 0
+            ? `Demolish · +₱${refund.toLocaleString()}`
+            : `Demolish · ${fp.sizeLabel}`;
+        updateGhostSizeBadge(badgeText, false);
+        emitPreview({
+          isDemolish: true,
+          isIdle: false,
+          valid: false,
+          label: itemLabel,
+          sizeLabel: fp.sizeLabel,
+          refund,
+          reason:
+            !sandboxModeRef.current && refund > 0
+              ? `Click to demolish (+₱${refund.toLocaleString()})`
+              : "Click to demolish",
+          gx: itemObj.x,
+          gy: itemObj.y,
+          fitX: itemObj.x,
+          fitY: itemObj.y,
+          effRot: itemObj.rotation || 0,
+        });
+      };
+
       const rayKey = `${mouseRef.current.x.toFixed(4)},${mouseRef.current.y.toFixed(4)}|${camera.position.x.toFixed(3)},${camera.position.y.toFixed(3)},${camera.position.z.toFixed(3)}|${camera.quaternion.x.toFixed(4)},${camera.quaternion.y.toFixed(4)},${camera.quaternion.z.toFixed(4)},${camera.quaternion.w.toFixed(4)}|${camera.fov.toFixed(2)}|${lastTerrStateHash}`;
       let terrainHits = cachedTerrainHits;
       if (isMouseDownRef.current || rayKey !== lastRayKey) {
@@ -6752,7 +6876,19 @@ transformed.x += mBend;`
         terrainHits = raycasterRef.current.intersectObject(terrainMesh);
         cachedTerrainHits = terrainHits;
       }
-      if (isPlaceTool && pendingTP) {
+      if (isDemolishTool) {
+        hoverCellRef.current =
+          terrainHits.length > 0
+            ? {
+                gridX: Math.max(0, Math.min(W - 1, Math.floor(terrainHits[0].point.x + W / 2))),
+                gridY: Math.max(0, Math.min(H - 1, Math.floor(terrainHits[0].point.z + H / 2))),
+                x: terrainHits[0].point.x + W / 2 - 0.5,
+                y: terrainHits[0].point.z + H / 2 - 0.5,
+                pt: terrainHits[0].point,
+              }
+            : null;
+        renderDemolishHover(rayKey);
+      } else if (isPlaceTool && pendingTP) {
         brushRing.visible = false;
         renderGhostAt(pendingTP.gx, pendingTP.gy, true);
       } else if (terrainHits.length > 0) {
@@ -6763,17 +6899,31 @@ transformed.x += mBend;`
 
         if (onHoverCellRef.current) onHoverCellRef.current(gridX, gridY);
 
-        // Brush Ring for terrain/street/nature/clear tools
+        // Terrain-Draped Concentric Brush Ring for terrain/street/nature/clear tools
         if (!isSelectOrPan && !isPlaceTool) {
           const R = Math.max(1, brushRadiusRef.current || 3);
           brushRing.visible = true;
-          brushRing.position.set(pt.x, pt.y + 0.1, pt.z);
-          brushRing.scale.set(R, 1, R);
           if (activeTool === "road" || activeTool === "plaza") ringMat.color.setHex(0xf4b942);
           else if (activeTool === "mangrove" || activeTool === "bioswale") ringMat.color.setHex(0x5b8c3a);
           else if (activeTool === "water" || activeTool === "drain") ringMat.color.setHex(0x3ba99c);
           else if (activeTool === "clear") ringMat.color.setHex(0xe05252);
           else ringMat.color.setHex(0xd9442b);
+
+          const brKey = `${gridX},${gridY},${R},${lastTerrStateHash}`;
+          if (brKey !== lastBrushRingKey) {
+            lastBrushRingKey = brKey;
+            const brPos = [];
+            const cwx = gridX - W / 2 + 0.5;
+            const cwz = gridY - H / 2 + 0.5;
+            pushDrapedCircle(brPos, elevAtW, cwx, cwz, R, R, 0, 0.22, 32);
+            pushDrapedCircle(brPos, elevAtW, cwx, cwz, Math.max(0.45, R - 0.14), Math.max(0.45, R - 0.14), 0, 0.22, 32);
+            pushDrapedSeg(brPos, elevAtW, cwx - 0.45, cwz, cwx + 0.45, cwz, 0.24, 0.5);
+            pushDrapedSeg(brPos, elevAtW, cwx, cwz - 0.45, cwx, cwz + 0.45, 0.24, 0.5);
+            const nextBr = new THREE.BufferGeometry();
+            nextBr.setAttribute("position", new THREE.Float32BufferAttribute(brPos, 3));
+            brushRing.geometry.dispose();
+            brushRing.geometry = nextBr;
+          }
 
           if (!isSpline && isMouseDownRef.current && onPaintRef.current && !draggingItemRef.current) {
             onPaintRef.current(gridX, gridY, { targetElev: flattenTargetRef.current });
@@ -6783,13 +6933,22 @@ transformed.x += mBend;`
         }
 
         // Ghost Preview for Building & Element placement tools (or live drag overlay)
-        renderGhostAt(gridX, gridY, false);
+        if (!isSplineDragging) {
+          renderGhostAt(gridX, gridY, false);
+        } else {
+          ghostGroup.visible = false;
+          ghostBoostRing.visible = false;
+          ghostPadGroup.visible = false;
+          contextGridLines.visible = false;
+          neighborOutlines.visible = false;
+          conflictOutlines.visible = false;
+        }
       } else {
         hoverCellRef.current = null;
         brushRing.visible = false;
         ghostGroup.visible = false;
         ghostBoostRing.visible = false;
-        if (!renderDragOverlay()) {
+        if (!isSplineDragging && !renderDragOverlay()) {
           hideFootprintOverlay();
           emitPreview(null);
         }
@@ -6848,17 +7007,20 @@ transformed.x += mBend;`
         }
       }
 
-      // Live Spline Preview Beads & Start/End Rings
+      // Live Spline Preview Beads, Terrain-Draped Ribbon & Length Sprite
       const sd = splineDragRef.current;
-      if (sd && sd.active && isSpline && !isSelectOrPan && !isPlaceTool) {
+      if (sd && sd.active && isSpline && !isSelectOrPan && !isPlaceTool && !isDemolishTool) {
         const hexCol =
           activeTool === "road" || activeTool === "plaza" ? 0xe9b44c :
           activeTool === "mangrove" || activeTool === "bioswale" ? 0x74a878 :
           activeTool === "water" || activeTool === "lower" || activeTool === "drain" ? 0x5aa8a4 :
           activeTool === "clear" ? 0xd9533d : 0xe06d53;
         splineBeadMat.color.setHex(hexCol);
+        splineRibbonMat.color.setHex(hexCol);
+        const R = Math.max(1, brushRadiusRef.current || 3);
         const pts = sampleSpline(sd, 1.05);
-        const brScale = Math.max(0.55, Math.min(2.2, (brushRadiusRef.current || 3) * 0.38));
+        const brScale = Math.max(0.55, Math.min(2.2, R * 0.38));
+        let splineLen = 0;
         for (let i = 0; i < splineBeads.length; i++) {
           const bm = splineBeads[i];
           if (i < pts.length) {
@@ -6871,6 +7033,38 @@ transformed.x += mBend;`
             bm.visible = false;
           }
         }
+        for (let i = 1; i < pts.length; i++) {
+          splineLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+        }
+        splineLen = Math.max(1, Math.round(splineLen));
+        const widthCells = R * 2 + 1;
+        const sizeTxt = `${splineLen}t × ${widthCells}w`;
+        const srKey = `${sd.startX},${sd.startY},${sd.endX},${sd.endY},${Math.round(sd.midX)},${Math.round(sd.midY)},${R},${lastTerrStateHash}`;
+        if (srKey !== lastSplineRibbonKey && pts.length > 1) {
+          lastSplineRibbonKey = srKey;
+          const srPos = [];
+          const halfW = Math.max(0.6, R * 0.75);
+          for (let i = 1; i < pts.length; i++) {
+            const p0 = pts[i - 1];
+            const p1 = pts[i];
+            const x0 = p0.x - W / 2 + 0.5;
+            const z0 = p0.y - H / 2 + 0.5;
+            const x1 = p1.x - W / 2 + 0.5;
+            const z1 = p1.y - H / 2 + 0.5;
+            const dx = x1 - x0;
+            const dz = z1 - z0;
+            const dl = Math.hypot(dx, dz) || 1;
+            const nx = -dz / dl;
+            const nz = dx / dl;
+            pushDrapedSeg(srPos, elevAtW, x0, z0, x1, z1, 0.24, 1.0);
+            pushDrapedSeg(srPos, elevAtW, x0 + nx * halfW, z0 + nz * halfW, x1 + nx * halfW, z1 + nz * halfW, 0.22, 1.0);
+            pushDrapedSeg(srPos, elevAtW, x0 - nx * halfW, z0 - nz * halfW, x1 - nx * halfW, z1 - nz * halfW, 0.22, 1.0);
+          }
+          const nextSr = new THREE.BufferGeometry();
+          nextSr.setAttribute("position", new THREE.Float32BufferAttribute(srPos, 3));
+          splineRibbonLines.geometry.dispose();
+          splineRibbonLines.geometry = nextSr;
+        }
         const swx = sd.startX - W / 2 + 0.5;
         const swz = sd.startY - H / 2 + 0.5;
         const ewx = sd.endX - W / 2 + 0.5;
@@ -6878,6 +7072,24 @@ transformed.x += mBend;`
         splineStartRing.position.set(swx, Math.max(SEA_LEVEL + 0.2, elevAtW(swx, swz) + 0.2), swz);
         splineEndRing.position.set(ewx, Math.max(SEA_LEVEL + 0.2, elevAtW(ewx, ewz) + 0.2), ewz);
         splineGroup.visible = true;
+        const midPt = pts[Math.floor(pts.length / 2)] || { x: sd.endX, y: sd.endY };
+        const mwx = midPt.x - W / 2 + 0.5;
+        const mwz = midPt.y - H / 2 + 0.5;
+        updateGhostSizeBadge(sizeTxt, true);
+        ghostSizeSprite.visible = true;
+        ghostSizeSprite.position.set(mwx, sampleOverlayY(elevAtW, mwx, mwz, 2.4), mwz);
+        const camDist = camera.position.distanceTo(ghostSizeSprite.position);
+        const spScale = Math.max(3.8, Math.min(7.8, camDist * 0.125));
+        ghostSizeSprite.scale.set(spScale, spScale * (88 / 320), 1);
+        emitPreview({
+          isTerrain: true,
+          isSplineActive: true,
+          valid: true,
+          label: activeTool,
+          sizeLabel: sizeTxt,
+          reason: "",
+          hint: "Release to apply · Right-click cancels",
+        });
       } else {
         splineGroup.visible = false;
       }
@@ -6888,6 +7100,21 @@ transformed.x += mBend;`
 
     // Expose pick helpers to React pointer event handlers
     scenePickRef.current = {
+      pickStructure: () => {
+        raycasterRef.current.setFromCamera(mouseRef.current, camera);
+        const targets = [...hseGroup.children, ...elemGroup.children];
+        const hits = raycasterRef.current.intersectObjects(targets, true);
+        for (const hit of hits) {
+          let obj = hit.object;
+          while (obj) {
+            if (obj.userData && (obj.userData.pickKind === "house" || obj.userData.pickKind === "element")) {
+              return { kind: obj.userData.pickKind, id: obj.userData.pickId };
+            }
+            obj = obj.parent;
+          }
+        }
+        return null;
+      },
       pickObject: () => {
         raycasterRef.current.setFromCamera(mouseRef.current, camera);
         const targets = [...faunaGroup.children, ...residentGroup.children, ...vehicleGroup.children, ...hseGroup.children, ...elemGroup.children];
@@ -7126,6 +7353,7 @@ transformed.x += mBend;`
         dragTargetRef.current = null;
         splineDragRef.current = null;
         pendingTouchPlaceRef.current = false;
+        pendingTouchDemolishRef.current = false;
         dragMovedRef.current = false;
         if (controlsRef.current) controlsRef.current.enabled = true;
         return;
@@ -7163,6 +7391,17 @@ transformed.x += mBend;`
     }
 
     if (t === "view" || t === "pan") return;
+
+    if (t === "demolish") {
+      if (e.pointerType === "touch") {
+        pendingTouchDemolishRef.current = true;
+        return;
+      }
+      const picked = scenePickRef.current?.pickStructure?.();
+      if (picked) onDemolishItemRef.current?.(picked.kind, picked.id);
+      isMouseDownRef.current = false;
+      return;
+    }
 
     if (t.startsWith("build:") || t.startsWith("elem:")) {
       if (e.pointerType === "touch") {
@@ -7216,6 +7455,14 @@ transformed.x += mBend;`
       activePointersRef.current.delete(e.pointerId);
     }
     const t = toolRef.current;
+    if (pendingTouchDemolishRef.current) {
+      pendingTouchDemolishRef.current = false;
+      if (e?.type === "pointerup" && !downScreenRef.current.moved && !multiTouchRef.current) {
+        updateMouseNDC(e);
+        const picked = scenePickRef.current?.pickStructure?.();
+        if (picked) onDemolishItemRef.current?.(picked.kind, picked.id);
+      }
+    }
     if (pendingTouchPlaceRef.current) {
       pendingTouchPlaceRef.current = false;
       if (e?.type === "pointerup" && !downScreenRef.current.moved && !multiTouchRef.current) {

@@ -618,6 +618,35 @@ html, body, #root {
   box-shadow: 0 3px 0 var(--accent-apricot-deep);
 }
 
+#tool-demolish.active {
+  background: #FCE6E1;
+  border-color: #D9442B;
+  box-shadow: 0 3px 0 #A8321F;
+}
+
+.catalog-cards-strip--terrain {
+  gap: 5px;
+}
+
+.catalog-cards-strip--terrain .cat-card {
+  min-width: 72px;
+  flex: 1 0 72px;
+  padding: 5px 4px 6px;
+}
+
+.cat-card:focus,
+.dock-btn:focus,
+.paper-pill:focus {
+  outline: none;
+}
+
+.cat-card:focus-visible,
+.dock-btn:focus-visible,
+.paper-pill:focus-visible {
+  outline: 2px solid var(--accent-teal-deep);
+  outline-offset: 2px;
+}
+
 .cat-card:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -3482,7 +3511,7 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   }
 
   .placement-status-chip {
-    max-width: 140px;
+    max-width: 210px;
   }
 
   .catalog-drawer {
@@ -3525,6 +3554,11 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
     height: 68px;
     padding: 4px 5px;
     border-radius: 13px;
+  }
+
+  .catalog-cards-strip--terrain .cat-card {
+    min-width: 68px;
+    flex: 0 0 68px;
   }
 
   .cat-art-svg {
