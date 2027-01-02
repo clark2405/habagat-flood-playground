@@ -67,20 +67,25 @@ const OVERHEAD_OR_POLE_ELEMENTS = new Set(["fiesta_arch", "siren", "parol_lamp"]
 const FLAT_PAD_ELEMENTS = new Set(["court", "shed", "jeepney_stop", "pumpstation", "retention_pond"]);
 const NUDGEABLE_FAIL_KINDS = new Set(["edge", "water_edge", "road_edge", "overlap_edge"]);
 
-// Precomputed 0.5-cell gentle nudge offsets (0 < dist <= 1.5), preferring cardinals & shortest distance
-const NUDGE_OFFSETS = (() => {
+const PROTECTED_PAINT_TOOLS = new Set(["road", "lower", "mangrove", "drain", "bioswale"]);
+
+// Precomputed 0.5-cell gentle nudge offsets, preferring cardinals & shortest distance
+function buildNudgeOffsets(maxDist) {
   const list = [];
-  for (let dy = -1.5; dy <= 1.5; dy += 0.5) {
-    for (let dx = -1.5; dx <= 1.5; dx += 0.5) {
+  for (let dy = -maxDist; dy <= maxDist; dy += 0.5) {
+    for (let dx = -maxDist; dx <= maxDist; dx += 0.5) {
       const dist = Math.hypot(dx, dy);
-      if (dist <= 0 || dist > 1.5001) continue;
+      if (dist <= 0 || dist > maxDist + 0.0001) continue;
       const isCardinal = dx === 0 || dy === 0;
       list.push({ dx, dy, dist, rank: dist + (isCardinal ? 0 : 0.01) });
     }
   }
   list.sort((a, b) => a.rank - b.rank || Math.abs(a.dx) - Math.abs(b.dx));
   return list;
-})();
+}
+
+const NUDGE_OFFSETS_15 = buildNudgeOffsets(1.5);
+const NUDGE_OFFSETS_25 = buildNudgeOffsets(2.5);
 
 /**
  * Returns the true 1:1 world-unit and rounded-tile footprint for any building or element.
@@ -683,15 +688,204 @@ function evaluateAtPoint({
   return { ...baseResult, hint: "Ready to place · R to rotate" };
 }
 
-export function evaluatePlacement(params) {
-  const { gx, gy, allowNudge = true } = params;
-  const base = evaluateAtPoint(params);
-  if (base.valid || !allowNudge || !NUDGEABLE_FAIL_KINDS.has(base.failKind)) {
-    return { ...base, fitX: gx, fitY: gy, snapped: false };
+function findLinearDefenseChainSnap(params) {
+  if (
+    params.allowChain === false ||
+    params.kind !== "element" ||
+    !LINEAR_DEFENSE_ELEMENTS.has(params.data?.kind)
+  ) {
+    return null;
+  }
+  const elements = params.elements || [];
+  if (!elements.length) return null;
+
+  const thisFp = getItemFootprint("element", params.data);
+  const jointReach = Math.max(0.4, thisFp.width * 0.5 - 0.14);
+  let best = null;
+
+  for (let i = 0; i < elements.length; i++) {
+    const el = elements[i];
+    if (params.ignoreId != null && el.id === params.ignoreId) continue;
+    if (!LINEAR_DEFENSE_ELEMENTS.has(el.kind)) continue;
+
+    const efp = getItemFootprint("element", el);
+    const otherRot = el.rotation || 0;
+    const { ux: oux, uy: ouy } = getRotationBasis(otherRot);
+
+    for (let sIdx = 0; sIdx < 2; sIdx++) {
+      const sign = sIdx === 0 ? -1 : 1;
+      const endX = el.x + sign * oux * (efp.width * 0.5);
+      const endY = el.y + sign * ouy * (efp.width * 0.5);
+      const candRot = params.autoFace ? otherRot : (params.data?.rotation ?? 0);
+      const angDiff = Math.abs((((candRot - otherRot) + 540) % 360) - 180);
+
+      let cx;
+      let cy;
+      if (angDiff <= 2) {
+        cx = endX + sign * oux * jointReach;
+        cy = endY + sign * ouy * jointReach;
+      } else {
+        const { ux: nux, uy: nuy } = getRotationBasis(candRot);
+        const proj = (params.gx - endX) * nux + (params.gy - endY) * nuy;
+        const tieSign = sign * (oux * nux + ouy * nuy) >= -0.01 ? 1 : -1;
+        const dirSign = Math.abs(proj) > 0.2 ? (proj >= 0 ? 1 : -1) : tieSign;
+        const angRad = (angDiff * Math.PI) / 180;
+        const sinDiff = Math.abs(Math.sin(angRad));
+        const cosDiff = Math.abs(Math.cos(angRad));
+        const inset = efp.depth * 0.5 * sinDiff;
+        const miterReach = Math.max(0.4, thisFp.width * 0.5 - 0.14 * cosDiff + 0.36 * sinDiff);
+        cx = endX - sign * oux * inset + dirSign * nux * miterReach;
+        cy = endY - sign * ouy * inset + dirSign * nuy * miterReach;
+      }
+
+      const distCenter = Math.hypot(params.gx - cx, params.gy - cy);
+      const distEnd = Math.hypot(params.gx - endX, params.gy - endY);
+      const alongOther = Math.abs((params.gx - el.x) * oux + (params.gy - el.y) * ouy);
+      if (!(distCenter <= 2.15 || (distEnd <= 1.75 && alongOther >= efp.width * 0.35))) {
+        continue;
+      }
+      if (best && distCenter >= best.distCenter) continue;
+
+      const cand = evaluateAtPoint({
+        ...params,
+        data: { ...params.data, rotation: candRot },
+        gx: cx,
+        gy: cy,
+        autoFace: false,
+      });
+      if (!cand.valid) continue;
+
+      best = { cand, cx, cy, candRot, endX, endY, targetId: el.id, distCenter };
+    }
   }
 
-  for (let i = 0; i < NUDGE_OFFSETS.length; i++) {
-    const off = NUDGE_OFFSETS[i];
+  if (!best) return null;
+  return {
+    ...best.cand,
+    fitX: best.cx,
+    fitY: best.cy,
+    effRot: best.candRot,
+    snapped: true,
+    chained: true,
+    rowAligned: false,
+    chainAnchor: { x: best.endX, y: best.endY, targetId: best.targetId },
+    hint: "Chained end-to-end · Watertight seal",
+  };
+}
+
+function findNeighborRowSnap(params, base) {
+  const isRowEligible =
+    params.kind === "house" ||
+    (params.kind === "element" &&
+      (params.data?.kind === "shed" || params.data?.kind === "jeepney_stop"));
+  if (params.allowRowAlign === false || !params.autoFace || !base.valid || !isRowEligible) {
+    return null;
+  }
+
+  const houses = params.houses || [];
+  if (!houses.length) return null;
+
+  const { ux, uy, vx, vy } = getRotationBasis(base.effRot);
+  const thisFront = base.footprint.depth * 0.5;
+  let best = null;
+
+  for (let i = 0; i < houses.length; i++) {
+    const h = houses[i];
+    if (params.kind === "house" && params.ignoreId != null && h.id === params.ignoreId) continue;
+
+    const d = Math.hypot(h.x - params.gx, h.y - params.gy);
+    if (d > 8.5) continue;
+    if (best && d >= best.d) continue;
+
+    const facingDiff = Math.abs((((h.rotation || 0) - base.effRot + 540) % 360) - 180);
+    if (facingDiff > 2) continue;
+
+    const hfp = getItemFootprint("house", h);
+    const dx = params.gx - h.x;
+    const dy = params.gy - h.y;
+    const alongU = dx * ux + dy * uy;
+    const alongV = dx * vx + dy * vy;
+    const targetV = hfp.depth * 0.5 - thisFront;
+    const errV = alongV - targetV;
+
+    if (
+      Math.abs(errV) > 0.85 ||
+      Math.abs(alongU) > 8.2 ||
+      Math.abs(alongU) < (hfp.width + base.footprint.width) * 0.42
+    ) {
+      continue;
+    }
+
+    const roundU = Math.round(alongU * 2) / 2;
+    const useU = Math.abs(roundU - alongU) <= 0.32 ? roundU : alongU;
+    const cx = h.x + useU * ux + targetV * vx;
+    const cy = h.y + useU * uy + targetV * vy;
+
+    const cand = evaluateAtPoint({
+      ...params,
+      data: { ...params.data, rotation: base.effRot },
+      gx: cx,
+      gy: cy,
+      autoFace: false,
+    });
+    if (!cand.valid) continue;
+
+    best = { cand, h, hfp, cx, cy, d };
+  }
+
+  if (!best) return null;
+  return {
+    ...best.cand,
+    fitX: best.cx,
+    fitY: best.cy,
+    effRot: base.effRot,
+    autoFaced: base.autoFaced,
+    snapped: false,
+    chained: false,
+    rowAligned: true,
+    rowNeighbor: {
+      id: best.h.id,
+      x: best.h.x,
+      y: best.h.y,
+      width: best.hfp.width,
+      depth: best.hfp.depth,
+      rotation: best.h.rotation || 0,
+    },
+    hint: "Aligned with neighbor row · Click to place",
+  };
+}
+
+export function evaluatePlacement(params) {
+  const {
+    gx,
+    gy,
+    allowNudge = true,
+    inPlaceResize = false,
+    allowQuarterTurn = false,
+    maxNudgeDist = 1.5,
+  } = params;
+
+  const chainRes = findLinearDefenseChainSnap(params);
+  if (chainRes) return chainRes;
+
+  const base = evaluateAtPoint(params);
+  if (base.valid) {
+    const rowRes = findNeighborRowSnap(params, base);
+    if (rowRes) return rowRes;
+    return { ...base, fitX: gx, fitY: gy, snapped: false, chained: false, rowAligned: false };
+  }
+
+  const canNudge =
+    allowNudge &&
+    (NUDGEABLE_FAIL_KINDS.has(base.failKind) ||
+      (inPlaceResize && base.failKind !== "budget" && base.failKind !== "loading"));
+  if (!canNudge) {
+    return { ...base, fitX: gx, fitY: gy, snapped: false, chained: false, rowAligned: false };
+  }
+
+  const offsets = maxNudgeDist > 1.5 ? NUDGE_OFFSETS_25 : NUDGE_OFFSETS_15;
+  for (let i = 0; i < offsets.length; i++) {
+    const off = offsets[i];
     const cx = gx + off.dx;
     const cy = gy + off.dy;
     const cand = evaluateAtPoint({ ...params, gx: cx, gy: cy });
@@ -701,6 +895,8 @@ export function evaluatePlacement(params) {
         fitX: cx,
         fitY: cy,
         snapped: true,
+        chained: false,
+        rowAligned: false,
         hint: cand.autoFaced
           ? "Auto-aligned & snapped · Click to place"
           : "Snapped to fit · Click to place",
@@ -708,7 +904,43 @@ export function evaluatePlacement(params) {
     }
   }
 
-  return { ...base, fitX: gx, fitY: gy, snapped: false };
+  if (inPlaceResize && allowQuarterTurn) {
+    const baseRot = params.data?.rotation || 0;
+    let bestAlt = null;
+    for (const delta of [90, 270]) {
+      const altRot = (baseRot + delta) % 360;
+      const altData = { ...params.data, rotation: altRot };
+      const zeroCand = evaluateAtPoint({ ...params, data: altData, gx, gy, autoFace: false });
+      if (zeroCand.valid) {
+        bestAlt = { cand: zeroCand, cx: gx, cy: gy, dist: 0 };
+        break;
+      }
+      for (let i = 0; i < offsets.length; i++) {
+        const off = offsets[i];
+        if (bestAlt && off.dist >= bestAlt.dist) break;
+        const cx = gx + off.dx;
+        const cy = gy + off.dy;
+        const cand = evaluateAtPoint({ ...params, data: altData, gx: cx, gy: cy, autoFace: false });
+        if (cand.valid) {
+          bestAlt = { cand, cx, cy, dist: off.dist };
+          break;
+        }
+      }
+    }
+    if (bestAlt) {
+      return {
+        ...bestAlt.cand,
+        fitX: bestAlt.cx,
+        fitY: bestAlt.cy,
+        snapped: true,
+        chained: false,
+        rowAligned: false,
+        hint: "Rotated 90° & snapped to fit lot",
+      };
+    }
+  }
+
+  return { ...base, fitX: gx, fitY: gy, snapped: false, chained: false, rowAligned: false };
 }
 
 /**
@@ -793,4 +1025,166 @@ export function gradeBuildingPad(sim, kind, data, cx, cy, rotDeg = 0) {
   }
   return changed;
 }
+
+/**
+ * Snapshots only the small rectangular brush patch before simPaint runs for
+ * tools that must not overwrite standing buildings or lot pads.
+ */
+export function capturePaintPatch(sim, tool, x, y, r = 3) {
+  if (!sim || !PROTECTED_PAINT_TOOLS.has(tool)) return null;
+  const cx = Math.floor(x);
+  const cy = Math.floor(y);
+  const rCeil = Math.ceil(r) + 1;
+  const minX = Math.max(0, cx - rCeil);
+  const maxX = Math.min(W - 1, cx + rCeil);
+  const minY = Math.max(0, cy - rCeil);
+  const maxY = Math.min(H - 1, cy + rCeil);
+  const pw = maxX - minX + 1;
+  const ph = maxY - minY + 1;
+  if (pw <= 0 || ph <= 0) return null;
+
+  const size = pw * ph;
+  const elev = sim.elev ? new Float32Array(size) : null;
+  const pave = sim.pave ? new Uint8Array(size) : null;
+  const mang = sim.mang ? new Uint8Array(size) : null;
+  const drn = sim.drn ? new Uint8Array(size) : null;
+  const absorb = sim.absorb ? new Float32Array(size) : null;
+  const drain = sim.drain ? new Float32Array(size) : null;
+
+  for (let py = 0; py < ph; py++) {
+    const rowBase = (minY + py) * W + minX;
+    const pRow = py * pw;
+    for (let px = 0; px < pw; px++) {
+      const idx = rowBase + px;
+      const pIdx = pRow + px;
+      if (elev) elev[pIdx] = sim.elev[idx];
+      if (pave) pave[pIdx] = sim.pave[idx];
+      if (mang) mang[pIdx] = sim.mang[idx];
+      if (drn) drn[pIdx] = sim.drn[idx];
+      if (absorb) absorb[pIdx] = sim.absorb[idx];
+      if (drain) drain[pIdx] = sim.drain[idx];
+    }
+  }
+
+  return { minX, maxX, minY, maxY, pw, ph, elev, pave, mang, drn, absorb, drain };
+}
+
+/**
+ * Restores protected cells beneath standing structures after road, mangrove,
+ * drain, bioswale, or canal-dig painting so brushes hug lot lines cleanly.
+ */
+export function protectStructuresAfterPaint(sim, tool, patch, houses = [], elements = []) {
+  if (!sim || !patch || !PROTECTED_PAINT_TOOLS.has(tool)) return false;
+
+  const pad = tool === "road" ? -0.08 : tool === "lower" ? 0.35 : 0.05;
+  const blockers = [];
+
+  for (let i = 0; i < houses.length; i++) {
+    const h = houses[i];
+    const fp = getItemFootprint("house", h);
+    const maxR = fp.radius + Math.max(0, pad) + 0.5;
+    if (
+      h.x + maxR < patch.minX ||
+      h.x - maxR > patch.maxX ||
+      h.y + maxR < patch.minY ||
+      h.y - maxR > patch.maxY
+    ) {
+      continue;
+    }
+    blockers.push({ x: h.x, y: h.y, w: fp.width, d: fp.depth, rot: h.rotation || 0, pad });
+  }
+
+  for (let i = 0; i < elements.length; i++) {
+    const el = elements[i];
+    const spec = ELEMENT_CATALOG[el.kind];
+    if (tool === "road" && ROAD_EXEMPT_ELEMENTS.has(el.kind)) continue;
+    if (
+      (tool === "mangrove" || tool === "drain" || tool === "bioswale") &&
+      !FLAT_PAD_ELEMENTS.has(el.kind)
+    ) {
+      continue;
+    }
+    if (tool === "lower" && spec?.allowWater) continue;
+
+    const fp = getItemFootprint("element", el);
+    const maxR = fp.radius + Math.max(0, pad) + 0.5;
+    if (
+      el.x + maxR < patch.minX ||
+      el.x - maxR > patch.maxX ||
+      el.y + maxR < patch.minY ||
+      el.y - maxR > patch.maxY
+    ) {
+      continue;
+    }
+    blockers.push({ x: el.x, y: el.y, w: fp.width, d: fp.depth, rot: el.rotation || 0, pad });
+  }
+
+  if (!blockers.length) return false;
+
+  let restored = false;
+  for (let gy = patch.minY; gy <= patch.maxY; gy++) {
+    const pRow = (gy - patch.minY) * patch.pw;
+    for (let gx = patch.minX; gx <= patch.maxX; gx++) {
+      let inside = false;
+      for (let b = 0; b < blockers.length; b++) {
+        const bl = blockers[b];
+        if (pointInObb(gx, gy, bl.x, bl.y, bl.w, bl.d, bl.rot, bl.pad)) {
+          inside = true;
+          break;
+        }
+      }
+      if (!inside) continue;
+
+      const idx = gy * W + gx;
+      const pIdx = pRow + (gx - patch.minX);
+      if (tool === "road") {
+        if (sim.pave && patch.pave && sim.pave[idx] !== patch.pave[pIdx]) {
+          sim.pave[idx] = patch.pave[pIdx];
+          restored = true;
+        }
+        if (sim.absorb && patch.absorb && sim.absorb[idx] !== patch.absorb[pIdx]) {
+          sim.absorb[idx] = patch.absorb[pIdx];
+          restored = true;
+        }
+      } else if (tool === "mangrove" || tool === "drain" || tool === "bioswale") {
+        if (sim.mang && patch.mang && sim.mang[idx] !== patch.mang[pIdx]) {
+          sim.mang[idx] = patch.mang[pIdx];
+          restored = true;
+        }
+        if (sim.drn && patch.drn && sim.drn[idx] !== patch.drn[pIdx]) {
+          sim.drn[idx] = patch.drn[pIdx];
+          restored = true;
+        }
+        if (sim.pave && patch.pave && sim.pave[idx] !== patch.pave[pIdx]) {
+          sim.pave[idx] = patch.pave[pIdx];
+          restored = true;
+        }
+        if (sim.absorb && patch.absorb && sim.absorb[idx] !== patch.absorb[pIdx]) {
+          sim.absorb[idx] = patch.absorb[pIdx];
+          restored = true;
+        }
+        if (sim.drain && patch.drain && sim.drain[idx] !== patch.drain[pIdx]) {
+          sim.drain[idx] = patch.drain[pIdx];
+          restored = true;
+        }
+      } else if (tool === "lower") {
+        if (sim.elev && patch.elev && patch.elev[pIdx] > SEA_LEVEL + 0.08) {
+          const minSafe = Math.min(patch.elev[pIdx], SEA_LEVEL + 0.25);
+          if (sim.elev[idx] < minSafe) {
+            sim.elev[idx] = minSafe;
+            restored = true;
+          }
+        }
+        if (sim.pave && patch.pave && sim.elev && sim.elev[idx] > SEA_LEVEL + 0.05) {
+          if (sim.pave[idx] !== patch.pave[pIdx]) {
+            sim.pave[idx] = patch.pave[pIdx];
+            restored = true;
+          }
+        }
+      }
+    }
+  }
+  return restored;
+}
+
 

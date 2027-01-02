@@ -1177,38 +1177,99 @@ export function elementSignature(el) {
  * the sim's auxiliary `wall` and `elemAbsorb` buffers without altering `sim.js`.
  * Must be called immediately after `syncElementsToSim(sim, elements, houses)`.
  */
+function stamp4ConnectedWallLine(wall, x0, y0, x1, y1, height) {
+  const dist = Math.hypot(x1 - x0, y1 - y0);
+  const steps = Math.max(1, Math.ceil(dist * 2.5));
+  let prevPx = -1;
+  let prevPy = -1;
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps;
+    const px = Math.round(x0 + (x1 - x0) * t);
+    const py = Math.round(y0 + (y1 - y0) * t);
+    if (px < 0 || px >= W || py < 0 || py >= H) {
+      prevPx = px;
+      prevPy = py;
+      continue;
+    }
+    if (prevPx >= 0 && prevPx < W && prevPy >= 0 && prevPy < H && px !== prevPx && py !== prevPy) {
+      const ei = prevPy * W + px;
+      if (height > wall[ei]) wall[ei] = height;
+    }
+    const i = py * W + px;
+    if (height > wall[i]) wall[i] = height;
+    prevPx = px;
+    prevPy = py;
+  }
+}
+
 export function applyExtendedElementsToSim(sim, elements = []) {
   if (!sim || !elements.length) return;
   if (!sim.wall) sim.wall = new Float32Array(W * H);
   if (!sim.elemAbsorb) sim.elemAbsorb = new Float32Array(W * H);
+
+  const wallEndpoints = [];
 
   for (let eIdx = 0; eIdx < elements.length; eIdx++) {
     const el = elements[eIdx];
     const tier = Math.max(1, Math.min(3, el.tier || 1));
     const lenScale = Math.max(1, Math.min(3, el.lengthScale || 1));
 
-    if (el.kind === "floodgate" && !el.gateOpen) {
-      const height = 1.0 + tier * 0.5;
-      const totalCells = 1 + lenScale * 2;
+    if (el.kind === "seawall" || el.kind === "sandbags") {
+      let height = el.kind === "sandbags"
+        ? 0.6 + (tier - 1) * 0.25
+        : tier === 1 ? 0.75 : tier === 2 ? 1.35 : 2.1;
+      if (el.kind === "seawall") {
+        if (el.variant === "sandbag") height *= 0.85;
+        else if (el.variant === "gabion") height *= 0.95;
+      }
+      const totalCells = el.kind === "sandbags" ? 3 : 1 + lenScale * 2;
       const halfSpan = (totalCells - 1) * 0.5;
+      const halfOuter = totalCells * 0.5;
       const rad = ((el.rotation || 0) * Math.PI) / 180;
       const cosR = Math.cos(rad);
       const sinR = Math.sin(rad);
-      for (let t = -halfSpan; t <= halfSpan + 0.001; t += 0.4) {
-        const px = Math.round(el.x + cosR * t);
-        const py = Math.round(el.y + sinR * t);
-        if (px < 0 || px >= W || py < 0 || py >= H) continue;
-        const i = py * W + px;
-        if (height > sim.wall[i]) sim.wall[i] = height;
-        if (tier >= 2) {
-          const ox = Math.round(el.x + cosR * t - sinR * 0.6);
-          const oy = Math.round(el.y + sinR * t + cosR * 0.6);
-          if (ox >= 0 && ox < W && oy >= 0 && oy < H) {
-            const oi = oy * W + ox;
-            if (height * 0.9 > sim.wall[oi]) sim.wall[oi] = height * 0.9;
-          }
-        }
+      stamp4ConnectedWallLine(
+        sim.wall,
+        el.x - cosR * halfSpan,
+        el.y - sinR * halfSpan,
+        el.x + cosR * halfSpan,
+        el.y + sinR * halfSpan,
+        height
+      );
+      wallEndpoints.push(
+        { elId: el.id, x: el.x - cosR * halfOuter, y: el.y - sinR * halfOuter, h: height },
+        { elId: el.id, x: el.x + cosR * halfOuter, y: el.y + sinR * halfOuter, h: height }
+      );
+    } else if (el.kind === "floodgate" && !el.gateOpen) {
+      const height = 1.0 + tier * 0.5;
+      const totalCells = 1 + lenScale * 2;
+      const halfSpan = (totalCells - 1) * 0.5;
+      const halfOuter = totalCells * 0.5;
+      const rad = ((el.rotation || 0) * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+      stamp4ConnectedWallLine(
+        sim.wall,
+        el.x - cosR * halfSpan,
+        el.y - sinR * halfSpan,
+        el.x + cosR * halfSpan,
+        el.y + sinR * halfSpan,
+        height
+      );
+      if (tier >= 2) {
+        stamp4ConnectedWallLine(
+          sim.wall,
+          el.x - cosR * halfSpan - sinR * 0.6,
+          el.y - sinR * halfSpan + cosR * 0.6,
+          el.x + cosR * halfSpan - sinR * 0.6,
+          el.y + sinR * halfSpan + cosR * 0.6,
+          height * 0.9
+        );
       }
+      wallEndpoints.push(
+        { elId: el.id, x: el.x - cosR * halfOuter, y: el.y - sinR * halfOuter, h: height },
+        { elId: el.id, x: el.x + cosR * halfOuter, y: el.y + sinR * halfOuter, h: height }
+      );
     } else if (el.kind === "tree_cluster") {
       const rate = 0.014 + (tier - 1) * 0.008;
       const cx = Math.floor(el.x);
@@ -1238,15 +1299,33 @@ export function applyExtendedElementsToSim(sim, elements = []) {
       const crestH = tier === 1 ? 0.45 : tier === 2 ? 0.9 : 1.45;
       const totalCells = 1 + lenScale * 2;
       const halfSpan = (totalCells - 1) * 0.5;
+      const halfOuter = totalCells * 0.5;
       const rad = ((el.rotation || 0) * Math.PI) / 180;
       const cosR = Math.cos(rad);
       const sinR = Math.sin(rad);
-      for (let t = -halfSpan; t <= halfSpan + 0.001; t += 0.4) {
-        const px = Math.round(el.x + cosR * t);
-        const py = Math.round(el.y + sinR * t);
-        if (px < 0 || px >= W || py < 0 || py >= H) continue;
-        const i = py * W + px;
-        if (crestH > sim.wall[i]) sim.wall[i] = crestH;
+      stamp4ConnectedWallLine(
+        sim.wall,
+        el.x - cosR * halfSpan,
+        el.y - sinR * halfSpan,
+        el.x + cosR * halfSpan,
+        el.y + sinR * halfSpan,
+        crestH
+      );
+      wallEndpoints.push(
+        { elId: el.id, x: el.x - cosR * halfOuter, y: el.y - sinR * halfOuter, h: crestH },
+        { elId: el.id, x: el.x + cosR * halfOuter, y: el.y + sinR * halfOuter, h: crestH }
+      );
+    }
+  }
+
+  // Seal chained end-to-end and corner joints so 4-connected flood flow cannot slip through seams
+  for (let i = 0; i < wallEndpoints.length; i++) {
+    const a = wallEndpoints[i];
+    for (let j = i + 1; j < wallEndpoints.length; j++) {
+      const b = wallEndpoints[j];
+      if (a.elId === b.elId) continue;
+      if (Math.hypot(a.x - b.x, a.y - b.y) <= 1.35) {
+        stamp4ConnectedWallLine(sim.wall, a.x, a.y, b.x, b.y, Math.min(a.h, b.h));
       }
     }
   }
