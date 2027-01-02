@@ -1,7 +1,7 @@
 # Habagat 3D — flood simulation sandbox
 
 Browser-based flood-preparedness sandbox for Philippine barangays. React + Three.js,
-Vite, no backend. Cozy low-poly look, aiming at Paralives' environment style.
+Vite, no backend. Cozy handcrafted low-poly tabletop diorama aesthetic.
 
 ## Commands
 

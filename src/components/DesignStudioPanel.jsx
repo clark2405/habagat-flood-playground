@@ -18,7 +18,7 @@ import {
 import { sound } from "../audio";
 import { getItemFootprint } from "../placementUtils";
 
-// ── Color Conversion Helpers for the Paralives Color Wheel ───
+// ── Color Conversion Helpers for the HSL Color Wheel ─────────
 function hexToHsl(hex) {
   const clean = String(hex || "#F3E8D6").replace("#", "");
   if (clean.length !== 6) return { h: 35, s: 0.45, l: 0.85 };
@@ -269,7 +269,7 @@ function ColorWheelEditor({
   );
 }
 
-export default React.memo(function ParamakerPanel({
+export default React.memo(function DesignStudioPanel({
   mode, // "selected" | "template"
   item,
   kind, // "house" | "element"
@@ -329,12 +329,12 @@ export default React.memo(function ParamakerPanel({
     const houseFp = getItemFootprint("house", item);
 
     return (
-      <aside id="paramaker-panel" className="para-card hud-interactive paramaker-panel">
+      <aside id="design-studio-panel" className="para-card hud-interactive design-studio-panel">
         <div className="pm-header">
           <div style={{ minWidth: 0, flex: 1 }}>
             <div className="pm-kicker">
               <Icons.Palette style={{ width: 11, height: 11 }} />
-              {mode === "selected" ? "PARAMAKER" : "PRE-BUILD STYLE"}
+              {mode === "selected" ? "DESIGN STUDIO" : "PRE-BUILD STYLE"}
               <span className="pm-size-pill">{houseFp.sizeLabel} tiles</span>
             </div>
             {mode === "selected" ? (
@@ -358,11 +358,11 @@ export default React.memo(function ParamakerPanel({
             )}
           </div>
           <button
-            id="paramaker-close-btn"
+            id="design-studio-close-btn"
             type="button"
             className="pm-icon-btn"
             onClick={onClose}
-            aria-label="Close Paramaker"
+            aria-label="Close Design Studio"
           >
             <Icons.X style={{ width: 14, height: 14 }} />
           </button>
@@ -433,7 +433,7 @@ export default React.memo(function ParamakerPanel({
           </div>
         )}
 
-        {/* 3 Clean Paralives Inspector Tabs */}
+        {/* 3 Clean Design Studio Inspector Tabs */}
         <div className="pm-tab-row" role="tablist">
           <button
             id="pm-tab-shape"
@@ -724,7 +724,7 @@ export default React.memo(function ParamakerPanel({
   const swatchPool = item.kind === "court" ? COURT_SWATCHES : ACCENT_SWATCHES;
 
   return (
-    <aside id="paramaker-panel" className="para-card hud-interactive paramaker-panel">
+    <aside id="design-studio-panel" className="para-card hud-interactive design-studio-panel">
       <div className="pm-header">
         <div>
           <div className="pm-kicker">
@@ -735,7 +735,7 @@ export default React.memo(function ParamakerPanel({
           <h2 className="pm-title">{spec.label}</h2>
         </div>
         <button
-          id="paramaker-close-btn"
+          id="design-studio-close-btn"
           type="button"
           className="pm-icon-btn"
           onClick={onClose}

@@ -429,7 +429,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
   const trim = mats.trimMat;
   const wood = timberDeckMat;
 
-  // Base footprint boosted (~1.42x) for chunky Option C Townscaper diorama presence on 96x64
+  // Base footprint boosted (~1.42x) for chunky tabletop diorama presence on 96x64
   let baseW = 3.55;
   let baseD = 3.05;
   let floorH = 1.50;
@@ -963,7 +963,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
 
   const addons = h.addons || [];
   if (addons.includes("awning") && style !== "chapel") {
-    // Option C striped cloth market awning (6 alternating cream & accent panels + hanging valence)
+    // Striped cloth market awning (6 alternating cream & accent panels + hanging valence)
     const awningY = baseY + Math.min(1.18, floorH * 0.82);
     const awW = Math.min(W * 0.86, 3.15);
     const awD = 0.88;
@@ -1056,7 +1056,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     addBox(g, 0.12, 0.08, 0.12, mats.lampGlowMat, signW * 0.3, signY - 0.07, D * 0.36 + 0.12, false, false);
   }
 
-  // Handcrafted Townscaper House Variations (wing, timber shed, exterior stairs, archway arcade, stoop bench & barrel)
+  // Handcrafted Barangay House Variations (wing, timber shed, exterior stairs, archway arcade, stoop bench & barrel)
   if ((style === "house" || style === "store") && stilts === 0) {
     const vHash =
       ((Math.round((h.x || 0) * 13) * 73856093) ^
@@ -1137,7 +1137,7 @@ export function buildParametricBuilding(h, mats, flattenProp) {
     }
   }
 
-  // SimCity BuildIt-style Upgrade Level Visuals (Lv.2–5)
+  // Bayanihan Upgrade Level Visuals (Lv.2–5)
   if (lv >= 2 && style !== "evac_gym" && style !== "palengke") {
     const fxSpan = Math.min(W * 0.68, 1.8);
     for (const fx of [-fxSpan * 0.5, fxSpan * 0.5]) {
@@ -1232,7 +1232,7 @@ export function buildPlaceableElement(el, mats, flattenProp) {
         addBox(g, 0.98, 0.06, thick + 0.04, wireMat, x, h, 0, false);
       }
     } else {
-      // Clean Townscaper stone seawall quay extending 0.30u below y=0 + dressed coping & bollards
+      // Clean stone seawall quay extending 0.30u below y=0 + dressed coping & bollards
       const stoneMat = getMat("#CCC4B6", { roughness: 0.88, tex: "stone" });
       const bollardMat = getMat("#464C52", { roughness: 0.55, metalness: 0.3 });
       addBox(g, span, h + 0.3, thick, stoneMat, 0, (h - 0.3) / 2, 0);
@@ -1298,7 +1298,7 @@ export function buildPlaceableElement(el, mats, flattenProp) {
   if (el.kind === "footbridge") {
     const stoneMat = getMat("#D2CABD", { roughness: 0.9, tex: "stone" });
     if (el.variant === "bamboo") {
-      // Option C graceful 9-segment curved arched dark-oak pedestrian bridge
+      // Graceful 9-segment curved arched dark-oak pedestrian bridge
       const span = 4.2 + lenScale * 2.2;
       const bw = 2.35;
       const archH = 1.05 + (tier - 1) * 0.25;
@@ -1362,7 +1362,7 @@ export function buildPlaceableElement(el, mats, flattenProp) {
   }
 
   if (el.kind === "shed") {
-    // Option C open-air 4-post wooden park / waterfront pavilion gazebo
+    // Open-air 4-post wooden park / waterfront pavilion gazebo
     const stoneMat = getMat("#D2CABD", { roughness: 0.9, tex: "stone" });
     const timberMat = getMat("#8C623E", { roughness: 0.86, tex: "timber" });
     const roofMat = getMat(el.color || "#B58554", { roughness: 0.84, tex: "thatch" });

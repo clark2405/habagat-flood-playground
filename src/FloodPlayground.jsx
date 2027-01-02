@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState, useCallback, useMemo } from "react"
 import ThreeCanvas from "./ThreeCanvas";
 import { sound } from "./audio";
 import { Icons } from "./components/Icons";
-import ParamakerPanel from "./components/ParamakerPanel";
+import DesignStudioPanel from "./components/DesignStudioPanel";
 import ResidentCard from "./components/ResidentCard";
 import { CatalogIllustration } from "./components/CatalogIllustrations";
 import {
@@ -15,6 +15,7 @@ import {
   paint as simPaint,
   syncElementsToSim,
 } from "./sim";
+import { stepWatershed } from "./hydrology";
 import {
   BARANGAYS,
   BUILDING_CATALOG,
@@ -61,9 +62,9 @@ import {
 const STORAGE_KEY = "habagat_cluster_v4";
 
 const VISUAL_STYLES = [
-  { id: "toycraft", label: "Townscaper Crisp" },
+  { id: "toycraft", label: "Crisp Diorama" },
   { id: "diorama", label: "Diorama Tilt" },
-  { id: "ink", label: "Paralives Ink" },
+  { id: "ink", label: "Storybook Ink" },
   { id: "pastel", label: "Soft Pastel" },
 ];
 
@@ -750,7 +751,7 @@ export default function FloodPlayground() {
         const substeps = simSpeedRef.current === 2 ? 4 : 2;
         let latest = null;
         for (let s = 0; s < substeps; s++) {
-          latest = simStep(sim.current, rainRef.current, stormRef.current, housesRef.current) || latest;
+          latest = stepWatershed(sim.current, rainRef.current, stormRef.current, housesRef.current) || latest;
         }
         if (latest) {
           statsRef.current = latest;
@@ -2246,7 +2247,7 @@ export default function FloodPlayground() {
       ? "#C98718"
       : "#558B58";
 
-  const currentStyleLabel = VISUAL_STYLES.find((s) => s.id === visualStyle)?.label || "Townscaper Crisp";
+  const currentStyleLabel = VISUAL_STYLES.find((s) => s.id === visualStyle)?.label || "Crisp Diorama";
   const currentLensLabel = LENS_MODES.find((l) => l.id === overlayMode)?.label || "Lens";
   const hasFloodgates = elements.some((el) => el.kind === "floodgate");
   const activeSigSpec = signalRemaining > 0 && activeSignalId !== "calm"
@@ -4004,9 +4005,9 @@ export default function FloodPlayground() {
       </div>
       )}
 
-      {/* Right-Side Tabbed Paramaker & Color Wheel */}
+      {/* Right-Side Tabbed Design Studio & Color Wheel */}
       {!photoMode && !selectedResidentProfile && panelState && (!isMobileViewport || panelState.mode === "selected" || mobileTemplateOpen) && (
-        <ParamakerPanel
+        <DesignStudioPanel
           mode={panelState.mode}
           kind={panelState.kind}
           item={panelState.item}

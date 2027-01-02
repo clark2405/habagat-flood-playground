@@ -1,7 +1,7 @@
 import React from "react";
 
 /* ─────────────────────────────────────────────────────────────
-   HABAGAT 3D — Paralives-Style Illustrated Catalog Cards
+   HABAGAT 3D — Illustrated Catalog Cards
    Warm pastel isometric miniatures outlined in soft cocoa ink
    (#4B3B31) so Build Mode reads like a cozy indie life sim.
    ───────────────────────────────────────────────────────────── */

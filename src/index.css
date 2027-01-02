@@ -1,5 +1,5 @@
 /* ─────────────────────────────────────────────────────────────
-   HABAGAT 3D — Authentic Paralives Stationery & Pastel UI
+   HABAGAT 3D — Warm Stationery & Pastel UI
    Warm matte oat-paper (#FAF5EC), cocoa ink (#3E322B), tactile
    beveled buttons, corner framing, illustrated catalog shelf,
    Live/Build medallions, and live HSL Color Wheel.
@@ -9,7 +9,7 @@
   --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-body: 'Quicksand', -apple-system, BlinkMacSystemFont, sans-serif;
 
-  /* Warm Paralives Paper Palette */
+  /* Warm Oat-Paper Palette */
   --paper: #FAF5EC;
   --paper-soft: #F3ECDF;
   --well: #ECE2D2;
@@ -343,7 +343,7 @@ html, body, #root {
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
-/* ── Bottom-Left: Paralives Live/Build Medallion & Weather Pod */
+/* ── Bottom-Left: Live/Build Medallion & Weather Pod */
 .corner-bottom-left {
   position: fixed;
   left: 14px;
@@ -473,7 +473,7 @@ html, body, #root {
   border-color: #548358;
 }
 
-/* ── Bottom-Center: Illustrated Paralives Build Catalog Shelf ─ */
+/* ── Bottom-Center: Illustrated Build Catalog Shelf ─ */
 .catalog-shelf-wrap {
   position: fixed;
   left: 306px;
@@ -727,8 +727,8 @@ html, body, #root {
   margin: 0 2px;
 }
 
-/* ── Right-Side Tabbed Paramaker & Color Wheel ──────────────── */
-.paramaker-panel {
+/* ── Right-Side Tabbed Design Studio & Color Wheel ──────────── */
+.design-studio-panel {
   position: fixed;
   top: 66px;
   right: 14px;
@@ -1822,7 +1822,7 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   color: var(--ink);
 }
 
-/* SimCity Upgrade Bar & Specialization Boost Badges */
+/* Bayanihan Upgrade Bar & Specialization Boost Badges */
 .pm-upgrade-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1912,7 +1912,7 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   cursor: not-allowed;
 }
 
-/* Tiny Glade Photo Studio Bar */
+/* Photo Studio Bar */
 .photo-mode-bar {
   position: fixed;
   left: 50%;
@@ -2071,7 +2071,7 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   display: none;
 }
 
-/* Override desktop top-left width & paramaker vertical fit */
+/* Override desktop top-left width & Design Studio vertical fit */
 .corner-top-left {
   max-width: min(490px, calc(100vw - 470px));
   z-index: 30;
@@ -2081,7 +2081,7 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   z-index: 32;
 }
 
-.paramaker-panel {
+.design-studio-panel {
   top: 58px;
   max-height: calc(100dvh - 304px);
 }
@@ -3260,7 +3260,7 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   .tab-lbl-short {
     display: inline;
   }
-  .paramaker-panel {
+  .design-studio-panel {
     top: 58px;
     max-height: calc(100dvh - 304px);
   }
@@ -3639,7 +3639,7 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
     display: none;
   }
 
-  .paramaker-panel {
+  .design-studio-panel {
     position: fixed;
     top: auto;
     left: 8px;
@@ -3791,7 +3791,7 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
     padding: 0 3px;
   }
 
-  .paramaker-panel {
+  .design-studio-panel {
     max-height: 76dvh;
   }
 }
