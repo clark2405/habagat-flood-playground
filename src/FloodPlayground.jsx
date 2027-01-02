@@ -40,7 +40,14 @@ import {
   decodeFloat32Array,
   decodeUint8Array,
 } from "./barangayData";
-import { evaluatePlacement, computeSmartPlacementAngle, getItemFootprint, gradeBuildingPad } from "./placementUtils";
+import {
+  evaluatePlacement,
+  computeSmartPlacementAngle,
+  getItemFootprint,
+  gradeBuildingPad,
+  capturePaintPatch,
+  protectStructuresAfterPaint,
+} from "./placementUtils";
 import { createBarangayResidents } from "./residentData";
 import { evaluateQuests, QUEST_CHAPTERS } from "./questData";
 import { BARANGAY_DISPATCHES } from "./dispatchData";
@@ -101,8 +108,11 @@ function syncAllToSim(S, elements, houses) {
   applyExtendedElementsToSim(S, elements);
 }
 
-function postProcessSimPaint(S, tool, x, y, r, elements, houses) {
+function postProcessSimPaint(S, tool, x, y, r, elements, houses, prePatch = null) {
   if (!S) return;
+  if (prePatch) {
+    protectStructuresAfterPaint(S, tool, prePatch, houses, elements);
+  }
   const cx = Math.floor(x);
   const cy = Math.floor(y);
   const rCeil = Math.ceil(r) + 1;
@@ -437,6 +447,7 @@ export default function FloodPlayground() {
   const placementPreviewRef = useRef(null);
   placementPreviewRef.current = placementPreview;
   const [pendingTouchPlace, setPendingTouchPlace] = useState(null);
+  const [pendingTouchDemolish, setPendingTouchDemolish] = useState(null);
   const [activeDispatch, setActiveDispatch] = useState(null);
   const [dispatchMoraleBonus, setDispatchMoraleBonus] = useState(0);
   const [reportCard, setReportCard] = useState(null);
@@ -555,17 +566,18 @@ export default function FloodPlayground() {
       const S = sim.current;
       if (!S || !points || !points.length) return;
       const t = toolRef.current;
-      if (t === "select" || t === "view" || t === "pan" || t.startsWith("build:") || t.startsWith("elem:")) return;
+      if (t === "select" || t === "view" || t === "pan" || t === "demolish" || t.startsWith("build:") || t.startsWith("elem:")) return;
       pushUndo();
       for (let i = 0; i < points.length; i++) {
+        const prePatch = capturePaintPatch(S, t, points[i].x, points[i].y, brushRadiusRef.current);
         simPaint(S, t, points[i].x, points[i].y, brushRadiusRef.current, undefined, {
           strength: brushStrengthRef.current,
           targetElev: extra?.targetElev,
           clearAll: t === "clear",
         });
-        postProcessSimPaint(S, t, points[i].x, points[i].y, brushRadiusRef.current, elementsRef.current, housesRef.current);
+        postProcessSimPaint(S, t, points[i].x, points[i].y, brushRadiusRef.current, elementsRef.current, housesRef.current, prePatch);
       }
-      if (t === "bioswale" || t === "road" || t === "plaza" || t === "clear" || t === "lower" || t === "mangrove") {
+      if (t !== "water") {
         setTerrainVersion((v) => v + 1);
       }
       if (t === "lower" || t === "water") sound.playWaterSplash();
@@ -662,6 +674,7 @@ export default function FloodPlayground() {
     setReportCard(null);
     setResidentInspect(null);
     setPendingTouchPlace(null);
+    setPendingTouchDemolish(null);
     setPlacementPreview(null);
     setSelectedItem(null);
     setFollowResidentId(null);
@@ -842,8 +855,10 @@ export default function FloodPlayground() {
       const S = sim.current;
       if (!S) return;
       const t = toolRef.current;
-      if (t === "select" || t === "view" || t === "pan" || t.startsWith("build:") || t.startsWith("elem:")) return;
+      if (t === "select" || t === "view" || t === "pan" || t === "demolish" || t.startsWith("build:") || t.startsWith("elem:")) return;
 
+      const prePatch = capturePaintPatch(S, t, x, y, brushRadiusRef.current);
+      let didAffect = false;
       simPaint(
         S,
         t,
@@ -851,10 +866,7 @@ export default function FloodPlayground() {
         y,
         brushRadiusRef.current,
         (affectedTool) => {
-          postProcessSimPaint(S, affectedTool, x, y, brushRadiusRef.current, elementsRef.current, housesRef.current);
-          if (affectedTool === "bioswale" || affectedTool === "road" || affectedTool === "plaza" || affectedTool === "clear" || affectedTool === "lower" || affectedTool === "mangrove") {
-            setTerrainVersion((v) => v + 1);
-          }
+          didAffect = true;
           throttledSound(() => {
             if (affectedTool === "raise" || affectedTool === "flatten" || affectedTool === "smooth") sound.playTerraform(true);
             else if (affectedTool === "lower") sound.playTerraform(false);
@@ -869,22 +881,29 @@ export default function FloodPlayground() {
           clearAll: t === "clear",
         }
       );
+      if (didAffect) {
+        postProcessSimPaint(S, t, x, y, brushRadiusRef.current, elementsRef.current, housesRef.current, prePatch);
+        if (t !== "water") {
+          setTerrainVersion((v) => v + 1);
+        }
+      }
     },
     [throttledSound]
   );
 
   const handlePlaceItem = useCallback(
-    (gx, gy) => {
+    (gx, gy, opts = null) => {
       const S = sim.current;
       const t = toolRef.current;
-      if (!S) return;
+      if (!S) return null;
 
       if (t.startsWith("build:")) {
         const style = t.slice(6);
         const spec = BUILDING_CATALOG[style];
-        if (!spec) return;
+        if (!spec) return null;
         const tpl = templateHouse.style === style ? templateHouse : null;
         const probe = createDefaultHouse(style, gx, gy, 0, tpl);
+        if (opts?.overrideRotation !== undefined) probe.rotation = opts.overrideRotation;
         const check = evaluatePlacement({
           sim: S,
           kind: "house",
@@ -893,16 +912,18 @@ export default function FloodPlayground() {
           gy,
           houses: housesRef.current,
           elements: elementsRef.current,
-          autoFace: autoFaceStreet,
+          autoFace: opts?.overrideRotation !== undefined ? false : autoFaceStreet,
           budget: budgetRef.current,
           sandboxMode,
+          allowChain: !opts?.exactFit,
+          allowNudge: !opts?.exactFit,
         });
         if (!check.valid) {
-          showToast(check.reason || "Cannot place building here.");
-          return;
+          if (!opts?.skipUndo) showToast(check.reason || "Cannot place building here.");
+          return null;
         }
         isSharedPreviewRef.current = false;
-        pushUndo();
+        if (!opts?.skipUndo) pushUndo();
         const id = ++nextIdRef.current;
         const newHouse = createDefaultHouse(style, check.fitX, check.fitY, id, tpl);
         newHouse.rotation = check.effRot;
@@ -910,19 +931,27 @@ export default function FloodPlayground() {
         if (autoLevelPad && gradeBuildingPad(S, "house", newHouse, check.fitX, check.fitY, check.effRot)) {
           setTerrainVersion((v) => v + 1);
         }
-        setHouses((prev) => [...prev, newHouse]);
-        if (!sandboxMode) setBudget((b) => Math.max(0, b - computeHouseTotalCost(newHouse, { includeUpgrade: false })));
+        const nextHouses = [...housesRef.current, newHouse];
+        housesRef.current = nextHouses;
+        setHouses(nextHouses);
+        if (!sandboxMode) {
+          const nextBudget = Math.max(0, budgetRef.current - computeHouseTotalCost(newHouse, { includeUpgrade: false }));
+          budgetRef.current = nextBudget;
+          setBudget(nextBudget);
+        }
         setSelectedItem({ kind: "house", id });
         setPendingTouchPlace(null);
-        sound.playBuild();
-        return;
+        if (opts?.skipUndo) throttledSound(() => sound.playBuild());
+        else sound.playBuild();
+        return newHouse;
       }
 
       if (t.startsWith("elem:")) {
         const kind = t.slice(5);
         const spec = ELEMENT_CATALOG[kind];
-        if (!spec) return;
+        if (!spec) return null;
         const probe = createDefaultElement(kind, gx, gy, 0, templateElement);
+        if (opts?.overrideRotation !== undefined) probe.rotation = opts.overrideRotation;
         const check = evaluatePlacement({
           sim: S,
           kind: "element",
@@ -931,30 +960,62 @@ export default function FloodPlayground() {
           gy,
           houses: housesRef.current,
           elements: elementsRef.current,
-          autoFace: autoFaceStreet,
+          autoFace: opts?.overrideRotation !== undefined ? false : autoFaceStreet,
           budget: budgetRef.current,
           sandboxMode,
+          allowChain: !opts?.exactFit,
+          allowNudge: !opts?.exactFit,
         });
         if (!check.valid) {
-          showToast(check.reason || `Cannot place ${spec.label} here.`);
-          return;
+          if (!opts?.skipUndo) showToast(check.reason || `Cannot place ${spec.label} here.`);
+          return null;
         }
         isSharedPreviewRef.current = false;
-        pushUndo();
+        if (!opts?.skipUndo) pushUndo();
         const id = ++nextIdRef.current;
         const newEl = createDefaultElement(kind, check.fitX, check.fitY, id, templateElement);
         newEl.rotation = check.effRot;
         if (autoLevelPad && gradeBuildingPad(S, "element", newEl, check.fitX, check.fitY, check.effRot)) {
           setTerrainVersion((v) => v + 1);
         }
-        setElements((prev) => [...prev, newEl]);
-        if (!sandboxMode) setBudget((b) => Math.max(0, b - computeElementTotalCost(newEl)));
+        const nextEls = [...elementsRef.current, newEl];
+        elementsRef.current = nextEls;
+        setElements(nextEls);
+        if (!sandboxMode) {
+          const nextBudget = Math.max(0, budgetRef.current - computeElementTotalCost(newEl));
+          budgetRef.current = nextBudget;
+          setBudget(nextBudget);
+        }
         setSelectedItem({ kind: "element", id });
         setPendingTouchPlace(null);
-        sound.playBuild();
+        if (opts?.skipUndo) throttledSound(() => sound.playBuild());
+        else sound.playBuild();
+        return newEl;
+      }
+      return null;
+    },
+    [pushUndo, sandboxMode, showToast, templateElement, templateHouse, autoFaceStreet, autoLevelPad, throttledSound]
+  );
+
+  const handleWallChainEnd = useCallback(
+    (count, kind) => {
+      const spec = ELEMENT_CATALOG[kind];
+      showToast(`Chained ${count} ${spec?.short || "wall"} segments — watertight!`);
+    },
+    [showToast]
+  );
+
+  const handleDragEnd = useCallback(
+    (kind, id) => {
+      if (!autoLevelPad || !sim.current) return;
+      const list = kind === "house" ? housesRef.current : elementsRef.current;
+      const item = list.find((it) => it.id === id);
+      if (!item) return;
+      if (gradeBuildingPad(sim.current, kind, item, item.x, item.y, item.rotation || 0)) {
+        setTerrainVersion((v) => v + 1);
       }
     },
-    [pushUndo, sandboxMode, showToast, templateElement, templateHouse, autoFaceStreet, autoLevelPad]
+    [autoLevelPad]
   );
 
   const handleMoveSelected = useCallback((kind, id, x, y, isFirstMove = false) => {
@@ -1080,6 +1141,38 @@ export default function FloodPlayground() {
             };
           }
           const nextNorm = normalizeHouse(nextDraft);
+          const geomChanged =
+            patch.style !== undefined ||
+            patch.widthScale !== undefined ||
+            patch.rotation !== undefined;
+          if (geomChanged && sim.current) {
+            const fitCheck = evaluatePlacement({
+              sim: sim.current,
+              kind: "house",
+              data: nextNorm,
+              gx: cur.x,
+              gy: cur.y,
+              houses: housesRef.current,
+              elements: elementsRef.current,
+              autoFace: false,
+              budget: budgetRef.current,
+              sandboxMode: true,
+              ignoreId: cur.id,
+              allowNudge: true,
+              allowRowAlign: false,
+              allowChain: false,
+              inPlaceResize: true,
+              allowQuarterTurn: patch.rotation === undefined,
+              maxNudgeDist: 2.5,
+            });
+            if (!fitCheck.valid) {
+              showToast(`Cannot fit ${fitCheck.label}: ${fitCheck.reason}`);
+              return;
+            }
+            nextNorm.x = fitCheck.fitX;
+            nextNorm.y = fitCheck.fitY;
+            nextNorm.rotation = fitCheck.effRot;
+          }
           const costDelta = Math.max(0, computeHouseTotalCost(nextNorm) - computeHouseTotalCost(cur));
           if (!sandboxMode && costDelta > 0 && budgetRef.current < costDelta) {
             showToast(`Need ₱${costDelta.toLocaleString()} for this upgrade.`);
@@ -1090,6 +1183,14 @@ export default function FloodPlayground() {
             pushUndo();
             lastParamUndoRef.current = now;
           }
+          if (
+            autoLevelPad &&
+            sim.current &&
+            (geomChanged || (patch.stilts !== undefined && patch.stilts < 2)) &&
+            gradeBuildingPad(sim.current, "house", nextNorm, nextNorm.x, nextNorm.y, nextNorm.rotation || 0)
+          ) {
+            setTerrainVersion((v) => v + 1);
+          }
           isSharedPreviewRef.current = false;
           setHouses((prev) => prev.map((h) => (h.id === cur.id ? nextNorm : h)));
           if (costDelta > 0 && !sandboxMode) setBudget((b) => Math.max(0, b - costDelta));
@@ -1097,6 +1198,39 @@ export default function FloodPlayground() {
           const cur = elementsRef.current.find((el) => el.id === panelState.item.id);
           if (!cur) return;
           const nextNorm = normalizeElement({ ...cur, ...patch });
+          const geomChanged =
+            patch.kind !== undefined ||
+            patch.lengthScale !== undefined ||
+            patch.rotation !== undefined ||
+            (cur.kind === "footbridge" && patch.variant !== undefined);
+          if (geomChanged && sim.current) {
+            const fitCheck = evaluatePlacement({
+              sim: sim.current,
+              kind: "element",
+              data: nextNorm,
+              gx: cur.x,
+              gy: cur.y,
+              houses: housesRef.current,
+              elements: elementsRef.current,
+              autoFace: false,
+              budget: budgetRef.current,
+              sandboxMode: true,
+              ignoreId: cur.id,
+              allowNudge: true,
+              allowRowAlign: false,
+              allowChain: false,
+              inPlaceResize: true,
+              allowQuarterTurn: patch.rotation === undefined,
+              maxNudgeDist: 2.5,
+            });
+            if (!fitCheck.valid) {
+              showToast(`Cannot fit ${fitCheck.label}: ${fitCheck.reason}`);
+              return;
+            }
+            nextNorm.x = fitCheck.fitX;
+            nextNorm.y = fitCheck.fitY;
+            nextNorm.rotation = fitCheck.effRot;
+          }
           const costDelta = Math.max(0, computeElementTotalCost(nextNorm) - computeElementTotalCost(cur));
           if (!sandboxMode && costDelta > 0 && budgetRef.current < costDelta) {
             showToast(`Need ₱${costDelta.toLocaleString()} for this upgrade.`);
@@ -1106,6 +1240,14 @@ export default function FloodPlayground() {
           if (now - lastParamUndoRef.current > 650) {
             pushUndo();
             lastParamUndoRef.current = now;
+          }
+          if (
+            autoLevelPad &&
+            sim.current &&
+            geomChanged &&
+            gradeBuildingPad(sim.current, "element", nextNorm, nextNorm.x, nextNorm.y, nextNorm.rotation || 0)
+          ) {
+            setTerrainVersion((v) => v + 1);
           }
           isSharedPreviewRef.current = false;
           setElements((prev) => prev.map((el) => (el.id === cur.id ? nextNorm : el)));
@@ -1135,7 +1277,7 @@ export default function FloodPlayground() {
         }
       }
     },
-    [panelState, pushUndo, sandboxMode, showToast]
+    [panelState, pushUndo, sandboxMode, showToast, autoLevelPad]
   );
 
   const handlePanelRotate = useCallback(
@@ -1195,6 +1337,7 @@ export default function FloodPlayground() {
       }
       if (!sandboxMode && refund > 0) setBudget((b) => b + refund);
       setSelectedItem((sel) => (sel && sel.kind === kind && sel.id === id ? null : sel));
+      setPendingTouchDemolish(null);
       sound.playPop(260);
       showToast(
         !sandboxMode && refund > 0
@@ -1328,6 +1471,7 @@ export default function FloodPlayground() {
 
   useEffect(() => {
     setPendingTouchPlace(null);
+    setPendingTouchDemolish(null);
     setPlacementPreview(null);
   }, [tool, activeTab, uiMode]);
 
@@ -1577,6 +1721,7 @@ export default function FloodPlayground() {
         setTool("select");
         setActiveTab("select");
         setPendingTouchPlace(null);
+        setPendingTouchDemolish(null);
         if (k === "escape") {
           setSelectedItem(null);
           setFollowResidentId(null);
@@ -2016,6 +2161,11 @@ export default function FloodPlayground() {
     sound.playUiTick();
   }, []);
 
+  const handleTouchDemolishPreview = useCallback((picked) => {
+    setPendingTouchDemolish(picked);
+    if (picked) sound.playUiTick();
+  }, []);
+
   const handleStopFollow = useCallback(() => setFollowResidentId(null), []);
 
   const handlePanelClose = useCallback(() => {
@@ -2166,8 +2316,12 @@ export default function FloodPlayground() {
         onResidentInspect={setResidentInspect}
         onPetFauna={handlePetFauna}
         onStrokeStart={pushUndo}
+        onDragEnd={handleDragEnd}
+        onWallChainEnd={handleWallChainEnd}
         onStopFollow={handleStopFollow}
         onDemolishItem={handleDemolishItem}
+        pendingTouchDemolish={pendingTouchDemolish}
+        onTouchDemolishPreview={handleTouchDemolishPreview}
         selectedItem={selectedItem}
         ghostSpec={ghostSpec}
         houses={houses}
@@ -3184,7 +3338,11 @@ export default function FloodPlayground() {
                   : "invalid"
                 : "idle";
               const statusText = isDemolishBar
-                ? placementPreview?.isDemolish && !placementPreview.isIdle
+                ? pendingTouchDemolish
+                  ? !sandboxMode && (placementPreview?.refund || 0) > 0
+                    ? `+₱${placementPreview.refund.toLocaleString()} refund`
+                    : "Confirm?"
+                  : placementPreview?.isDemolish && !placementPreview.isIdle
                   ? placementPreview.reason || "Click to demolish"
                   : isMobileViewport
                   ? "Tap structure to demolish"
@@ -3199,6 +3357,10 @@ export default function FloodPlayground() {
                 ? placementPreview.valid
                   ? placementPreview.bridgesWater
                     ? "Spans canal"
+                    : placementPreview.chained
+                    ? "Chained · Watertight"
+                    : placementPreview.rowAligned
+                    ? "Row Aligned"
                     : placementPreview.autoFaced
                     ? placementPreview.snapped
                       ? "Auto-aligned · Fits"
@@ -3291,6 +3453,31 @@ export default function FloodPlayground() {
                           </button>
                         </>
                       )}
+                    </div>
+                  )}
+                  {isDemolishBar && pendingTouchDemolish && (
+                    <div className="placement-bar-actions">
+                      <button
+                        id="btn-demolish-confirm"
+                        type="button"
+                        className="paper-pill drawer-pill demolish-confirm-btn"
+                        onClick={() => handleDemolishItem(pendingTouchDemolish.kind, pendingTouchDemolish.id)}
+                      >
+                        <Icons.Trash style={{ width: 10, height: 10 }} /> Demolish
+                      </button>
+                      <button
+                        id="btn-demolish-cancel"
+                        type="button"
+                        className="pm-icon-btn sm"
+                        style={{ width: 22, height: 22 }}
+                        onClick={() => {
+                          setPendingTouchDemolish(null);
+                          sound.playUiTick();
+                        }}
+                        title="Cancel demolish preview"
+                      >
+                        <Icons.X style={{ width: 11, height: 11 }} />
+                      </button>
                     </div>
                   )}
                 </div>
@@ -4392,7 +4579,7 @@ export default function FloodPlayground() {
               <div className="guide-step-card">
                 <span className="guide-step-num">2</span>
                 <strong>Shape Waterways &amp; Defenses</strong>
-                <p>Use <b>Terrain &amp; Paths</b> and <b>Flood Defense</b> to carve canals, plant mangroves &amp; bioswales, and place seawalls, sluice gates &amp; pumps.</p>
+                <p>Use <b>Terrain &amp; Paths</b> and <b>Flood Defense</b> to carve canals, plant mangroves &amp; bioswales, and chain seawalls/sandbags end-to-end (drag to link walls). Street &amp; canal brushes preserve standing lots.</p>
               </div>
               <div className="guide-step-card">
                 <span className="guide-step-num">3</span>

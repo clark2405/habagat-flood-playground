@@ -2784,6 +2784,19 @@ input[type="range"].para-slider::-webkit-slider-thumb:hover {
   cursor: not-allowed;
 }
 
+.demolish-confirm-btn {
+  background: #D9442B;
+  color: #FFFFFF;
+  border-color: #A8321F;
+  box-shadow: 0 2px 0 #A8321F;
+}
+
+.demolish-confirm-btn:hover:not(:disabled) {
+  background: #C33A22;
+  border-color: #8F2918;
+  color: #FFFFFF;
+}
+
 .quick-bridge-pill {
   background: #E2F2F0;
   color: #246864;

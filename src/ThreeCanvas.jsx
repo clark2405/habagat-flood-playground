@@ -407,8 +407,12 @@ export default React.memo(function ThreeCanvas({
   onPetFauna,
   onStrokeStart,
   onDragStart,
+  onDragEnd,
+  onWallChainEnd,
   onStopFollow,
   onDemolishItem,
+  pendingTouchDemolish = null,
+  onTouchDemolishPreview,
   selectedItem = null,
   ghostSpec = null,
   houses = [],
@@ -463,8 +467,12 @@ export default React.memo(function ThreeCanvas({
   const onPetFaunaRef = useRef(onPetFauna);
   const onStrokeStartRef = useRef(onStrokeStart);
   const onDragStartRef = useRef(onDragStart);
+  const onDragEndRef = useRef(onDragEnd);
+  const onWallChainEndRef = useRef(onWallChainEnd);
   const onStopFollowRef = useRef(onStopFollow);
   const onDemolishItemRef = useRef(onDemolishItem);
+  const pendingTouchDemolishTargetRef = useRef(pendingTouchDemolish);
+  const onTouchDemolishPreviewRef = useRef(onTouchDemolishPreview);
 
   // Refs shared between React pointer handlers and the animation loop
   const controlsRef = useRef(null);
@@ -474,6 +482,7 @@ export default React.memo(function ThreeCanvas({
   const flattenTargetRef = useRef(null);
   const hoverCellRef = useRef(null);
   const splineDragRef = useRef(null);
+  const wallChainDragRef = useRef(null);
   const activePointersRef = useRef(new Set());
   const multiTouchRef = useRef(false);
   const pendingTouchPlaceRef = useRef(false);
@@ -519,8 +528,12 @@ export default React.memo(function ThreeCanvas({
   onPetFaunaRef.current = onPetFauna;
   onStrokeStartRef.current = onStrokeStart;
   onDragStartRef.current = onDragStart;
+  onDragEndRef.current = onDragEnd;
+  onWallChainEndRef.current = onWallChainEnd;
   onStopFollowRef.current = onStopFollow;
   onDemolishItemRef.current = onDemolishItem;
+  pendingTouchDemolishTargetRef.current = pendingTouchDemolish;
+  onTouchDemolishPreviewRef.current = onTouchDemolishPreview;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -1740,6 +1753,17 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     conflictOutlines.visible = false;
     conflictOutlines.renderOrder = 8;
     scene.add(conflictOutlines);
+
+    const snapGuideMat = new THREE.LineBasicMaterial({
+      color: 0xf4b942,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+    });
+    const snapGuideLines = new THREE.LineSegments(new THREE.BufferGeometry(), snapGuideMat);
+    snapGuideLines.visible = false;
+    snapGuideLines.renderOrder = 9;
+    scene.add(snapGuideLines);
 
     // 13d. Data Lens Overlay & Selected Resident Ring & Build Puff Pool
     const overlayGroup = new THREE.Group();
@@ -3109,6 +3133,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     let lastContextGridKey = "";
     let lastNeighborKey = "";
     let lastConflictKey = "";
+    let lastSnapGuideKey = "";
     let lastSelFrameKey = "";
     let lastBrushRingKey = "";
     let lastSplineRibbonKey = "";
@@ -3238,6 +3263,8 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       contextGridLines.visible = false;
       neighborOutlines.visible = false;
       conflictOutlines.visible = false;
+      snapGuideLines.visible = false;
+      lastSnapGuideKey = "";
     };
 
     const renderFootprintOverlay = (cx, cy, evalRes, kind, data, ignoreId, elevAtWFn, liveHousesArr, liveElemsArr) => {
@@ -3409,7 +3436,11 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
 
       // Floating world-space size badge sprite
       const badgeLabel = evalRes.valid
-        ? evalRes.snapped
+        ? evalRes.chained
+          ? `${fp.sizeLabel} · Chained`
+          : evalRes.rowAligned
+          ? `${fp.sizeLabel} · Row Fit`
+          : evalRes.snapped
           ? `${fp.sizeLabel} · Fits`
           : `${fp.sizeLabel} tiles`
         : `${fp.sizeLabel} · ${failKindToShortTag(evalRes.failKind)}`;
@@ -3503,6 +3534,69 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
       } else {
         conflictOutlines.visible = false;
         lastConflictKey = "";
+      }
+
+      // Gold snap guides: concentric joint rings for chained walls, shared front-edge line for street rows
+      if (evalRes.valid && evalRes.chained && evalRes.chainAnchor) {
+        const ax = evalRes.chainAnchor.x;
+        const ay = evalRes.chainAnchor.y;
+        const sgKey = `chain|${ax.toFixed(2)},${ay.toFixed(2)},${lastTerrStateHash}`;
+        snapGuideLines.visible = true;
+        if (sgKey !== lastSnapGuideKey) {
+          lastSnapGuideKey = sgKey;
+          const sgPos = [];
+          const jwx = ax - W / 2 + 0.5;
+          const jwz = ay - H / 2 + 0.5;
+          pushDrapedCircle(sgPos, elevAtWFn, jwx, jwz, 0.48, 0.48, 0, 0.28, 24);
+          pushDrapedCircle(sgPos, elevAtWFn, jwx, jwz, 0.72, 0.72, 0, 0.28, 24);
+          pushDrapedSeg(sgPos, elevAtWFn, jwx - 0.35, jwz, jwx + 0.35, jwz, 0.3, 0.35);
+          pushDrapedSeg(sgPos, elevAtWFn, jwx, jwz - 0.35, jwx, jwz + 0.35, 0.3, 0.35);
+          const nextSg = new THREE.BufferGeometry();
+          nextSg.setAttribute("position", new THREE.Float32BufferAttribute(sgPos, 3));
+          snapGuideLines.geometry.dispose();
+          snapGuideLines.geometry = nextSg;
+        }
+      } else if (evalRes.valid && evalRes.rowAligned && evalRes.rowNeighbor) {
+        const nb = evalRes.rowNeighbor;
+        const sgKey = `row|${cx.toFixed(2)},${cy.toFixed(2)},${effRot.toFixed(1)},${nb.id},${nb.x.toFixed(2)},${nb.y.toFixed(2)},${lastTerrStateHash}`;
+        snapGuideLines.visible = true;
+        if (sgKey !== lastSnapGuideKey) {
+          lastSnapGuideKey = sgKey;
+          const sgPos = [];
+          const hw = fp.width * 0.5;
+          const hd = fp.depth * 0.5;
+          const nhw = nb.width * 0.5;
+          const nhd = nb.depth * 0.5;
+          const nwx = nb.x - W / 2 + 0.5;
+          const nwz = nb.y - H / 2 + 0.5;
+          const cfx = wx + vx * hd;
+          const cfz = wz + vy * hd;
+          const nfx = nwx + vx * nhd;
+          const nfz = nwz + vy * nhd;
+          const alongs = [
+            (cfx - hw * ux - wx) * ux + (cfz - hw * uy - wz) * uy,
+            (cfx + hw * ux - wx) * ux + (cfz + hw * uy - wz) * uy,
+            (nfx - nhw * ux - wx) * ux + (nfz - nhw * uy - wz) * uy,
+            (nfx + nhw * ux - wx) * ux + (nfz + nhw * uy - wz) * uy,
+          ];
+          const minU = Math.min(...alongs) - 0.35;
+          const maxU = Math.max(...alongs) + 0.35;
+          pushDrapedSeg(sgPos, elevAtWFn, cfx + minU * ux, cfz + minU * uy, cfx + maxU * ux, cfz + maxU * uy, 0.26, 0.8);
+          for (const [fx, fz, half] of [[cfx, cfz, hw], [nfx, nfz, nhw]]) {
+            for (const s of [-1, 1]) {
+              const tx = fx + s * half * ux;
+              const tz = fz + s * half * uy;
+              pushDrapedSeg(sgPos, elevAtWFn, tx - vx * 0.35, tz - vy * 0.35, tx + vx * 0.35, tz + vy * 0.35, 0.27, 0.35);
+            }
+          }
+          const nextSg = new THREE.BufferGeometry();
+          nextSg.setAttribute("position", new THREE.Float32BufferAttribute(sgPos, 3));
+          snapGuideLines.geometry.dispose();
+          snapGuideLines.geometry = nextSg;
+        }
+      } else {
+        snapGuideLines.visible = false;
+        lastSnapGuideKey = "";
       }
     };
 
@@ -6597,7 +6691,7 @@ transformed.x += mBend;`
       const pendingTP = pendingTouchPlacementRef.current;
       const emitPreview = (payload) => {
         const key = payload
-          ? `${payload.valid ? 1 : 0}|${payload.reason || ""}|${payload.hint || ""}|${payload.effRot ?? 0}|${payload.gx ?? ""},${payload.gy ?? ""}|${payload.fitX ?? ""},${payload.fitY ?? ""}|${payload.isTouchPending ? 1 : 0}|${payload.label || ""}|${payload.cost ?? 0}|${payload.sizeLabel || ""}|${payload.snapped ? 1 : 0}|${payload.isDragging ? 1 : 0}|${payload.isDemolish ? 1 : 0}|${payload.isTerrain ? 1 : 0}|${payload.isIdle ? 1 : 0}|${payload.refund ?? 0}`
+          ? `${payload.valid ? 1 : 0}|${payload.reason || ""}|${payload.hint || ""}|${payload.effRot ?? 0}|${payload.gx ?? ""},${payload.gy ?? ""}|${payload.fitX ?? ""},${payload.fitY ?? ""}|${payload.isTouchPending ? 1 : 0}|${payload.label || ""}|${payload.cost ?? 0}|${payload.sizeLabel || ""}|${payload.snapped ? 1 : 0}|${payload.chained ? 1 : 0}|${payload.rowAligned ? 1 : 0}|${payload.isDragging ? 1 : 0}|${payload.isDemolish ? 1 : 0}|${payload.isTerrain ? 1 : 0}|${payload.isIdle ? 1 : 0}|${payload.refund ?? 0}`
           : "none";
         if (key !== lastPlacementPreviewKey || time - lastPlacementPreviewReport > 0.25) {
           lastPlacementPreviewKey = key;
@@ -6659,6 +6753,8 @@ transformed.x += mBend;`
           tilesW: evalRes.footprint.tilesW,
           tilesD: evalRes.footprint.tilesD,
           snapped: evalRes.snapped,
+          chained: Boolean(evalRes.chained),
+          rowAligned: Boolean(evalRes.rowAligned),
           isTouchPending: false,
           isDragging: true,
         });
@@ -6762,6 +6858,8 @@ transformed.x += mBend;`
           tilesW: evalRes.footprint.tilesW,
           tilesD: evalRes.footprint.tilesD,
           snapped: evalRes.snapped,
+          chained: Boolean(evalRes.chained),
+          rowAligned: Boolean(evalRes.rowAligned),
           isTouchPending,
           isDragging: false,
         });
@@ -6776,11 +6874,15 @@ transformed.x += mBend;`
         brushRing.visible = false;
         ghostGroup.visible = false;
         ghostBoostRing.visible = false;
-        if (rKey !== lastDemolishRayKey || isMouseDownRef.current) {
-          lastDemolishRayKey = rKey;
-          cachedDemolishPick = scenePickRef.current?.pickStructure?.() || null;
+        const armedTouch = pendingTouchDemolishTargetRef.current;
+        let picked = armedTouch;
+        if (!picked) {
+          if (rKey !== lastDemolishRayKey || isMouseDownRef.current) {
+            lastDemolishRayKey = rKey;
+            cachedDemolishPick = scenePickRef.current?.pickStructure?.() || null;
+          }
+          picked = cachedDemolishPick;
         }
-        const picked = cachedDemolishPick;
         if (!picked) {
           hideFootprintOverlay();
           emitPreview({
@@ -7151,6 +7253,8 @@ transformed.x += mBend;`
         return {
           x: Math.max(2, Math.min(W - 3, Math.round((pt.x + W / 2 - 0.5) * 2) / 2)),
           y: Math.max(2, Math.min(H - 3, Math.round((pt.z + H / 2 - 0.5) * 2) / 2)),
+          rawX: pt.x + W / 2 - 0.5,
+          rawY: pt.z + H / 2 - 0.5,
           gridX: Math.max(0, Math.min(W - 1, Math.floor(pt.x + W / 2))),
           gridY: Math.max(0, Math.min(H - 1, Math.floor(pt.z + H / 2))),
         };
@@ -7334,6 +7438,51 @@ transformed.x += mBend;`
         const movedOk = onMoveSelectedRef.current(dItem.kind, dItem.id, hit.x, hit.y, !dragMovedRef.current);
         if (movedOk) dragMovedRef.current = true;
       }
+      return;
+    }
+    if (isMouseDownRef.current && wallChainDragRef.current && scenePickRef.current && onPlaceItemRef.current) {
+      const hit = scenePickRef.current.raycastTerrain();
+      if (hit) {
+        for (let iter = 0; iter < 3; iter++) {
+          const wc = wallChainDragRef.current;
+          const lastEl = wc.lastEl;
+          const fp = getItemFootprint("element", lastEl);
+          const spacing = Math.max(1.8, fp.width - 0.28);
+          if (Math.hypot(hit.rawX - lastEl.x, hit.rawY - lastEl.y) < spacing * 0.88) break;
+
+          const lrad = ((lastEl.rotation || 0) * Math.PI) / 180;
+          const lux = Math.cos(lrad);
+          const luy = Math.sin(lrad);
+          const endPosX = lastEl.x + lux * (fp.width * 0.5);
+          const endPosY = lastEl.y + luy * (fp.width * 0.5);
+          const endNegX = lastEl.x - lux * (fp.width * 0.5);
+          const endNegY = lastEl.y - luy * (fp.width * 0.5);
+          const dPos = Math.hypot(hit.rawX - endPosX, hit.rawY - endPosY);
+          const dNeg = Math.hypot(hit.rawX - endNegX, hit.rawY - endNegY);
+          const endX = dPos <= dNeg ? endPosX : endNegX;
+          const endY = dPos <= dNeg ? endPosY : endNegY;
+
+          const deg = ((Math.atan2(hit.rawY - endY, hit.rawX - endX) * 180) / Math.PI + 360) % 360;
+          const snappedDeg = (Math.round(deg / 15) * 15) % 360;
+          const jointReach = Math.max(0.4, fp.width * 0.5 - 0.14);
+          const nrad = (snappedDeg * Math.PI) / 180;
+          const nextX = endX + Math.cos(nrad) * jointReach;
+          const nextY = endY + Math.sin(nrad) * jointReach;
+
+          const nextEl = onPlaceItemRef.current(nextX, nextY, {
+            skipUndo: true,
+            overrideRotation: snappedDeg,
+            exactFit: true,
+          });
+          if (nextEl) {
+            wc.lastEl = nextEl;
+            wc.count += 1;
+          } else {
+            break;
+          }
+        }
+      }
+      return;
     }
   };
 
@@ -7352,6 +7501,7 @@ transformed.x += mBend;`
         draggingItemRef.current = null;
         dragTargetRef.current = null;
         splineDragRef.current = null;
+        wallChainDragRef.current = null;
         pendingTouchPlaceRef.current = false;
         pendingTouchDemolishRef.current = false;
         dragMovedRef.current = false;
@@ -7408,6 +7558,18 @@ transformed.x += mBend;`
         pendingTouchPlaceRef.current = true;
         return;
       }
+      if (t === "elem:seawall" || t === "elem:sandbags") {
+        if (controlsRef.current) controlsRef.current.enabled = false;
+        const hit = scenePickRef.current?.raycastTerrain();
+        const placed = hit && onPlaceItemRef.current ? onPlaceItemRef.current(hit.gridX, hit.gridY) : null;
+        if (placed) {
+          wallChainDragRef.current = { kind: t.slice(5), lastEl: placed, count: 1 };
+          return;
+        }
+        isMouseDownRef.current = false;
+        if (controlsRef.current) controlsRef.current.enabled = true;
+        return;
+      }
       const hit = scenePickRef.current?.raycastTerrain();
       if (hit && onPlaceItemRef.current) {
         onPlaceItemRef.current(hit.gridX, hit.gridY);
@@ -7460,7 +7622,15 @@ transformed.x += mBend;`
       if (e?.type === "pointerup" && !downScreenRef.current.moved && !multiTouchRef.current) {
         updateMouseNDC(e);
         const picked = scenePickRef.current?.pickStructure?.();
-        if (picked) onDemolishItemRef.current?.(picked.kind, picked.id);
+        const armed = pendingTouchDemolishTargetRef.current;
+        if (!picked) {
+          onTouchDemolishPreviewRef.current?.(null);
+        } else if (armed && armed.kind === picked.kind && armed.id === picked.id) {
+          onDemolishItemRef.current?.(picked.kind, picked.id);
+          onTouchDemolishPreviewRef.current?.(null);
+        } else {
+          onTouchDemolishPreviewRef.current?.(picked);
+        }
       }
     }
     if (pendingTouchPlaceRef.current) {
@@ -7477,6 +7647,13 @@ transformed.x += mBend;`
         }
       }
     }
+    if (wallChainDragRef.current) {
+      const wc = wallChainDragRef.current;
+      wallChainDragRef.current = null;
+      if (wc.count > 1) {
+        onWallChainEndRef.current?.(wc.count, wc.kind);
+      }
+    }
     if (splineDragRef.current?.active && scenePickRef.current?.commitSpline) {
       const sd = splineDragRef.current;
       splineDragRef.current = null;
@@ -7485,6 +7662,9 @@ transformed.x += mBend;`
     if (isMouseDownRef.current && t === "select" && !draggingItemRef.current && !downScreenRef.current.moved && !multiTouchRef.current) {
       // Quick click on empty terrain clears selection
       onSelectRef.current?.(null);
+    }
+    if (dragMovedRef.current && draggingItemRef.current) {
+      onDragEndRef.current?.(draggingItemRef.current.kind, draggingItemRef.current.id);
     }
     if (activePointersRef.current.size === 0) {
       multiTouchRef.current = false;
@@ -7519,7 +7699,7 @@ transformed.x += mBend;`
         touchAction: "none",
       }}
       onPointerMove={handlePointerMove}
-      onPointerDown={handlePointerDown}
+      onPointerDownCapture={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onPointerLeave={handlePointerUp}
