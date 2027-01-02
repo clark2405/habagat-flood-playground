@@ -67,7 +67,7 @@ export const BARANGAY_QUESTS = [
   {
     id: "heritage_craft",
     chapter: 1,
-    title: "Paralives Architect",
+    title: "Heritage Architect",
     desc: "Upgrade 2 homes to Lv.2+ with flower boxes or build a Villa.",
     reward: 1000,
     target: 2,
@@ -139,7 +139,7 @@ export const BARANGAY_QUESTS = [
   {
     id: "landmark_pride",
     chapter: 3,
-    title: "SimCity Barangay Pride",
+    title: "Bayanihan Barangay Pride",
     desc: "Place 2 Landmarks (Lighthouse, Kiosko, or Perya) & hit +15% boost.",
     reward: 2200,
     target: 2,

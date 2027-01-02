@@ -1,5 +1,5 @@
 /* ─────────────────────────────────────────────────────────────
-   HABAGAT 3D — Sculptural Toycraft Foliage Factory (Option C)
+   HABAGAT 3D — Sculptural Foliage Factory
    Smooth puff-normal cloud trees, curved CatmullRom coconut palms
    with arched leafy fronds, sculpted mangroves, pillowy bushes,
    broad banana groves, smooth limestone boulders & grass ribbons.
@@ -235,7 +235,7 @@ export function createCloudTree(rnd, mats, opts = {}) {
     g.add(fork);
   }
 
-  // Overlapping pillowy puff-normal cloud lobes (Iconic matte Option C silhouette)
+  // Overlapping pillowy puff-normal cloud lobes (matte sculptural silhouette)
   const canopyBase = new THREE.Vector3(lean, trunkH + (compact ? 0.72 : 1.05), 0);
   const lobes = compact
     ? [

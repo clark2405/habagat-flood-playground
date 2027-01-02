@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
    HABAGAT 3D — Web Audio Procedural Sound Synthesizer
-   Cozy Paralives-style sound effects & atmospheric audio loops
+   Cozy tactile sound effects & atmospheric audio loops
    ───────────────────────────────────────────────────────────── */
 
 class SoundEngine {

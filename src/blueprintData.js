@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
    HABAGAT 3D — Reusable Architectural Blueprints Library
-   Lets players save custom Paramaker homes and stamp them across
+   Lets players save custom Design Studio homes and stamp them across
    all 4 barangays with consistent colors, stilts, and roofs.
    ───────────────────────────────────────────────────────────── */
 

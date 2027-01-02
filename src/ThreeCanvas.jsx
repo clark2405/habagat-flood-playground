@@ -51,11 +51,11 @@ import {
   applySculptedFoliageShader,
 } from "./foliageFactory";
 
-// ── Paralives Colored-Pencil Outline & Warm Storybook Shader ─────────────────
+// ── Colored-Pencil Outline & Warm Storybook Shader ───────────────────────────
 // Uses the second derivative of linear view-depth so flat & sloped terrain/water
 // get zero false bands, paired with normal-crease lines for crisp architecture,
 // tinted in color-adaptive warm sepia ink rather than harsh digital black.
-const ParalivesStylizeShader = {
+const StorybookStylizeShader = {
   uniforms: {
     tDiffuse: { value: null },
     tDepth: { value: null },
@@ -101,7 +101,7 @@ const ParalivesStylizeShader = {
       vec2 texel = 1.0 / max(resolution, vec2(1.0));
       vec4 baseCol = texture2D(tDiffuse, vUv);
 
-      // Tiny Glade-inspired diorama tilt-shift focus band blur near top & bottom
+      // Diorama tilt-shift focus band blur near top & bottom
       if (uTiltShift > 0.01) {
         float blurBand = smoothstep(0.16, 0.50, abs(vUv.y - 0.50)) * uTiltShift;
         if (blurBand > 0.01) {
@@ -304,7 +304,7 @@ function colorFor(e, c) {
 const ENABLE_OUTER_WORLD = false;
 
 const ENV = {
-  // Option C Townscaper diorama → velvety apple-olive meadow, golden pocket sand & crystal turquoise bay
+  // Coastal tabletop diorama → velvety apple-olive meadow, golden pocket sand & crystal turquoise bay
   coastal: {
     sky: { zenith: 0x4ca2dc, mid: 0xb2e1f5 },
     fog: 0xfbf5ea,
@@ -604,7 +604,7 @@ export default React.memo(function ThreeCanvas({
     gtao.blendIntensity = 0.42;
     composer.addPass(gtao);
 
-    const stylizePass = new ShaderPass(ParalivesStylizeShader);
+    const stylizePass = new ShaderPass(StorybookStylizeShader);
     stylizePass.uniforms.tDepth.value = gtao.depthTexture;
     stylizePass.uniforms.tNormal.value = gtao.normalTexture;
     stylizePass.uniforms.resolution.value.set(bufW, bufH);
@@ -695,7 +695,7 @@ export default React.memo(function ThreeCanvas({
       onStopFollowRef.current?.();
     });
 
-    // 4. Sky Dome kept hidden in Option C tabletop studio diorama mode
+    // 4. Sky Dome kept hidden in tabletop studio diorama mode
     const skyGeo = new THREE.SphereGeometry(SKY_R, 32, 24);
     const skyCount = skyGeo.attributes.position.count;
     const skyColArr = new Float32Array(skyCount * 3);
@@ -735,7 +735,7 @@ export default React.memo(function ThreeCanvas({
     sunMesh.visible = false;
     scene.add(sunMesh);
 
-    // 5. Option C Studio Daylight Lighting: soft warm bounce + crisp sun key + cool opposite fill
+    // 5. Studio Daylight Lighting: soft warm bounce + crisp sun key + cool opposite fill
     const hemiLight = new THREE.HemisphereLight(
       isInitialStorm ? 0x6c8094 : 0xfff9f0,
       isInitialStorm ? 0x3b3d42 : 0xc9b9a0,
@@ -866,7 +866,7 @@ export default React.memo(function ThreeCanvas({
     backdropGroup.visible = false;
     scene.add(backdropGroup);
 
-    // 8. (Option C floating diorama cutaway slab is constructed right after terrainGeo below.)
+    // 8. (Floating diorama cutaway slab is constructed right after terrainGeo below.)
 
     // 9. Main Heightmap Terrain Mesh
     const terrainGeo = new THREE.PlaneGeometry(W, H, W - 1, H - 1);
@@ -960,8 +960,9 @@ void main() {`
           .replace(
             "#include <color_fragment>",
             `#include <color_fragment>
-// Clean smooth feathery white surf curl ONLY along shallow beach rim (zero blotchy mid-bay noise)
-float rimSurf = smoothstep(0.03, 0.26, diffuseColor.a) * (1.0 - smoothstep(0.38, 0.60, diffuseColor.a));
+// Clean smooth feathery white surf curl ONLY along shallow beach rim (zero blotchy mid-bay or hillside noise)
+float shoreElevMask = 1.0 - smoothstep(0.18, 0.55, vWaterWorldPos.y);
+float rimSurf = shoreElevMask * smoothstep(0.03, 0.26, diffuseColor.a) * (1.0 - smoothstep(0.38, 0.60, diffuseColor.a));
 float surfWave = sin(uTime * 1.6 + vWaterWorldPos.x * 0.42 + vWaterWorldPos.z * 0.36) * 0.5 + 0.5;
 float softBreak = watNoise(vWaterWorldPos.xz * 0.9 + vec2(uTime * 0.22, -uTime * 0.14));
 float foamLace = rimSurf * smoothstep(0.34, 0.76, softBreak * 0.65 + surfWave * 0.35) * (0.68 + uStorm * 0.22);
@@ -1152,7 +1153,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     outerMesh.visible = false;
     scene.add(outerMesh);
 
-    // 9c. Open-Water Sheet (hidden in Option C tabletop diorama mode)
+    // 9c. Open-Water Sheet (hidden in tabletop studio diorama mode)
     const owCol = new Float32Array(ENABLE_OUTER_WORLD ? (OR + 1) * P * 4 : 0);
     const owPos = new Float32Array(ENABLE_OUTER_WORLD ? (OR + 1) * P * 3 : 0);
     if (ENABLE_OUTER_WORLD) {
@@ -1188,7 +1189,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     outerWater.visible = false;
     scene.add(outerWater);
 
-    // 9d. Option C Floating Cutaway Diorama Slab + Translucent Turquoise Water Walls + Studio Drop Shadow
+    // 9d. Floating Cutaway Diorama Slab + Translucent Turquoise Water Walls + Studio Drop Shadow
     const SLAB_BOTTOM = -6.0;
     const slabEdges = [
       // South (+Z) left -> right
@@ -1934,7 +1935,7 @@ diffuseColor.a = clamp(diffuseColor.a + foamLace * 0.22, 0.0, 0.92);`
     const bananaMat = new THREE.MeshStandardMaterial({ color: 0x6ea442, roughness: 0.88, side: THREE.DoubleSide });
     const rockMat = new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.92 });
 
-    // Sculptural Option C matte clay foliage material kit with warm olive shadow floor
+    // Sculptural matte clay foliage material kit with warm olive shadow floor
     const foliageMats = {
       palmBarkMat: new THREE.MeshStandardMaterial({
         color: 0xa6805c, roughness: 0.90, map: texLib?.timberPlankMap || null,
@@ -4245,7 +4246,7 @@ transformed.x += mBend;`
         camera.updateProjectionMatrix();
       }
 
-      // Update Option C / alternate visual style pass (Townscaper Crisp / Diorama Tilt / Paralives Ink / Soft Pastel)
+      // Update visual style pass (Crisp Diorama / Diorama Tilt / Storybook Ink / Soft Pastel)
       const vStyle = visualStyleRef.current || "toycraft";
       const tgtInk = vStyle === "ink" ? 0.36 : vStyle === "pastel" ? 0.08 : 0.0;
       const tgtWarm = vStyle === "pastel" ? 0.22 : (vStyle === "diorama" || vStyle === "ink") ? 0.14 : 0.06;
@@ -4361,9 +4362,11 @@ transformed.x += mBend;`
       const wCol = waterGeo.attributes.color.array;
 
       const terrCols = env.colors; // shared with the surrounding outerland
-      const wetMul = 1 - 0.15 * wetness;   // rain-darkened ground
-      const wetCool = 1 + 0.07 * wetness;  // and very slightly cooler
-      // Water-surface height of a cell, or -Infinity if it holds no water.
+      terrainMat.roughness = 0.94 - 0.22 * wetness;
+      const wetMul = 1 - 0.19 * wetness;   // rain-darkened ground
+      const wetCool = 1 + 0.08 * wetness;  // and very slightly cooler
+      const simSlope = sim._slope || null;
+      // Water-surface height of a cell, or -Infinity if it holds no visible standing water.
       const surfaceAt = (n) => {
         const en = elev[n], wn = water[n];
         // A submerged cell normally sits exactly at SEA_LEVEL, but it must be
@@ -4371,11 +4374,21 @@ transformed.x += mBend;`
         // meant rain standing on the shore had nowhere to spill, so the flooded
         // land ended in a cell-high wall of water against a flat sea.
         if (en <= SEA_LEVEL) return Math.max(SEA_LEVEL, en + wn);
-        // Cap only as a guard against a runaway column; the sim already clamps rain
-        // to 3.0. The old 2.2 cap sat BELOW that clamp, so deep flood water was
-        // pulled down toward the ground and the surface traced the terrain in
-        // terraces instead of lying level the way the flow solver intends.
-        return wn > 0.015 ? Math.min(en + wn, en + 3.2) : -Infinity;
+        let sl = 0;
+        if (simSlope) {
+          sl = simSlope[n];
+        } else {
+          const cx = n % W;
+          const cy = (n - cx) / W;
+          const xm = cx > 0 ? cx - 1 : cx, xp = cx < W - 1 ? cx + 1 : cx;
+          const ym = cy > 0 ? cy - 1 : cy, yp = cy < H - 1 ? cy + 1 : cy;
+          const gx = (elev[cy * W + xp] - elev[cy * W + xm]) / (xp - xm || 1);
+          const gz = (elev[yp * W + cx] - elev[ym * W + cx]) / (yp - ym || 1);
+          sl = Math.hypot(gx, gz);
+        }
+        // Steep slopes shedding thin runoff films darken via wetness instead of spawning opaque water slabs.
+        const minPond = 0.026 + Math.min(0.14, sl * 0.48);
+        return wn > minPond ? Math.min(en + wn, en + 3.2) : -Infinity;
       };
       const wcS = env.water.shallow;
       const wcD = env.water.deep;
@@ -4388,41 +4401,10 @@ transformed.x += mBend;`
 
       // Pass 1: the true water surface of every cell (-Infinity where there is none).
       for (let i = 0; i < W * H; i++) wSurf[i] = surfaceAt(i);
-      // Passes 2-3: push that surface a couple of cells INTO the surrounding dry
-      // land. The sheet then reaches under the bank and the opaque terrain decides
-      // where the waterline falls, instead of the water mesh's own cell boundary —
-      // which is what made flood edges look like stair-stepped blocks.
-      for (let pass = 0; pass < 2; pass++) {
-        wSurfTmp.set(wSurf);
-        for (let y = 0; y < H; y++) {
-          for (let x = 0; x < W; x++) {
-            const i = y * W + x;
-            if (wSurfTmp[i] > -1e30) continue;
-            if (sim.wall && sim.wall[i] > 0 && water[i] <= 0.015) continue;
-            let m = -Infinity;
-            if (x > 0) m = Math.max(m, wSurfTmp[i - 1]);
-            if (x < W - 1) m = Math.max(m, wSurfTmp[i + 1]);
-            if (y > 0) m = Math.max(m, wSurfTmp[i - W]);
-            if (y < H - 1) m = Math.max(m, wSurfTmp[i + W]);
-            wSurf[i] = m;
-          }
-        }
-      }
-      // Passes 4-6: relax the LAND flood surface toward level. The sim happily
-      // holds rain on a hillside, so e+w traces the terrain and renders as a
-      // staircase of blocky terraces. Averaging with wet land neighbours settles
-      // it into something that reads as standing water. Sea cells are excluded so
-      // the open sea stays pinned at exactly SEA_LEVEL.
-      // ...then relax it toward level with an EDGE-PRESERVING average: neighbours
-      // only count if their surface is within 0.7 of this one. Adjacent cells of
-      // one pool settle into a single sheet (the sim leaves a cell-wide staircase
-      // that renders as blocky terraces), while a genuine step — water held behind
-      // a dike, say — is left standing, because that is gameplay, not noise.
-      // The threshold scales with how flooded things are: in a deep flood the sim
-      // saturates every cell at its rain cap, so the surface drapes over the terrain
-      // in plateaus and needs levelling hard; a shallow puddle keeps its detail.
-      const relaxThresh = 0.5 + 1.7 * Math.min(1, bgDepth);
-      for (let pass = 0; pass < 8; pass++) {
+      // Passes 2-7: relax genuinely wet pools toward a smooth water table while
+      // preserving distinct steps across seawalls, dikes, and high/low basins.
+      const relaxThresh = 0.26 + 0.45 * Math.min(1, bgDepth);
+      for (let pass = 0; pass < 6; pass++) {
         wSurfTmp.set(wSurf);
         for (let y = 0; y < H; y++) {
           for (let x = 0; x < W; x++) {
@@ -4440,7 +4422,31 @@ transformed.x += mBend;`
             if (y > 0) take(i - W);
             if (y < H - 1) take(i + W);
             // Open water may be lifted by a flood spilling into it, never dragged below.
-            wSurf[i] = Math.max(sum / n, elev[i] <= SEA_LEVEL ? SEA_LEVEL : -Infinity);
+            wSurf[i] = Math.max(sum / n, elev[i] <= SEA_LEVEL ? SEA_LEVEL : elev[i] + 0.004);
+          }
+        }
+      }
+      // Passes 8-9: undercut the water sheet slightly into adjacent dry UPSLOPE bank
+      // cells (elev >= neighborSurf - 0.015) so terrain contours clip crisp waterlines
+      // without ever projecting water horizontally into midair over lower dry ground.
+      for (let pass = 0; pass < 2; pass++) {
+        wSurfTmp.set(wSurf);
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const i = y * W + x;
+            if (wSurfTmp[i] > -1e30) continue;
+            if (sim.wall && sim.wall[i] > 0 && water[i] <= 0.015) continue;
+            const ei = elev[i];
+            let m = -Infinity;
+            const tryBank = (nb) => {
+              const v = wSurfTmp[nb];
+              if (v > -1e30 && ei >= v - 0.015 && v > m) m = v;
+            };
+            if (x > 0) tryBank(i - 1);
+            if (x < W - 1) tryBank(i + 1);
+            if (y > 0) tryBank(i - W);
+            if (y < H - 1) tryBank(i + W);
+            wSurf[i] = m;
           }
         }
       }
@@ -4468,7 +4474,7 @@ transformed.x += mBend;`
           if (elemAbsArr && elemAbsArr[i] > 0) h += 53;
         } else if (activeOverlay === "flow") {
           const wv = water[i];
-          if (wv > 0.015) h += (wv > 0.45 ? 19 : wv > 0.15 ? 37 : 61);
+          if (wv > 0.004) h += (wv > 0.45 ? 19 : wv > 0.15 ? 37 : 61);
         }
         terrStateHash = (Math.imul(terrStateHash, 31) + h) | 0;
         if (m || d) {
@@ -4549,7 +4555,7 @@ transformed.x += mBend;`
                 b = b * 0.42 + 0.44 * 0.58;
               }
             } else if (e > SEA_LEVEL && activeOverlay === "flow") {
-              if (w > 0.015) {
+              if (w > 0.004) {
                 const dr = w > 0.45 ? 0.85 : w > 0.15 ? 0.91 : 0.36;
                 const dg = w > 0.45 ? 0.33 : w > 0.15 ? 0.71 : 0.78;
                 const db = w > 0.45 ? 0.24 : w > 0.15 ? 0.30 : 0.75;
@@ -4584,11 +4590,17 @@ transformed.x += mBend;`
             const k = Math.min(1, Math.max(0, _smooth(0.04, 2.2, depth) + terrainTint[i] * 0.5));
             const foamBand = (1 - _smooth(0.02, 0.18, depth)) * _smooth(0.005, 0.025, depth);
             const foamWave = 0.6 + 0.4 * Math.sin(time * 1.6 + wx * 0.42 + wz * 0.36);
-            const foam = foamBand * foamWave * 0.38;
+            const shoreMask = 1 - _smooth(0.16, 0.52, e);
+            const foam = foamBand * foamWave * 0.38 * shoreMask;
             wCol[idx4] = (wcS[0] + (wcD[0] - wcS[0]) * k) * (1 - foam) + 0.96 * foam;
             wCol[idx4 + 1] = (wcS[1] + (wcD[1] - wcS[1]) * k) * (1 - foam) + 0.97 * foam;
             wCol[idx4 + 2] = (wcS[2] + (wcD[2] - wcS[2]) * k) * (1 - foam) + 0.96 * foam;
-            wCol[idx4 + 3] = Math.min(0.84, 0.42 + 0.42 * k + foam * 0.22);
+            if (e <= SEA_LEVEL) {
+              wCol[idx4 + 3] = Math.min(0.84, 0.42 + 0.42 * k + foam * 0.22);
+            } else {
+              const landFade = _smooth(0.003, 0.12, depth);
+              wCol[idx4 + 3] = Math.min(0.82, landFade * (0.36 + 0.46 * k) + foam * 0.20);
+            }
           }
         }
       }
@@ -4622,7 +4634,7 @@ transformed.x += mBend;`
       waterGeo.attributes.position.needsUpdate = true;
       waterGeo.attributes.color.needsUpdate = true;
 
-      // Update floating Option C cutaway earth skirt (only when dirty) & translucent turquoise water wall
+      // Update floating cutaway earth skirt (only when dirty) & translucent turquoise water wall
       updateDioramaSlab(elev, wSurf, wPos, terrainDirty);
 
       const targetDepth = landCells ? landWaterSum / landCells : 0;
@@ -5011,7 +5023,7 @@ transformed.x += mBend;`
           let palmSpots = [];
           let cloudSpots = [];
           if (presetType === "coastal") {
-            // Curated Option C perimeter groves: framing north ridge, west park, east garden & pocket beaches
+            // Curated perimeter groves: framing north ridge, west park, east garden & pocket beaches
             const toSpot = (gx, gy, s = 1.0) => ({
               x: gx - W / 2 + 0.5,
               y: elevAt(gx - W / 2 + 0.5, gy - H / 2 + 0.5) - 0.04,
@@ -6627,7 +6639,7 @@ transformed.x += mBend;`
               const vx = hL - hR;
               const vz = hU - hD;
               const mag = Math.hypot(vx, vz);
-              if (fw > 0.02 && mag > 0.004) {
+              if (fw > 0.004 && mag > 0.004) {
                 cands.push({
                   wx: fx - W / 2 + 0.5,
                   wz: fy - H / 2 + 0.5,

@@ -47,7 +47,7 @@ export default React.memo(function ResidentCard({
   const info = computeResidentThought(profile, liveState || {}, context || {});
 
   return (
-    <aside id="resident-card" className="para-card hud-interactive paramaker-panel resident-card">
+    <aside id="resident-card" className="para-card hud-interactive design-studio-panel resident-card">
       <div className="pm-header">
         <div className="pm-kicker">
           <Icons.Users style={{ width: 11, height: 11 }} />

@@ -1,7 +1,7 @@
 /* ─────────────────────────────────────────────────────────────
-   HABAGAT 3D — Procedural Tactile Texture Library (Option C)
+   HABAGAT 3D — Procedural Tactile Texture Library
    Generates crisp, cached tileable <canvas> albedo & bump maps
-   for Townscaper-inspired architectural plaster, barrel roof tiles,
+   for handcrafted architectural plaster, barrel roof tiles,
    corrugated GI ribs, layered thatch, sawali weave, coastal stone
    quays, timber planks, and sky-tinted reflective window glass.
    ───────────────────────────────────────────────────────────── */

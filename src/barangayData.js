@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
    HABAGAT 3D — Barangay Cluster Catalog, Swatches & Schemas
-   Shared data powering the Paralives Paramaker drawer, the
+   Shared data powering the Design Studio inspector drawer, the
    3D parametric building factory, and the district manager.
    ───────────────────────────────────────────────────────────── */
 
@@ -1380,7 +1380,7 @@ export function gradeTyphoonRun({
 }
 
 /**
- * Computes SimCity BuildIt-style stacked specialization boosts around a building
+ * Computes stacked neighborhood specialization boosts around a building
  * from nearby Civic, Parks, Coastal, and Landmark boosters within their boostRadius.
  */
 export function computeHouseBoost(house, houses = [], elements = []) {
@@ -1681,7 +1681,7 @@ function paintPlazaRect(sim, x0, y0, x1, y1, paveVal = 3, minElev = 0.35) {
 }
 
 /**
- * Option C presentation-only starter layout applied after `createSim(key)`.
+ * Presentation-only handcrafted starter layout applied after `createSim(key)`.
  * Never modifies `src/sim.js` or C# parity fingerprint files.
  */
 export function applyBarangayStarterLayout(sim, key = "coastal") {
